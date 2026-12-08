@@ -1,0 +1,229 @@
+#if os(tvOS)
+import SwiftUI
+
+/// The Live TV guide (designs 01 and 02).
+///
+/// Sidebar mode: the Categories sidebar has focus and the grid sits pushed
+/// right at 50% opacity. Moving right into a programme switches to grid
+/// mode: the sidebar slides out, the grid slides back to x = 88 at full
+/// opacity, and a "‹ {category} · {n} channels" pill takes the sidebar
+/// header's place. Left from the first column, or Menu/Back, brings the
+/// sidebar back.
+struct LiveTVGuideView: View {
+    @Bindable var model: LiveTVGuideModel
+    /// The shell's content hand-down token: focus the sidebar when it changes.
+    var focusRequest: Int = 0
+    var isTopMenuFocused: Bool = false
+    var onTopMenuFocusRequest: (() -> Void)?
+    var onOpenSettings: () -> Void = {}
+    var onWatch: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void = { _, _, _ in }
+
+    @FocusState private var focus: LiveTVGuideFocus?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private typealias G = LiveTVTokens.Guide
+
+    private var isGrid: Bool { model.mode == .grid }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            background
+            hero
+            toolbar
+            sidebar
+            grid
+            fades
+        }
+        .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .ignoresSafeArea()
+        .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.sidebarDuration), value: model.mode)
+        .onChange(of: focus) { _, new in model.focusMoved(to: new) }
+        .onChange(of: model.focusRequest) { _, request in
+            guard let request else { return }
+            focus = request.target
+        }
+        .onExitCommand {
+            if isGrid {
+                model.mode = .sidebar
+                if let id = model.selectedCategoryID { focus = .category(id) }
+            } else {
+                onTopMenuFocusRequest?()
+            }
+        }
+        .task {
+            // The now-line and progress bars move every 30 s (local only).
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                model.tick()
+            }
+        }
+        .task(id: focusRequest) {
+            // Entering from the top bar lands on the selected category.
+            guard !isTopMenuFocused else { return }
+            await Task.yield()
+            guard !Task.isCancelled, !isTopMenuFocused else { return }
+            model.mode = .sidebar
+            focus = .category(model.selectedCategoryID ?? model.categories.first?.id ?? "")
+        }
+    }
+
+    // MARK: Background
+
+    private var background: some View {
+        ZStack {
+            LiveTVTokens.backgroundGradient
+            // Radial glow 900×560 at (80%, 22%) in the focused channel's tint.
+            RadialGradient(
+                colors: [(model.heroChannel.map(LiveTVChannelStyle.tint(for:)) ?? .clear).opacity(0.33), .clear],
+                center: UnitPoint(x: 0.8, y: 0.22), startRadius: 0, endRadius: 560 * 0.7
+            )
+            .scaleEffect(x: 900.0 / 560.0, y: 1, anchor: UnitPoint(x: 0.8, y: 0.22))
+            .animation(LiveTVTokens.ease(LiveTVTokens.glowDuration), value: model.heroChannel?.streamID)
+        }
+        .frame(width: 1920, height: 1080)
+        .allowsHitTesting(false)
+    }
+
+    // MARK: Hero
+
+    private var hero: some View {
+        LiveTVGuideHero(model: model, focus: $focus) { channel, programme, fromStart in
+            onWatch(channel, programme, fromStart)
+        }
+        .padding(.horizontal, G.pageMargin)
+        .frame(width: 1920)
+        .padding(.top, G.heroTop)
+    }
+
+    // MARK: Toolbar
+
+    private var toolbar: some View {
+        HStack(spacing: 12) {
+            Button {
+                model.mode = .sidebar
+                if let id = model.selectedCategoryID { focus = .category(id) }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .bold))
+                    Text(model.selectedCategory?.name ?? "").fontWeight(.semibold)
+                    Text(LiveTVText.channelCount(model.selectedCategory?.count ?? model.channels.count))
+                        .opacity(0.58)
+                }
+                .font(.liveTV(21))
+                .padding(.leading, 16)
+                .padding(.trailing, 24)
+                .frame(height: G.toolbarHeight)
+            }
+            .buttonStyle(LiveTVFocusStyle(foreground: .white))
+            .focused($focus, equals: .toolbar("crumb"))
+            .opacity(isGrid ? 1 : 0)
+            .padding(.leading, isGrid ? 0 : -24)
+            .disabled(!isGrid)
+
+            Spacer()
+
+            Button {
+                Task { await model.jumpToNow() }
+            } label: {
+                LiveTVPillLabel(systemImage: "clock", title: LiveTVText.jumpToNow)
+            }
+            .buttonStyle(LiveTVFocusStyle())
+            .focused($focus, equals: .toolbar("now"))
+
+            dayPager
+        }
+        .padding(.horizontal, G.pageMargin)
+        .frame(width: 1920, height: G.toolbarHeight)
+        .padding(.top, G.toolbarTop)
+        .focusSection()
+    }
+
+    private var dayPager: some View {
+        HStack(spacing: 4) {
+            Button { Task { await model.shiftDay(by: -1) } } label: {
+                Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40)
+            }
+            .buttonStyle(LiveTVFocusStyle(background: .clear, foreground: .white))
+            .focused($focus, equals: .toolbar("prevDay"))
+            .accessibilityLabel(LiveTVText.previousDay)
+
+            dayLabel.padding(.horizontal, 8)
+
+            Button { Task { await model.shiftDay(by: 1) } } label: {
+                Image(systemName: "chevron.right").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40)
+            }
+            .buttonStyle(LiveTVFocusStyle(background: .clear, foreground: .white))
+            .focused($focus, equals: .toolbar("nextDay"))
+            .accessibilityLabel(LiveTVText.nextDay)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: G.toolbarHeight)
+        .background(Capsule().fill(LiveTVTokens.Color.white(0.07)))
+    }
+
+    private var dayLabel: some View {
+        let date = model.layout.origin
+        let name: String
+        switch model.dayOffset {
+        case 0: name = LiveTVText.today
+        case 1: name = LiveTVText.tomorrow
+        case -1: name = LiveTVText.yesterday
+        default: name = date.formatted(.dateTime.weekday(.wide).locale(AppLanguage.formattingLocale))
+        }
+        let dayText = date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+            .locale(AppLanguage.formattingLocale))
+        return (Text(name).fontWeight(.semibold)
+            + Text(verbatim: " · \(dayText)").fontWeight(.regular).foregroundColor(LiveTVTokens.Color.white(0.6)))
+            .font(.liveTV(21))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+    }
+
+    // MARK: Sidebar
+
+    private var sidebar: some View {
+        LiveTVCategoriesSidebar(model: model, focus: $focus, isActive: !isGrid, onOpenSettings: onOpenSettings)
+            .frame(height: 1080 - G.toolbarTop, alignment: .top)
+            // translateX(-112%) + fade when the grid takes over.
+            .offset(x: isGrid ? -G.sidebarWidth * 1.12 : 0)
+            .opacity(isGrid ? 0 : 1)
+            .padding(.leading, G.pageMargin)
+            .padding(.top, G.toolbarTop)
+            .zIndex(9)
+    }
+
+    // MARK: Grid
+
+    private var grid: some View {
+        let left = isGrid ? G.pageMargin : G.sidebarGridLeft
+        return LiveTVEPGGrid(model: model, focus: $focus, isActive: isGrid, width: 1920 - left) { channel, programme in
+            onWatch(channel, programme, false)
+        }
+        .frame(height: 1080 - G.gridTop, alignment: .top)
+        .opacity(isGrid ? 1 : 0.5)
+        .padding(.leading, left)
+        .padding(.top, G.gridTop)
+        .clipped()
+    }
+
+    // MARK: Edge fades
+
+    private var fades: some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [LiveTVTokens.Color.backgroundBottom.opacity(0), LiveTVTokens.Color.backgroundBottom],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: G.rightFadeWidth, height: 1080 - 560)
+                .padding(.leading, 1920 - G.rightFadeWidth)
+                .padding(.top, 560)
+            LinearGradient(
+                stops: [.init(color: LiveTVTokens.Color.backgroundBottom.opacity(0), location: 0),
+                        .init(color: LiveTVTokens.Color.backgroundBottom, location: 0.85)],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(width: 1920, height: G.bottomFadeHeight)
+            .padding(.top, 1080 - G.bottomFadeHeight)
+            .zIndex(10)
+        }
+        .allowsHitTesting(false)
+    }
+}
+#endif

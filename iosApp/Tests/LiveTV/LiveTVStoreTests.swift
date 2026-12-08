@@ -6,7 +6,7 @@ final class LiveTVStoreTests: XCTestCase {
     private var world: LiveTVTestWorld!
 
     override func setUp() { world = LiveTVTestWorld() }
-    override func tearDown() { world.tearDown() }
+    override func tearDown() async throws { await world.tearDown() }
 
     private func streams() throws -> [XtreamLiveStream] {
         try JSONDecoder().decode([XtreamLiveStream].self, from: LiveTVFixtures.streams(9, categories: 3))

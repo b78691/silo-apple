@@ -49,6 +49,7 @@ struct XMLTVImporter {
         var nameMapped: [String: [String]] = [:]
         var gzip: GzipDecoder?
         var firstChunk = true
+        var lastLoggedBytes: Int64 = 0
 
         do {
             while true {
@@ -116,6 +117,14 @@ struct XMLTVImporter {
                     }
                 }
                 progress?(result.bytesRead)
+                #if DEBUG
+                if result.bytesRead - lastLoggedBytes >= 16 * 1_048_576 || done {
+                    lastLoggedBytes = result.bytesRead
+                    print("[LiveTV] xmltv import \(result.bytesRead / 1_048_576) MB read, "
+                          + "\(result.programmesWritten) written, footprint "
+                          + String(format: "%.0f", LiveTVDiagnostics.footprintMB()) + " MB")
+                }
+                #endif
                 if done { break }
             }
             if !batch.isEmpty {

@@ -14,8 +14,8 @@ final class LiveTVStressTests: XCTestCase {
         guideFile = FileManager.default.temporaryDirectory.appendingPathComponent("stress-\(UUID().uuidString).xml")
     }
 
-    override func tearDown() {
-        world.tearDown()
+    override func tearDown() async throws {
+        await world.tearDown()
         try? FileManager.default.removeItem(at: guideFile)
     }
 
@@ -67,7 +67,7 @@ final class LiveTVStressTests: XCTestCase {
         world.server.set("get_live_categories", .init(body: LiveTVFixtures.categories(40)))
         world.server.set("get_live_streams", .init(body: LiveTVFixtures.streams(channelCount, categories: 40)))
         // The mock hands back a copy of the guide file as the download.
-        world.server.set("xmltv.php", .init(body: try Data(contentsOf: guideFile, options: .alwaysMapped)))
+        world.server.set("xmltv.php", .init(file: guideFile))
 
         let sampler = MemorySampler()
         let baseline = MemorySampler.footprint()

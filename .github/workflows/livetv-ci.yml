@@ -141,6 +141,38 @@ jobs:
             grep -E "error:" "$RESULTS_DIR/SiloTV-xcodebuild.log" 2>/dev/null | sort -u | head -50 | sed 's/^/    /' || true
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Demo-mode screenshots (Apple TV 4K, 3840×2160)
+        if: always()
+        run: |
+          app="$DERIVED_DIR/Build/Products/Debug-appletvsimulator/SiloTV.app"
+          [ -d "$app" ] || { echo "No app was built; skipping screenshots."; exit 0; }
+          shots="$RESULTS_DIR/screenshots"
+          mkdir -p "$shots"
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          for runtime, devices in d.items():
+              if "tvOS-27-0" in runtime:
+                  for dev in devices:
+                      if dev["name"] == "Apple TV 4K (3rd generation)":
+                          print(dev["udid"]); sys.exit()
+          ')
+          echo "Simulator: $udid"
+          xcrun simctl shutdown all || true
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          # state → design file name
+          for pair in "01:01-guide-categories-focused" "02:02-guide-epg-focused"; do
+            state="${pair%%:*}"; name="${pair#*:}"
+            xcrun simctl terminate "$udid" org.siloserver.silo 2>/dev/null || true
+            xcrun simctl launch "$udid" org.siloserver.silo -LiveTVDemo -LiveTVDemoState "$state"
+            sleep 12
+            xcrun simctl io "$udid" screenshot --type=png "$shots/$name.png"
+            sips -g pixelWidth -g pixelHeight "$shots/$name.png" | tail -2
+          done
+          xcrun simctl shutdown "$udid" || true
+
       - name: Upload logs and results
         if: always()
         uses: actions/upload-artifact@v5

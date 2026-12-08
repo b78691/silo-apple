@@ -197,6 +197,12 @@ actor LiveTVStore {
         }
     }
 
+    /// Closes the file (tests, and before deleting the cache). Later calls
+    /// work on an empty in-memory store.
+    func close() {
+        db = try! Self.open(path: ":memory:")
+    }
+
     // MARK: Account status
 
     func status(for accountID: String) throws -> LiveTVAccountStatus {
@@ -354,6 +360,15 @@ actor LiveTVStore {
             SELECT \(Self.channelColumns) FROM channels
             WHERE account_id = ? AND category_id = ? ORDER BY num, name
             """, [.text(accountID), .text(categoryID)]) { channel($0, accountID: accountID) }
+        }
+    }
+
+    /// Every channel of the account by number ("All Channels").
+    func allChannels(accountID: String) throws -> [LiveTVChannel] {
+        try guarded {
+            try db.query("""
+            SELECT \(Self.channelColumns) FROM channels WHERE account_id = ? ORDER BY num, name
+            """, [.text(accountID)]) { channel($0, accountID: accountID) }
         }
     }
 

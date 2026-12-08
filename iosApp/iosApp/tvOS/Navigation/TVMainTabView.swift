@@ -138,6 +138,7 @@ private struct TVRootPage: View, Equatable {
             // section fetches reset cleanly (pill selection survives in
             // pillSelections).
             .id(type)
+        case .root(.liveTV): LiveTVRootView(focusRequest: focusRequest, isTopMenuFocused: menuOwnsFocus, onTopMenuFocusRequest: requestTopMenuFocus) // LIVETV-HOOK
         case .root(.calendar):
             CalendarView(
                 focusRequest: focusRequest,
@@ -769,6 +770,7 @@ struct TVMainTabView: View {
                 return .root(root)
             case .home, .calendar:
                 return nil
+            case .liveTV: return nil // LIVETV-HOOK
             }
         }
         panels.append(.profile)
@@ -894,6 +896,7 @@ struct TVMainTabView: View {
                 forYouPanel(isActive: isActive)
             case .home, .calendar:
                 EmptyView()
+            case .liveTV: EmptyView() // LIVETV-HOOK
             }
         case .profile:
             profilePanel(isActive: isActive)
@@ -1333,6 +1336,7 @@ struct TVMainTabView: View {
             libraries: libraries,
             showAudiobooks: navPrefs.showAudiobooks
         )
+        .withLiveTV // LIVETV-HOOK: Live TV tab before For You
     }
 
     private func tabType(for library: Library) -> TVLibraryTabType? {

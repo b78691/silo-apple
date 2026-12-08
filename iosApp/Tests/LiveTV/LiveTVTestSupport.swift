@@ -11,6 +11,8 @@ final class MockXtreamServer: LiveTVTransport, @unchecked Sendable {
         var status = 200
         var body = Data()
         var headers: [String: String] = [:]
+        /// Served by copying this file (large guides), instead of `body`.
+        var file: URL?
     }
 
     private let lock = NSLock()
@@ -40,6 +42,11 @@ final class MockXtreamServer: LiveTVTransport, @unchecked Sendable {
     }
 
     private func reply(for request: URLRequest) -> (Data, HTTPURLResponse) {
+        let (reply, response) = rawReply(for: request)
+        return (reply.body, response)
+    }
+
+    private func rawReply(for request: URLRequest) -> (Reply, HTTPURLResponse) {
         lock.lock()
         _requests.append(request)
         let key = Self.route(request)
@@ -49,7 +56,7 @@ final class MockXtreamServer: LiveTVTransport, @unchecked Sendable {
         lock.unlock()
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1",
                                        headerFields: reply.headers)!
-        return (reply.body, response)
+        return (reply, response)
     }
 
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -57,9 +64,13 @@ final class MockXtreamServer: LiveTVTransport, @unchecked Sendable {
     }
 
     func download(for request: URLRequest) async throws -> (URL, HTTPURLResponse) {
-        let (body, response) = reply(for: request)
+        let (reply, response) = rawReply(for: request)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("mock-\(UUID().uuidString).xml")
-        try body.write(to: file)
+        if let source = reply.file {
+            try FileManager.default.copyItem(at: source, to: file)
+        } else {
+            try reply.body.write(to: file)
+        }
         return (file, response)
     }
 }
@@ -116,9 +127,10 @@ final class LiveTVTestWorld {
     func advance(hours: Double) { clockBox.now = clockBox.now.addingTimeInterval(hours * 3600) }
     var now: Date { clockBox.now }
 
-    func tearDown() {
+    func tearDown() async {
         UserDefaults().removePersistentDomain(forName: suite)
         keychain.removeAll()
+        await store.close()
         for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: storePath + suffix) }
     }
 

@@ -147,6 +147,7 @@ enum TVRootDestination: Hashable {
     case recommendations
     case libraryType(TVLibraryTabType)
     case calendar
+    case liveTV // LIVETV-HOOK: Live TV tab (tvOS/LiveTV/UPSTREAM_TOUCHPOINTS.md)
 
     var title: LocalizedStringResource {
         switch self {
@@ -154,6 +155,7 @@ enum TVRootDestination: Hashable {
         case .recommendations: return .topBarForYou
         case .libraryType(let type): return type.label
         case .calendar: return .topBarCalendar
+        case .liveTV: return LiveTVText.tabResource // LIVETV-HOOK
         }
     }
 
@@ -544,6 +546,7 @@ struct TVTopMenuBar: View {
             selectRootFromMenu(root)
         } label: {
             Text(root.title)
+                .modifier(LiveTVTabDot(root: root)) // LIVETV-HOOK: red live dot
                 .font(.system(size: SiloTheme.Skyline.tabLabelSize, weight: .semibold))
                 .foregroundStyle(tabForeground(isSelected: isSelected, isFocused: isFocused))
                 .lineLimit(1)
@@ -625,6 +628,7 @@ struct TVTopMenuBar: View {
             return .root(root)
         case .home, .calendar:
             return nil
+        case .liveTV: return nil // LIVETV-HOOK
         }
     }
 
@@ -636,6 +640,7 @@ struct TVTopMenuBar: View {
             return AppLanguage.string(.topBarHintForYou)
         case .home, .calendar:
             return ""
+        case .liveTV: return "" // LIVETV-HOOK
         }
     }
 

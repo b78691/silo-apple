@@ -1,0 +1,175 @@
+#if os(tvOS)
+import SwiftUI
+
+/// Add Xtream Account, full screen in the Live TV Settings style. Shown as
+/// the Live TV tab's empty state and from Settings › Accounts.
+///
+/// Checking the login is one `player_api.php` request; the first sync then
+/// makes at most three more.
+struct LiveTVAddAccountView: View {
+    var focusRequest: Int = 0
+    var isTopMenuFocused: Bool = false
+    var onTopMenuFocusRequest: (() -> Void)?
+    var onAdded: (LiveTVAccount) -> Void
+
+    enum Field: Hashable { case name, server, username, password, add }
+
+    @State private var name = ""
+    @State private var server = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var isChecking = false
+    @State private var error: String?
+    @FocusState private var focus: Field?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            LiveTVTokens.backgroundGradient
+            RadialGradient(colors: [Color(liveTVHex: "#2a5b8c").opacity(0.28), .clear],
+                           center: UnitPoint(x: 0.85, y: 0), startRadius: 0, endRadius: 600 * 0.7)
+                .scaleEffect(x: 1000.0 / 600.0, y: 1, anchor: UnitPoint(x: 0.85, y: 0))
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 18) {
+                    Text(LiveTVText.string("livetv.add.title", "Add Xtream Account"))
+                        .font(.liveTV(46, .bold)).tracking(-1)
+                    Text(LiveTVText.string("livetv.add.subtitle", "Live TV only"))
+                        .font(.liveTV(21)).foregroundStyle(LiveTVTokens.Color.white(0.6))
+                }
+                Text(LiveTVText.string(
+                    "livetv.add.explain",
+                    "Enter the details from your IPTV provider. Silo uses them only for live channels and the TV guide; Movies and Series always come from Silo Server."
+                ))
+                .font(.liveTV(21))
+                .foregroundStyle(LiveTVTokens.Color.white(0.62))
+                .frame(maxWidth: 1100, alignment: .leading)
+                .padding(.top, 14)
+
+                VStack(spacing: 4) {
+                    field(.name, LiveTVText.string("livetv.add.name", "Name"), text: $name,
+                          prompt: LiveTVText.string("livetv.add.namePrompt", "Home Provider"))
+                    field(.server, LiveTVText.string("livetv.add.server", "Server URL"), text: $server,
+                          prompt: "http://line.provider.tv:8080")
+                    field(.username, LiveTVText.string("livetv.add.username", "Username"), text: $username, prompt: "")
+                    field(.password, LiveTVText.string("livetv.add.password", "Password"), text: $password,
+                          prompt: "", secure: true)
+                }
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LiveTVTokens.Color.white(0.05)))
+                .frame(width: 1100)
+                .padding(.top, 40)
+
+                HStack(spacing: 24) {
+                    Button(action: add) {
+                        HStack(spacing: 12) {
+                            if isChecking { ProgressView().tint(LiveTVTokens.Color.focusForeground) }
+                            Text(isChecking ? LiveTVText.string("livetv.add.checking", "Checking…")
+                                 : LiveTVText.string("livetv.add.add", "Add Account"))
+                                .font(.liveTV(24, .semibold))
+                        }
+                        .padding(.horizontal, 34)
+                        .frame(height: 64)
+                    }
+                    .buttonStyle(LiveTVPrimaryStyle())
+                    .focused($focus, equals: .add)
+                    .disabled(isChecking)
+
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.liveTV(21, .medium))
+                            .foregroundStyle(LiveTVTokens.Color.destructiveText)
+                    }
+                }
+                .padding(.top, 36)
+
+                Text(LiveTVText.string("livetv.add.contentNote", "Content: Live TV only"))
+                    .font(.liveTV(16))
+                    .foregroundStyle(LiveTVTokens.Color.white(0.55))
+                    .padding(.top, 28)
+            }
+            .padding(.leading, LiveTVTokens.Guide.pageMargin)
+            .padding(.top, 160)
+        }
+        .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .ignoresSafeArea()
+        .onExitCommand { onTopMenuFocusRequest?() }
+        .task(id: focusRequest) {
+            guard !isTopMenuFocused else { return }
+            await Task.yield()
+            guard !Task.isCancelled, !isTopMenuFocused else { return }
+            focus = .name
+        }
+    }
+
+    @ViewBuilder
+    private func field(_ id: Field, _ label: String, text: Binding<String>, prompt: String, secure: Bool = false) -> some View {
+        let isFocused = focus == id
+        HStack(spacing: 24) {
+            Text(label)
+                .font(.liveTV(22, .medium))
+                .frame(width: 260, alignment: .leading)
+            Group {
+                if secure {
+                    SecureField(prompt, text: text)
+                } else {
+                    TextField(prompt, text: text)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(id == .server ? .URL : .default)
+                }
+            }
+            .font(.liveTV(22))
+            .focused($focus, equals: id)
+        }
+        .padding(.horizontal, 24)
+        .frame(minHeight: 64)
+        .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : .white)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isFocused ? .white : .clear))
+        .scaleEffect(isFocused ? 1.02 : 1)
+        .animation(LiveTVTokens.ease(0.28), value: isFocused)
+    }
+
+    private func add() {
+        error = nil
+        guard let credentials = XtreamCredentials(server: server, username: username, password: password) else {
+            error = LiveTVText.string("livetv.add.invalid", "Enter a server URL, username and password.")
+            return
+        }
+        isChecking = true
+        Task { @MainActor in
+            defer { isChecking = false }
+            let probe = XtreamClient(accountID: "probe", credentials: credentials, retry: .none)
+            do {
+                _ = try await probe.accountInfo()
+                let account = try LiveTVAccountStore.shared.add(name: name, credentials: credentials)
+                onAdded(account)
+            } catch let failure as XtreamError {
+                error = LiveTVErrorText.message(for: failure)
+            } catch {
+                self.error = LiveTVText.string("livetv.add.saveFailed", "The account couldn't be saved.")
+            }
+        }
+    }
+}
+
+/// User-facing text for provider errors.
+enum LiveTVErrorText {
+    static func message(for error: XtreamError) -> String {
+        switch error {
+        case .notAuthorized(let status):
+            if let status, status.lowercased() == "expired" {
+                return LiveTVText.string("livetv.error.expired", "This account has expired.")
+            }
+            return LiveTVText.string("livetv.error.login", "The provider rejected this username or password.")
+        case .http(let status):
+            return LiveTVText.string("livetv.error.http", "The provider answered with an error (\(status)).")
+        case .transport:
+            return LiveTVText.string("livetv.error.network", "Couldn't reach the provider. Check the server URL.")
+        case .invalidResponse:
+            return LiveTVText.string("livetv.error.invalid", "The server didn't answer like an Xtream Codes provider.")
+        case .cancelled:
+            return LiveTVText.string("livetv.error.cancelled", "Cancelled.")
+        }
+    }
+}
+#endif
