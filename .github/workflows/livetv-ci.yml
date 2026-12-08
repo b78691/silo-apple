@@ -228,16 +228,29 @@ jobs:
   # signing or entitlements, user-independent keychain off (re-signers can't
   # grant that entitlement). Demo mode and debug logging are compiled out.
   ipa:
-    name: tvOS unsigned IPA
-    runs-on: xcode-27
+    name: tvOS unsigned IPA (${{ matrix.runner }})
+    # GitHub sometimes cannot assign an xcode-27 (preview) runner at all, so
+    # the IPA is also built on the regular macos-26 image with Xcode 26.6.
+    # Either artifact is the same app.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: xcode-27
+            xcode: /Applications/Xcode_27.1.app
+          - runner: macos-26
+            xcode: /Applications/Xcode_26.6.app
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - name: Select Xcode 27.1
-        run: sudo xcode-select -s "$XCODE_APP"
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "${{ matrix.xcode }}"
+          xcodebuild -version
 
       - name: Install XcodeGen (2.46 or later)
         run: brew install xcodegen || brew upgrade xcodegen
@@ -252,8 +265,8 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ env.PACKAGES_DIR }}
-          key: spm-ipa-xcode27.1-${{ hashFiles('iosApp/project.yml') }}
-          restore-keys: spm-ipa-xcode27.1-
+          key: spm-ipa-${{ matrix.runner }}-${{ hashFiles('iosApp/project.yml') }}
+          restore-keys: spm-ipa-${{ matrix.runner }}-
 
       - name: Archive SiloTV (Release, unsigned)
         working-directory: iosApp
@@ -293,7 +306,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v5
         with:
-          name: SiloTV-LiveTV-unsigned-ipa
+          name: SiloTV-LiveTV-unsigned-ipa-${{ matrix.runner }}
           path: ${{ env.RESULTS_DIR }}/SiloTV-LiveTV-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
@@ -302,5 +315,5 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: ipa-archive-log
+          name: ipa-archive-log-${{ matrix.runner }}
           path: ${{ env.RESULTS_DIR }}/archive.log
