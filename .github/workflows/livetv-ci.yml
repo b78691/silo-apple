@@ -269,6 +269,16 @@ jobs:
           xcodegen generate
           grep -q "TrueHDObjectAudio" Silo.xcodeproj/project.pbxproj
 
+      # Xcode 26.6 only (Silo builds with 27): give one upstream expression
+      # explicit types so the older type checker can finish. Same behaviour;
+      # the change exists only in this CI checkout, never in the repo.
+      - name: Xcode 26.6 type-checker workaround (CI checkout only)
+        if: matrix.runner != 'xcode-27'
+        run: |
+          f=iosApp/iosApp/tvOS/Screens/Home/TVHomeCustomizeOverlay.swift
+          perl -0pi -e 's/\.accessibilityAddTraits\(isSelected \? \[\.isButton, \.isSelected\] : \.isButton\)/.accessibilityAddTraits(isSelected ? AccessibilityTraits([.isButton, .isSelected]) : AccessibilityTraits.isButton)/' "$f"
+          grep -n "accessibilityAddTraits(isSelected" "$f" || echo "::warning::pattern not found"
+
       - name: Restore Swift packages
         uses: actions/cache@v5
         with:
