@@ -112,10 +112,10 @@ struct LiveTVCategoryStyle: ButtonStyle {
     var isSelected: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, isSelected: isSelected)
+        StyledBody(configuration: configuration, isSelected: isSelected)
     }
 
-    private struct Body: View {
+    struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let isSelected: Bool
         @Environment(\.isFocused) private var isFocused

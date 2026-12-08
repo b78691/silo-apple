@@ -281,10 +281,10 @@ struct LiveTVCellStyle: ButtonStyle {
     var status: LiveTVGuideLayout.Status
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, status: status)
+        StyledBody(configuration: configuration, status: status)
     }
 
-    private struct Body: View {
+    struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let status: LiveTVGuideLayout.Status
         @Environment(\.isFocused) private var isFocused

@@ -49,14 +49,19 @@ jobs:
           sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
 
-      - name: Install XcodeGen (upstream's pinned, checksum-verified action)
-        uses: ./.github/actions/install-xcodegen
-        with:
-          save-cache: 'false'
+      # XcodeGen 2.46+ writes the `traits:` of a package into the project
+      # (the TrueHDObjectAudio hook in project.yml). Upstream pins 2.43.0,
+      # which ignores the key, so the fork installs a current release.
+      - name: Install XcodeGen (2.46 or later)
+        run: |
+          brew install xcodegen || brew upgrade xcodegen
+          xcodegen --version
 
       - name: Generate Xcode project
         working-directory: iosApp
-        run: xcodegen generate
+        run: |
+          xcodegen generate
+          grep -n "TrueHDObjectAudio" Silo.xcodeproj/project.pbxproj || { echo "::error::traits not written to the project"; exit 1; }
 
       - name: Restore Swift packages
         uses: actions/cache@v5
@@ -71,6 +76,16 @@ jobs:
           path: ${{ env.DERIVED_DIR }}
           key: dd-tvos-xcode27.1-${{ github.sha }}
           restore-keys: dd-tvos-xcode27.1-
+
+      - name: Resolve Swift packages (with the TrueHD trait)
+        working-directory: iosApp
+        run: |
+          # The trait pulls in LibTrueHD, which upstream's Package.resolved
+          # doesn't list; resolve it here (CI only, not committed).
+          set -o pipefail
+          xcodebuild -resolvePackageDependencies -project Silo.xcodeproj -scheme SiloTV \
+            -clonedSourcePackagesDirPath "$PACKAGES_DIR" 2>&1 | tail -20
+          grep -i -A4 "truehd" Silo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved || true
 
       - name: Build and test SiloTV
         working-directory: iosApp

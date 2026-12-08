@@ -15,10 +15,10 @@ struct LiveTVFocusStyle: ButtonStyle {
     var shadowOpacity: Double = LiveTVTokens.Focus.shadowOpacity
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, style: self)
+        StyledBody(configuration: configuration, style: self)
     }
 
-    private struct Body: View {
+    struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let style: LiveTVFocusStyle
         @Environment(\.isFocused) private var isFocused

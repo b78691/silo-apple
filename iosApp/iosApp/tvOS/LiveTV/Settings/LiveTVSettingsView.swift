@@ -635,10 +635,10 @@ struct LiveTVSettingsRowStyle: ButtonStyle {
     var selected: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, radius: radius, scale: scale, selected: selected)
+        StyledBody(configuration: configuration, radius: radius, scale: scale, selected: selected)
     }
 
-    private struct Body: View {
+    struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let radius: CGFloat
         let scale: CGFloat

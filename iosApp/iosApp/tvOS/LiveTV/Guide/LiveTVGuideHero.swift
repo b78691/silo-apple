@@ -232,10 +232,10 @@ struct LiveTVGuideHero: View {
 /// and lifts further.
 struct LiveTVPrimaryStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration)
+        StyledBody(configuration: configuration)
     }
 
-    private struct Body: View {
+    struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.isFocused) private var isFocused
 

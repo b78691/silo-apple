@@ -418,10 +418,10 @@ struct LivePlayerControlStyle: ButtonStyle {
     var border: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, fill: fill, border: border)
+        StyledBody(configuration: configuration, fill: fill, border: border)
     }
 
-    private struct Body: View {
+    struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let fill: Color?
         let border: Color?

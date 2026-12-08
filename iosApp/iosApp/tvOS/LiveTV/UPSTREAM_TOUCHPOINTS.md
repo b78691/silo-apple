@@ -35,8 +35,25 @@ the shell's own property rather than in `TVRootDestination.visibleRoots`, so
 upstream's `TVTopMenuRootsTests` (which assert that function's exact output)
 keep passing unchanged.
 
-Planned (asks first, see brief §4): one `traits:` line under `AetherEngine` in
-`iosApp/project.yml` for the TrueHD Atmos trait.
+### TrueHD Atmos trait (approved, brief §4)
+
+| # | File | Next to | Why | Re-apply if upstream moves it |
+|---|---|---|---|---|
+| 10 | `iosApp/project.yml` | `packages: › AetherEngine`, after `revision:` | `traits: [TrueHDObjectAudio]` builds AetherEngine with LibTrueHD, so `AetherObjectAudioPolicy.isAvailable` is true: Silo's hidden Playback › TrueHD Atmos row appears and Live TV can request APAC. The pinned revision is unchanged. | Keep the line under whichever package entry points at AetherEngine. |
+
+Notes:
+
+- XcodeGen reads `traits:` from **2.46.0**. Upstream's CI pins 2.43.0, which
+  silently ignores the key (the app then builds without the trait, exactly as
+  upstream does). The fork's CI installs a current XcodeGen and fails if the
+  trait didn't reach `project.pbxproj`.
+- The trait adds the `LibTrueHD` package, which upstream's
+  `Package.resolved` doesn't list. CI resolves it on each run (within
+  AetherEngine's own `upToNextMinor(from: "3.1.0")`) and does not commit the
+  changed `Package.resolved`, because that file sits in the generated project
+  and would conflict on every upstream merge.
+- AetherEngine notes the component may be subject to third-party patent
+  licensing; this is a personal build and the owner accepted that.
 
 ## Remotes and merge setup (done in Phase 0)
 

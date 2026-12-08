@@ -72,6 +72,7 @@ packages:
   AetherEngine:
     url: https://github.com/Silo-Server/AetherEngine
     revision: db3125af433a443f85f9914b211dd9b3dbc1e4c3
+    traits: [TrueHDObjectAudio] # LIVETV-HOOK: TrueHD Atmos (needs XcodeGen >= 2.46; see tvOS/LiveTV/UPSTREAM_TOUCHPOINTS.md)
   SwiftAssRenderer:
     url: https://github.com/mihai8804858/swift-ass-renderer
     exactVersion: 1.3.1
