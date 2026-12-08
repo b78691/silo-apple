@@ -134,6 +134,18 @@ struct LiveTVGuideView: View {
             .focused($focus, equals: .toolbar("now"))
 
             dayPager
+
+            // Live TV Settings, always one press Up from the guide.
+            if !isOverlay {
+                Button(action: onOpenSettings) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .frame(width: G.toolbarHeight, height: G.toolbarHeight)
+                }
+                .buttonStyle(LiveTVFocusStyle(foreground: .white))
+                .focused($focus, equals: .toolbar("settings"))
+                .accessibilityLabel(LiveTVText.settings)
+            }
         }
         .padding(.horizontal, G.pageMargin)
         .frame(width: 1920, height: G.toolbarHeight)

@@ -32,7 +32,6 @@ struct LiveTVCategoriesSidebar: View {
                     ForEach(model.categories) { category in
                         row(category)
                     }
-                    settingsRow
                 }
                 .padding(.top, 14)
                 .padding(.horizontal, 2)
@@ -86,22 +85,6 @@ struct LiveTVCategoriesSidebar: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var settingsRow: some View {
-        Button(action: onOpenSettings) {
-            HStack(spacing: 14) {
-                Image(systemName: "gearshape").font(.system(size: 18, weight: .semibold))
-                Text(LiveTVText.settings)
-                    .font(.liveTV(22, .medium))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 20)
-            .frame(height: G.categoryRowHeight)
-        }
-        .buttonStyle(LiveTVCategoryStyle(isSelected: false))
-        .focused(focus, equals: .category("★settings"))
-        .disabled(!isActive)
-    }
 }
 
 /// Category row: transparent with 82% white text; focused it turns white
