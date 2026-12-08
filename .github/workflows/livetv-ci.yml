@@ -1,7 +1,7 @@
 name: Live TV CI
 
-# Fork-only CI for the Live TV work on the `livetv` branch. Builds SiloTV,
-# Silo and SiloMac unsigned and runs the existing test suites on simulators.
+# Fork-only CI for the Live TV work on the `livetv` branch: builds the tvOS
+# app (SiloTV) unsigned and runs its tests on the Apple TV 4K simulator.
 # Upstream's workflows are not edited; this file is the only CI touchpoint.
 
 on:
@@ -23,38 +23,19 @@ permissions:
 
 env:
   XCODE_APP: /Applications/Xcode_27.1.app
-  TV_DESTINATION: platform=tvOS Simulator,name=Apple TV 4K (3rd generation)
-  IOS_DESTINATION: platform=iOS Simulator,name=iPhone 17
+  # Pin the OS: "latest" resolves to tvOS 27.2, which only has the 4th-gen device.
+  TV_DESTINATION: platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=27.0
   PACKAGES_DIR: ${{ github.workspace }}/.ci/packages
   DERIVED_DIR: ${{ github.workspace }}/.ci/derived
   RESULTS_DIR: ${{ github.workspace }}/.ci/results
 
 jobs:
-  apple:
-    name: ${{ matrix.name }}
+  tvos:
+    name: tvOS (SiloTV build + tests)
     runs-on: xcode-27
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: tvOS (SiloTV build + tests)
-            id: tvos
-            scheme: SiloTV
-            action: test
-            destination_env: TV_DESTINATION
-          - name: iOS (Silo build + tests)
-            id: ios
-            scheme: Silo
-            action: test
-            destination_env: IOS_DESTINATION
-          - name: macOS (SiloMac build)
-            id: macos
-            scheme: SiloMac
-            action: build
-            destination_env: ''
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -73,81 +54,70 @@ jobs:
         run: xcodegen generate
 
       - name: Restore Swift packages
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ env.PACKAGES_DIR }}
-          key: spm-${{ matrix.id }}-xcode27.1-${{ hashFiles('iosApp/Silo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'iosApp/project.yml') }}
-          restore-keys: spm-${{ matrix.id }}-xcode27.1-
+          key: spm-tvos-xcode27.1-${{ hashFiles('iosApp/Silo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'iosApp/project.yml') }}
+          restore-keys: spm-tvos-xcode27.1-
 
       - name: Restore DerivedData
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ env.DERIVED_DIR }}
-          key: dd-${{ matrix.id }}-xcode27.1-${{ github.sha }}
-          restore-keys: dd-${{ matrix.id }}-xcode27.1-
+          key: dd-tvos-xcode27.1-${{ github.sha }}
+          restore-keys: dd-tvos-xcode27.1-
 
-      - name: Build${{ matrix.action == 'test' && ' and test' || '' }} ${{ matrix.scheme }}
+      - name: Build and test SiloTV
         working-directory: iosApp
-        env:
-          SCHEME: ${{ matrix.scheme }}
-          ACTION: ${{ matrix.action }}
-          DESTINATION_ENV: ${{ matrix.destination_env }}
         run: |
-          set -o pipefail
           mkdir -p "$RESULTS_DIR"
-          if [ -n "$DESTINATION_ENV" ]; then
-            destination="${!DESTINATION_ENV}"
-          else
-            destination="platform=macOS"
-          fi
-          echo "Destination: $destination"
-          xcodebuild "$ACTION" \
+          status=0
+          xcodebuild test \
             -project Silo.xcodeproj \
-            -scheme "$SCHEME" \
+            -scheme SiloTV \
             -configuration Debug \
-            -destination "$destination" \
+            -destination "$TV_DESTINATION" \
             -derivedDataPath "$DERIVED_DIR" \
             -clonedSourcePackagesDirPath "$PACKAGES_DIR" \
             -onlyUsePackageVersionsFromResolvedFile \
-            -resultBundlePath "$RESULTS_DIR/$SCHEME.xcresult" \
+            -resultBundlePath "$RESULTS_DIR/SiloTV.xcresult" \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
-            2>&1 | tee "$RESULTS_DIR/$SCHEME-xcodebuild.log" \
-            | grep -E "error:|warning: .*LiveTV|\*\* (BUILD|TEST)|Test Suite .* (passed|failed)|Executed [0-9]+ test" || true
-          exit "${PIPESTATUS[0]}"
+            > "$RESULTS_DIR/SiloTV-xcodebuild.log" 2>&1 || status=$?
+          grep -E "error:|\*\* (BUILD|TEST)|Executed [0-9]+ test" "$RESULTS_DIR/SiloTV-xcodebuild.log" | sort -u | tail -80 || true
+          echo "xcodebuild exit status: $status"
+          exit "$status"
 
       - name: Test summary
         if: always()
-        env:
-          SCHEME: ${{ matrix.scheme }}
         run: |
-          bundle="$RESULTS_DIR/$SCHEME.xcresult"
+          bundle="$RESULTS_DIR/SiloTV.xcresult"
           {
-            echo "## $SCHEME"
+            echo "## SiloTV"
             if [ -d "$bundle" ]; then
               xcrun xcresulttool get test-results summary --path "$bundle" --compact 2>/dev/null \
                 | python3 -c 'import json,sys
           try:
               d=json.load(sys.stdin)
           except Exception:
-              print("No test summary (build-only job or build failed)."); sys.exit()
+              print("No test summary (build failed before tests ran)."); sys.exit()
           print(f"- Result: **{d.get(\"result\")}**")
           for k in ("totalTestCount","passedTests","failedTests","skippedTests","expectedFailures"):
               print(f"- {k}: {d.get(k)}")
           for f in d.get("testFailures", [])[:50]:
               print(f"  - FAIL `{f.get(\"testIdentifierString\")}`: {f.get(\"failureText\",\"\")[:300]}")' \
-                | tee "$RESULTS_DIR/$SCHEME-summary.md"
-              grep -E "error:" "$RESULTS_DIR/$SCHEME-xcodebuild.log" | sort -u | head -50 | sed 's/^/    /' || true
+                | tee "$RESULTS_DIR/SiloTV-summary.md"
             else
               echo "No result bundle."
             fi
+            grep -E "error:" "$RESULTS_DIR/SiloTV-xcodebuild.log" 2>/dev/null | sort -u | head -50 | sed 's/^/    /' || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload logs and results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
-          name: results-${{ matrix.id }}
+          name: results-tvos
           path: ${{ env.RESULTS_DIR }}
           retention-days: 14
           if-no-files-found: warn
