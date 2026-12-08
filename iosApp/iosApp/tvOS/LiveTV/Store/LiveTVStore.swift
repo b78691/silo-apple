@@ -565,10 +565,13 @@ actor LiveTVStore {
             values.append(.date(from))
             values.append(.date(to))
             values.append(.int(gen))
+            // `+gen` keeps SQLite on the channel/time index: without it the
+            // planner may pick the generation index and walk the whole guide
+            // (hundreds of milliseconds on a big one, for 12 rows).
             let rows = try guarded {
                 try db.query("""
                 SELECT channel_key, start, stop, title, subtitle, description, source FROM programmes
-                WHERE account_id = ? AND channel_key IN (\(marks)) AND stop > ? AND start < ? AND gen IN (0, ?)
+                WHERE account_id = ? AND channel_key IN (\(marks)) AND stop > ? AND start < ? AND +gen IN (0, ?)
                 """, values) { row in
                     LiveTVProgramme(
                         channelKey: row.text(0), start: row.date(1), stop: row.date(2), title: row.text(3),
@@ -617,7 +620,7 @@ actor LiveTVStore {
         var found = Set<String>()
         for (index, key) in keys.enumerated() {
             let has = try guarded {
-                try db.scalarInt("SELECT 1 FROM programmes WHERE account_id = ? AND channel_key = ? AND gen IN (0, ?) LIMIT 1",
+                try db.scalarInt("SELECT 1 FROM programmes WHERE account_id = ? AND channel_key = ? AND +gen IN (0, ?) LIMIT 1",
                                  [.text(accountID), .text(key), .int(gen)]) != nil
             }
             if has { found.insert(key) }
@@ -632,7 +635,7 @@ actor LiveTVStore {
         return try guarded {
             (try db.scalarInt("""
             SELECT 1 FROM programmes
-            WHERE account_id = ? AND channel_key = ? AND stop > ? AND start < ? AND gen IN (0, ?)
+            WHERE account_id = ? AND channel_key = ? AND stop > ? AND start < ? AND +gen IN (0, ?)
             LIMIT 1
             """, [.text(accountID), .text(channelKey), .date(from), .date(to), .int(gen)])) != nil
         }
