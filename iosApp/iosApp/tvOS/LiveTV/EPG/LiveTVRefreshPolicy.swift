@@ -1,0 +1,61 @@
+#if os(tvOS)
+import Foundation
+
+/// When an account may talk to its provider. Pure, so the rules are tested
+/// directly.
+struct LiveTVRefreshPolicy: Equatable, Sendable {
+    var channelInterval: TimeInterval
+    var epgInterval: TimeInterval
+    /// Refresh Now works at most this often per account.
+    var manualCooldown: TimeInterval = 5 * 60
+    /// The guide is refreshed early when it runs out within this window…
+    var epgLookahead: TimeInterval = 24 * 3600
+    /// …but never more often than this, whatever the guide covers.
+    var minimumInterval: TimeInterval = TimeInterval(LiveTVSettings.minimumRefreshHours) * 3600
+
+    init(channelHours: Int, epgHours: Int) {
+        channelInterval = TimeInterval(max(channelHours, LiveTVSettings.minimumRefreshHours)) * 3600
+        epgInterval = TimeInterval(max(epgHours, LiveTVSettings.minimumRefreshHours)) * 3600
+    }
+
+    init(settings: LiveTVSettings) {
+        self.init(channelHours: settings.channelRefreshHours, epgHours: settings.epgRefreshHours)
+    }
+
+    func isBackingOff(_ status: LiveTVAccountStatus, now: Date) -> Date? {
+        guard let until = status.backoffUntil, until > now else { return nil }
+        return until
+    }
+
+    func needsChannelSync(_ status: LiveTVAccountStatus, hasChannels: Bool, now: Date) -> Bool {
+        guard hasChannels, let last = status.lastChannelSync, last <= now else { return true }
+        return now.timeIntervalSince(last) >= channelInterval
+    }
+
+    func needsGuideSync(_ status: LiveTVAccountStatus, hasGuide: Bool, now: Date) -> Bool {
+        guard hasGuide, let last = status.lastEPGSync, last <= now else { return true }
+        let age = now.timeIntervalSince(last)
+        if age >= epgInterval { return true }
+        if age >= minimumInterval, let end = status.epgCoversUntil, end < now.addingTimeInterval(epgLookahead) {
+            return true
+        }
+        return false
+    }
+
+    /// When Refresh Now may run again, or nil if it may run now.
+    func manualRefreshAvailable(_ status: LiveTVAccountStatus, now: Date) -> Date? {
+        guard let last = status.lastManualRefresh, last <= now else { return nil }
+        let next = last.addingTimeInterval(manualCooldown)
+        return next > now ? next : nil
+    }
+
+    /// After a failed sync, how long the account stays quiet: the rest of
+    /// its refresh interval.
+    func backoffAfterFailure(now: Date) -> Date {
+        now.addingTimeInterval(min(channelInterval, epgInterval))
+    }
+
+    /// Per-channel fallback listings are reused for the guide interval.
+    var fallbackLifetime: TimeInterval { epgInterval }
+}
+#endif

@@ -1,0 +1,134 @@
+#if os(tvOS)
+import Foundation
+
+/// Imports a downloaded XMLTV file into the store: read in 1 MB chunks,
+/// gunzipped on the fly when needed, parsed as a stream, filtered to the
+/// account's channels and the guide window, and written in batches.
+///
+/// Peak memory is one chunk, its decompressed output, one batch and the
+/// parser's partial element: a few megabytes whatever the file size.
+struct XMLTVImporter {
+    struct Result: Equatable {
+        var programmesWritten = 0
+        var programmesSkipped = 0
+        var channelsMatchedByName = 0
+        var bytesRead: Int64 = 0
+        var coverageEnd: Date?
+    }
+
+    let store: LiveTVStore
+    let accountID: String
+    /// Guide keys of the account's channels (lowercased XMLTV ids).
+    let wantedKeys: Set<String>
+    /// Normalised channel name → guide keys, for channels the provider gave
+    /// no `epg_channel_id`. Matched against `<display-name>`.
+    let namesWithoutGuideID: [String: [String]]
+    let window: DateInterval
+    /// Added to every listing time (the "EPG time offset" setting).
+    let timeOffset: TimeInterval
+    var chunkSize = 1024 * 1024
+    var batchSize = 2_000
+    /// Reports bytes read so far (for progress UI).
+    var progress: (@Sendable (Int64) -> Void)?
+
+    static func normalisedName(_ name: String) -> String {
+        name.lowercased()
+            .replacingOccurrences(of: "\\b(hd|fhd|uhd|4k|sd|hevc)\\b", with: "", options: .regularExpression)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted).joined()
+    }
+
+    func run(file: URL) async throws -> Result {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+
+        let parser = XMLTVStreamParser()
+        let generation = await store.beginGuideImport()
+        var result = Result()
+        var batch: [LiveTVProgramme] = []
+        batch.reserveCapacity(batchSize)
+        var nameMapped: [String: [String]] = [:]
+        var gzip: GzipDecoder?
+        var firstChunk = true
+
+        do {
+            while true {
+                if Task.isCancelled { throw CancellationError() }
+                // Read, decompress and parse one chunk inside its own pool so
+                // nothing it allocated outlives the chunk.
+                let (records, done): ([XMLTVStreamParser.Event], Bool) = try autoreleasepool {
+                    let data = try handle.read(upToCount: chunkSize) ?? Data()
+                    result.bytesRead += Int64(data.count)
+                    var events: [XMLTVStreamParser.Event] = []
+                    let collect: (XMLTVStreamParser.Event) -> Void = { events.append($0) }
+                    if firstChunk {
+                        firstChunk = false
+                        if GzipDecoder.isGzip(data) { gzip = try GzipDecoder() }
+                    }
+                    if data.isEmpty {
+                        if let gzip { try gzip.finish { parser.feed($0, handler: collect) } }
+                        parser.finish(handler: collect)
+                        return (events, true)
+                    }
+                    if let gzip {
+                        try gzip.decompress(data) { parser.feed($0, handler: collect) }
+                    } else {
+                        try data.withUnsafeBytes { parser.feed($0, handler: collect) }
+                    }
+                    return (events, false)
+                }
+
+                for event in records {
+                    switch event {
+                    case .channel(let id, let displayName):
+                        let key = id.lowercased()
+                        guard !wantedKeys.contains(key), let displayName,
+                              let keys = namesWithoutGuideID[Self.normalisedName(displayName)]
+                        else { continue }
+                        nameMapped[key] = keys
+                        result.channelsMatchedByName += keys.count
+                    case .programme(let record):
+                        let key = record.channelID.lowercased()
+                        let targets: [String]
+                        if wantedKeys.contains(key) { targets = [key] }
+                        else if let mapped = nameMapped[key] { targets = mapped }
+                        else {
+                            result.programmesSkipped += 1
+                            continue
+                        }
+                        let start = record.start.addingTimeInterval(timeOffset)
+                        let stop = record.stop.addingTimeInterval(timeOffset)
+                        guard stop > window.start, start < window.end else {
+                            result.programmesSkipped += 1
+                            continue
+                        }
+                        for target in targets {
+                            batch.append(LiveTVProgramme(
+                                channelKey: target, start: start, stop: stop, title: record.title,
+                                subtitle: record.subtitle, description: record.description, source: .xmltv
+                            ))
+                        }
+                        if result.coverageEnd.map({ stop > $0 }) ?? true { result.coverageEnd = stop }
+                    }
+                    if batch.count >= batchSize {
+                        try await store.insertProgrammes(batch, accountID: accountID, generation: generation)
+                        result.programmesWritten += batch.count
+                        batch.removeAll(keepingCapacity: true)
+                    }
+                }
+                progress?(result.bytesRead)
+                if done { break }
+            }
+            if !batch.isEmpty {
+                try await store.insertProgrammes(batch, accountID: accountID, generation: generation)
+                result.programmesWritten += batch.count
+            }
+            if Task.isCancelled { throw CancellationError() }
+            try await store.finishGuideImport(accountID: accountID, generation: generation)
+            return result
+        } catch {
+            try? await store.abandonGuideImport(accountID: accountID, generation: generation)
+            throw error
+        }
+    }
+}
+#endif

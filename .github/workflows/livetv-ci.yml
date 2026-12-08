@@ -9,6 +9,11 @@ on:
     branches: [livetv]
   workflow_dispatch:
     inputs:
+      tests:
+        description: Which tests to run (pushes run livetv)
+        type: choice
+        default: livetv
+        options: [livetv, all]
       screenshots:
         description: Run the Apple TV 4K screenshot UI test (once it exists)
         type: boolean
@@ -69,8 +74,20 @@ jobs:
 
       - name: Build and test SiloTV
         working-directory: iosApp
+        env:
+          TEST_SCOPE: ${{ inputs.tests || 'livetv' }}
         run: |
           mkdir -p "$RESULTS_DIR"
+          # Pushes run the Live TV test classes (every XCTestCase under
+          # Tests/LiveTV); a manual run with tests=all adds upstream's suite.
+          only=()
+          if [ "$TEST_SCOPE" != "all" ]; then
+            for cls in $(grep -rhoE "^final class [A-Za-z0-9_]+: XCTestCase" ../iosApp/Tests/LiveTV 2>/dev/null \
+                         | awk '{print $3}' | tr -d ':'); do
+              only+=("-only-testing:SiloTVTests/$cls")
+            done
+            echo "Live TV test classes: ${#only[@]}"
+          fi
           # Ad-hoc signed, not CODE_SIGNING_ALLOWED=NO: an unsigned app has no
           # keychain entitlements, so every keychain-backed test fails with
           # errSecMissingEntitlement (-34018). The simulator accepts ad-hoc
@@ -87,6 +104,7 @@ jobs:
             -clonedSourcePackagesDirPath "$PACKAGES_DIR" \
             -onlyUsePackageVersionsFromResolvedFile \
             -resultBundlePath "$RESULTS_DIR/SiloTV.xcresult" \
+            "${only[@]}" \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 120 \
             -maximum-test-execution-time-allowance 300 \
@@ -96,7 +114,7 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER= \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee "$RESULTS_DIR/SiloTV-xcodebuild.log" \
-            | grep --line-buffered -E "error:|\*\* (BUILD|TEST)|Test Suite '.*' (passed|failed)|Test Case .* failed|Executed [0-9]+ test|Restarting after unexpected exit"
+            | grep --line-buffered -E "\[LiveTV\]|error:|\*\* (BUILD|TEST)|Test Suite '.*' (passed|failed)|Test Case .* failed|Executed [0-9]+ test|Restarting after unexpected exit"
 
       - name: Test summary
         if: always()
