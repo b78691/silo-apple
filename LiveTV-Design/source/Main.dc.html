@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Silo Live TV Guide</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#070b10}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.cell{position:absolute;top:0;height:88px;border-radius:14px;padding:15px 18px;text-align:left;background:rgba(255,255,255,.06);color:#fff;transition:transform .32s cubic-bezier(.2,.8,.2,1),background .22s,box-shadow .32s,color .22s;overflow:hidden}
+.cell:hover{background:rgba(255,255,255,.15)}
+.cell.live{background:rgba(255,255,255,.11)}
+.cell.past{background:rgba(255,255,255,.035);color:rgba(255,255,255,.55)}
+.cell.is-focus{background:#fff;color:#0b0d12;transform:scale(1.045);box-shadow:0 22px 48px rgba(0,0,0,.55);z-index:4}
+.cell .t{font-size:21px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
+.cell .m{font-size:16px;opacity:.62;margin-top:6px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{position:absolute;left:18px;right:18px;bottom:11px;height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden}
+.is-focus .bar{background:rgba(0,0,0,.12)}
+.bar i{display:block;height:100%;background:currentColor;border-radius:2px}
+.chip{height:52px;padding:0 26px;border-radius:26px;background:rgba(255,255,255,.07);font-size:21px;font-weight:500;color:rgba(255,255,255,.78);transition:background .22s,color .22s}
+.chip:hover{background:rgba(255,255,255,.15)}
+.side{transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .35s}
+.side.hide{transform:translateX(-112%);opacity:0;pointer-events:none}
+.cat{width:100%;height:62px;border-radius:16px;padding:0 20px;background:transparent;color:rgba(255,255,255,.82);display:flex;align-items:center;gap:14px;text-align:left;font-size:22px;font-weight:500;transition:background .22s,color .22s,transform .3s cubic-bezier(.2,.8,.2,1)}
+.cat:hover{background:rgba(255,255,255,.1)}
+.cat.on{background:#fff;color:#0b0d12;font-weight:600;transform:scale(1.03);box-shadow:0 16px 36px rgba(0,0,0,.45)}
+.crumb{transition:opacity .35s,transform .5s cubic-bezier(.2,.8,.2,1)}
+.crumb.hide{opacity:0;transform:translateX(-24px);pointer-events:none}
+.grid{transition:left .5s cubic-bezier(.2,.8,.2,1),opacity .35s}
+.chan{transition:background .25s}
+.chan.is-on{background:rgba(255,255,255,.13)}
+.ghost:hover{background:rgba(255,255,255,.2)}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; overflow: clip; font-family: Inter, -apple-system, 'SF Pro Display', system-ui, sans-serif; color: #fff; background: linear-gradient(180deg, #10232a 0%, #0a161c 46%, #070b10 100%)">
+
+<div style="position: absolute; inset: 0; background: {{glow}}; transition: background .5s; pointer-events: none"></div>
+
+<header style="position: absolute; top: 58px; left: 88px; right: 88px; height: 60px; display: flex; align-items: center">
+<div style="display: flex; align-items: center; gap: 10px; width: 420px">
+<svg width="26" height="52" viewBox="0 0 26 52" aria-hidden="true"><path d="M6 2h14l-6 10H0z" fill="#2f6bff"/><path d="M10 14h14l-6 10H4z" fill="#7a4dff"/><path d="M6 26h14l-6 10H0z" fill="#ff3b5c"/><path d="M10 38h14l-6 10H4z" fill="#ff9f1c"/></svg>
+<span style="font-size: 42px; font-weight: 700; letter-spacing: -1px">Silo</span>
+</div>
+<nav style="display: flex; align-items: center; gap: 10px; flex: 1">
+<button aria-label="Search" style="width: 56px; height: 56px; border-radius: 28px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+<button style="height: 56px; padding: 0 28px; border-radius: 28px; background: transparent; font-size: 26px; font-weight: 500; color: rgba(255,255,255,.72)">Home</button>
+<button style="height: 56px; padding: 0 28px; border-radius: 28px; background: transparent; font-size: 26px; font-weight: 500; color: rgba(255,255,255,.72)">Movies</button>
+<button style="height: 56px; padding: 0 28px; border-radius: 28px; background: transparent; font-size: 26px; font-weight: 500; color: rgba(255,255,255,.72)">Series</button>
+<button style="height: 56px; padding: 0 28px; border-radius: 28px; background: rgba(255,255,255,.14); font-size: 26px; font-weight: 600; color: #fff; display: flex; align-items: center; gap: 10px"><span style="width: 10px; height: 10px; border-radius: 5px; background: {{live}}"></span>Live TV</button>
+<button style="height: 56px; padding: 0 28px; border-radius: 28px; background: transparent; font-size: 26px; font-weight: 500; color: rgba(255,255,255,.72)">For You</button>
+<button style="height: 56px; padding: 0 28px; border-radius: 28px; background: transparent; font-size: 26px; font-weight: 500; color: rgba(255,255,255,.72)">Calendar</button>
+</nav>
+<div aria-label="Profile" role="img" style="width: 60px; height: 60px; border-radius: 30px; background: #f2552c; display: flex; align-items: center; justify-content: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 7px; background: #fff; border: 4px solid #1a1a1a"></span><span style="width: 14px; height: 14px; border-radius: 7px; background: #fff; border: 4px solid #1a1a1a"></span></div>
+</header>
+
+<section style="position: absolute; top: 150px; left: 88px; right: 88px; height: 310px; display: flex; justify-content: space-between; gap: 64px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 14px; height: 32px">
+<span style="height: 32px; padding: 0 14px; border-radius: 8px; background: {{pillBg}}; color: {{pillFg}}; font-size: 16px; font-weight: 700; letter-spacing: 1.6px; display: flex; align-items: center; gap: 8px"><sc-if value="{{isLive}}" hint-placeholder-val="{{ true }}"><span style="width: 8px; height: 8px; border-radius: 4px; background: #fff"></span></sc-if>{{pill}}</span>
+<span style="font-size: 20px; font-weight: 500; color: rgba(255,255,255,.72)">{{chanLine}}</span>
+</div>
+<h1 style="margin: 16px 0 0; font-size: 56px; line-height: 1.06; font-weight: 700; letter-spacing: -1.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{title}}</h1>
+<div style="margin-top: 14px; display: flex; align-items: center; gap: 16px; font-size: 22px; color: rgba(255,255,255,.72); height: 32px">
+<span>{{timeRange}} · {{durLabel}}</span>
+<sc-if value="{{isLive}}" hint-placeholder-val="{{ true }}"><span style="width: 220px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden"><span style="display: block; height: 100%; width: {{heroPct}}%; background: #fff; border-radius: 3px; transition: width .4s"></span></span></sc-if>
+<span style="color: #fff; font-weight: 500">{{statusLine}}</span>
+<span style="height: 28px; padding: 0 10px; border: 1.5px solid rgba(255,255,255,.4); border-radius: 6px; font-size: 15px; font-weight: 600; letter-spacing: 1px; display: flex; align-items: center">1080P</span>
+<span style="height: 28px; padding: 0 10px; border: 1.5px solid rgba(255,255,255,.4); border-radius: 6px; font-size: 15px; font-weight: 600; letter-spacing: 1px; display: flex; align-items: center">AAC STEREO</span>
+</div>
+<p style="margin: 16px 0 0; max-width: 940px; font-size: 22px; line-height: 1.45; color: rgba(255,255,255,.74); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; height: 64px">{{desc}}</p>
+<div style="margin-top: auto; display: flex; align-items: center; gap: 14px">
+<button style="height: 64px; padding: 0 34px; border-radius: 32px; background: #fff; color: #0b0d12; font-size: 24px; font-weight: 600; display: flex; align-items: center; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.35)"><svg width="22" height="22" viewBox="0 0 24 24" fill="#0b0d12" aria-hidden="true"><path d="M6 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 6 3.5z"/></svg>{{primary}}</button>
+<sc-if value="{{showStartOver}}" hint-placeholder-val="{{ true }}"><button class="ghost" style="height: 64px; padding: 0 30px; border-radius: 32px; background: rgba(255,255,255,.12); font-size: 24px; font-weight: 500; display: flex; align-items: center; gap: 12px; transition: background .2s"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Start Over</button></sc-if>
+<button class="ghost" aria-label="Favourite channel" style="width: 64px; height: 64px; border-radius: 32px; background: rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center; transition: background .2s"><svg width="26" height="26" viewBox="0 0 24 24" fill="{{starFill}}" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
+<button class="ghost" aria-label="More" style="width: 64px; height: 64px; border-radius: 32px; background: rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center; gap: 5px; transition: background .2s"><span style="width: 6px; height: 6px; border-radius: 3px; background: #fff"></span><span style="width: 6px; height: 6px; border-radius: 3px; background: #fff"></span><span style="width: 6px; height: 6px; border-radius: 3px; background: #fff"></span></button>
+</div>
+</div>
+
+<div style="width: 540px; height: 304px; flex-shrink: 0; border-radius: 20px; position: relative; overflow: hidden; background: {{tileBg}}; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 60px rgba(0,0,0,.45); transition: background .5s">
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 110px; font-weight: 800; letter-spacing: -3px; color: rgba(255,255,255,.12)">{{mono}}</div>
+<div style="position: absolute; top: 18px; left: 18px; height: 30px; padding: 0 12px; border-radius: 8px; background: {{live}}; font-size: 15px; font-weight: 700; letter-spacing: 1.5px; display: flex; align-items: center; gap: 8px"><span style="width: 7px; height: 7px; border-radius: 4px; background: #fff"></span>LIVE</div>
+<div style="position: absolute; top: 18px; right: 18px; height: 30px; padding: 0 12px; border-radius: 8px; background: rgba(0,0,0,.45); font-size: 15px; font-weight: 600; display: flex; align-items: center">CH {{chanNum}}</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 50px 22px 20px; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.75))">
+<div style="font-size: 15px; font-weight: 600; letter-spacing: 1.6px; color: rgba(255,255,255,.7)">NOW ON {{chanUpper}}</div>
+<div style="margin-top: 4px; font-size: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{nowTitle}}</div>
+<div style="margin-top: 12px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.22); overflow: hidden"><div style="height: 100%; width: {{nowPct}}%; background: #fff"></div></div>
+</div>
+</div>
+</section>
+
+<div style="position: absolute; top: 494px; left: 88px; right: 88px; height: 52px; display: flex; align-items: center; justify-content: space-between">
+<button class="{{crumbCls}}" onClick="{{openCats}}" style="height: 52px; padding: 0 24px 0 16px; border-radius: 26px; background: rgba(255,255,255,.07); display: flex; align-items: center; gap: 12px; font-size: 21px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span style="font-weight: 600">{{catLabel}}</span><span style="color: rgba(255,255,255,.58)">{{catCount}} channels</span></button>
+<div style="display: flex; align-items: center; gap: 12px">
+<button class="chip" onClick="{{jumpNow}}" style="display: flex; align-items: center; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Jump to Now</button>
+<div style="height: 52px; border-radius: 26px; background: rgba(255,255,255,.07); display: flex; align-items: center; padding: 0 6px; gap: 4px">
+<button aria-label="Previous day" style="width: 40px; height: 40px; border-radius: 20px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<span style="font-size: 21px; font-weight: 600; padding: 0 8px">Today <span style="font-weight: 400; color: rgba(255,255,255,.6)">· Tue 8 Dec</span></span>
+<button aria-label="Next day" style="width: 40px; height: 40px; border-radius: 20px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</div>
+</div>
+</div>
+
+<aside class="{{sideCls}}" aria-label="Categories" style="position: absolute; top: 494px; left: 88px; width: 420px; bottom: 0; z-index: 9">
+<div style="height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px">
+<span style="font-size: 16px; font-weight: 700; letter-spacing: 2.2px; color: rgba(255,255,255,.6)">CATEGORIES</span>
+<span style="font-size: 16px; color: rgba(255,255,255,.5)">{{catTotal}} groups</span>
+</div>
+<div style="margin-top: 14px; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="8">
+<button class="{{c.cls}}" onClick="{{c.pick}}">
+<sc-if value="{{c.star}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></sc-if>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.label}}</span>
+<sc-if value="{{c.locked}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></sc-if>
+<span style="font-size: 18px; opacity: .55; font-variant-numeric: tabular-nums">{{c.count}}</span>
+</button>
+</sc-for>
+</div>
+</aside>
+
+<div class="grid" style="position: absolute; top: 572px; left: {{gridLeft}}px; right: 0; bottom: 0; overflow: clip; opacity: {{gridOpacity}}">
+<div style="position: relative; height: 40px; margin-left: 314px">
+<sc-for list="{{ticks}}" as="t" hint-placeholder-count="6"><div style="position: absolute; top: 0; left: {{t.x}}px; display: flex; align-items: center; gap: 10px; height: 40px"><span style="width: 2px; height: 16px; border-radius: 1px; background: rgba(255,255,255,.28)"></span><span style="font-size: 19px; font-weight: 600; color: rgba(255,255,255,.66)">{{t.label}}</span></div></sc-for>
+<div style="position: absolute; top: 4px; left: {{nowX}}px; transform: translateX(-50%); height: 32px; padding: 0 12px; border-radius: 16px; background: {{live}}; font-size: 17px; font-weight: 700; display: flex; align-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.4); z-index: 6">{{nowLabel}}</div>
+</div>
+<div style="position: absolute; top: 36px; bottom: 0; left: {{nowLineX}}px; width: 2px; background: {{live}}; box-shadow: 0 0 12px {{live}}; z-index: 5; pointer-events: none"></div>
+
+<div style="margin-top: 12px; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<div style="display: flex; gap: 14px; height: 88px">
+<button class="{{r.chanCls}}" onClick="{{openCats}}" aria-label="{{r.name}}: show categories" style="width: 300px; flex-shrink: 0; height: 88px; border-radius: 14px; background: rgba(255,255,255,.05); display: flex; align-items: center; gap: 14px; padding: 0 16px; text-align: left; color: #fff">
+<span style="width: 40px; font-size: 18px; font-weight: 600; color: rgba(255,255,255,.55); font-variant-numeric: tabular-nums">{{r.num}}</span>
+<span style="width: 56px; height: 56px; flex-shrink: 0; border-radius: 12px; background: {{r.tint}}; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; letter-spacing: .3px">{{r.mono}}</span>
+<span style="min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+<span style="display: flex; gap: 6px; align-items: center"><span style="font-size: 12px; font-weight: 700; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,.14); color: rgba(255,255,255,.8)">HD</span><sc-if value="{{r.arc}}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; font-weight: 700; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,.14); color: rgba(255,255,255,.8)">CATCH-UP</span></sc-if></span>
+</span>
+</button>
+<div style="position: relative; flex: 1; height: 88px">
+<sc-for list="{{r.progs}}" as="p" hint-placeholder-count="3">
+<button class="{{p.cls}}" onClick="{{p.pick}}" style="left: {{p.l}}px; width: {{p.w}}px">
+<span class="t"><sc-if value="{{p.cont}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></sc-if>{{p.title}}</span>
+<span class="m">{{p.time}}</span>
+<sc-if value="{{p.isLive}}" hint-placeholder-val="{{ false }}"><span class="bar"><i style="width: {{p.pct}}%"></i></span></sc-if>
+</button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+
+</div>
+<div style="position: absolute; top: 560px; right: 0; bottom: 0; width: 180px; background: linear-gradient(90deg, rgba(7,11,16,0), #070b10); pointer-events: none; z-index: 8"></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(180deg, rgba(7,11,16,0), #070b10 85%); pointer-events: none; z-index: 10"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"liveColor":{"editor":"color","default":"#FF453A","options":["#FF453A","#FF9F1C","#2F6BFF"]},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { c: 0, i: 0, cat: "uk-ent", mode: "cats" }; }
+  renderVals() {
+    const PX = 9.6, NOW = 13, WIN = 170, s = this.state;
+    const live = this.props.liveColor ?? "#FF453A";
+    const CH = [
+      { n: 101, name: "BBC One", mono: "ONE", tint: "#2a5b8c", cat: "ent", fav: 1, arc: 1, p: [["Breakfast", -60, 195, "The latest news, sport, business and weather, live from the Breakfast studio in Salford."], ["Morning Live", 135, 45, "Practical advice and expert tips to help viewers make the most of everyday life."]] },
+      { n: 102, name: "ITV1", mono: "ITV", tint: "#2f6b52", cat: "ent", fav: 0, arc: 1, p: [["Good Morning Britain", -60, 210, "Breaking news, entertainment and topical debate to start the day, with the latest weather and travel."], ["Lorraine", 150, 60, "Showbiz, fashion and the day's talking points."]] },
+      { n: 103, name: "Channel 4", mono: "4", tint: "#5a3d7a", cat: "ent", fav: 0, arc: 1, p: [["The Simpsons", -30, 40, "Homer takes a job at a rival power plant."], ["Frasier", 10, 30, "Frasier tries far too hard to impress his new neighbour."], ["The Big Bang Theory", 40, 30, "Sheldon refuses to leave the apartment."], ["Young Sheldon", 70, 30, "Sheldon enters a statewide science fair."], ["Undercover Boss", 100, 60, "A chief executive goes undercover in their own company."], ["Location, Location, Location", 160, 60, "House hunting in the Cotswolds."]] },
+      { n: 104, name: "Sky News", mono: "SKY", tint: "#7a2e35", cat: "news", fav: 1, arc: 0, p: [["Sky News Breakfast", -60, 240, "The day's top stories, live, with business, sport and a look at the papers."]] },
+      { n: 105, name: "Sky Sports", mono: "SS", tint: "#1f4f7a", cat: "sport", fav: 0, arc: 1, p: [["Sports News", 0, 30, "The latest headlines from around the sporting world."], ["Premier League Daily", 30, 60, "Reaction, interviews and analysis from the weekend's fixtures."], ["Live: World Darts Championship", 90, 150, "Afternoon session from Alexandra Palace."]] },
+      { n: 106, name: "Film4", mono: "F4", tint: "#6b4a2a", cat: "movie", fav: 0, arc: 0, p: [["Paddington 2", -25, 110, "Paddington takes on odd jobs to buy the perfect present for Aunt Lucy's birthday."], ["Jurassic Park", 85, 135, "A theme park of cloned dinosaurs goes catastrophically wrong."]] },
+      { n: 107, name: "Dave", mono: "DAVE", tint: "#2d6a6a", cat: "ent", fav: 1, arc: 1, p: [["Top Gear", -30, 60, "The team test supercars across the Scottish Highlands."], ["Taskmaster", 30, 60, "Five comedians attempt a series of absurd tasks."], ["Would I Lie to You?", 90, 30, "Comedy panel show of truths and lies."], ["QI XL", 120, 60, "An extended edition of the quiz of interesting facts."]] },
+      { n: 108, name: "CBBC", mono: "CBBC", tint: "#4f7a2a", cat: "kids", fav: 0, arc: 1, p: [["Blue Peter", 0, 30], ["Odd Squad", 30, 25], ["Horrible Histories", 55, 30], ["Newsround", 85, 10], ["Danger Mouse", 95, 25], ["Operation Ouch!", 120, 30], ["The Dumping Ground", 150, 30]] },
+      { n: 109, name: "BBC News", mono: "NEWS", tint: "#8a2a2a", cat: "news", fav: 0, arc: 1, p: [["BBC News", 0, 60, "The latest national and international news."], ["BBC News", 60, 60, "The latest national and international news."], ["BBC News", 120, 60, "The latest national and international news."]] }
+    ];
+    const fmt = (m) => { const t = 420 + m; return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
+    const dur = (d) => d >= 60 ? Math.floor(d / 60) + "h" + (d % 60 ? " " + (d % 60) + "m" : "") : d + "m";
+    const stat = (st, en) => en <= NOW ? "past" : st > NOW ? "next" : "live";
+    const pct = (st, du) => Math.round(((NOW - st) / du) * 100);
+    const inN = (...ns) => (ch) => ns.includes(ch.n), byCat = (c) => (ch) => ch.cat === c;
+    const CATS = [
+      { id: "fav", label: "Favourites", count: 12, star: true, f: (ch) => ch.fav },
+      { id: "all", label: "All Channels", count: 412, f: () => true },
+      { id: "uk-ent", label: "UK | Entertainment", count: 64, f: byCat("ent") },
+      { id: "uk-news", label: "UK | News", count: 18, f: byCat("news") },
+      { id: "uk-sky", label: "UK | Sky Sports", count: 22, f: byCat("sport") },
+      { id: "uk-mov", label: "UK | Movies", count: 31, f: byCat("movie") },
+      { id: "uk-kids", label: "UK | Kids", count: 15, f: byCat("kids") },
+      { id: "uk-doc", label: "UK | Documentaries", count: 20, f: inN(103, 107) },
+      { id: "us-ent", label: "US | Entertainment", count: 48, f: inN(103, 106, 107) },
+      { id: "ppv", label: "Sports | PPV Events", count: 9, f: byCat("sport") },
+      { id: "adult", label: "Adult", count: 0, locked: true, f: () => false }
+    ];
+    const curCat = CATS.find((c) => c.id === s.cat) || CATS[1];
+    const show = curCat.f, inGrid = s.mode === "grid";
+    const livePi = (c) => Math.max(0, c.p.findIndex((p) => p[1] <= NOW && p[1] + p[2] > NOW));
+
+    const rows = CH.map((ch, ci) => ({ ch, ci })).filter((x) => show(x.ch)).map(({ ch, ci }) => ({
+      num: ch.n, name: ch.name, mono: ch.mono, tint: ch.tint, arc: !!ch.arc,
+      chanCls: inGrid && ci === s.c ? "chan is-on" : "chan",
+      progs: ch.p.filter((p) => p[1] < WIN).map((p) => {
+        const pi = ch.p.indexOf(p), st = p[1], en = st + p[2], a = Math.max(st, 0), k = stat(st, en);
+        return {
+          title: p[0], time: (st < 0 ? "Started " : "") + fmt(st) + " – " + fmt(en),
+          l: a * PX, w: (en - a) * PX - 8, cont: st < 0, isLive: k === "live", pct: pct(st, p[2]),
+          cls: "cell " + k + (inGrid && ci === s.c && pi === s.i ? " is-focus" : ""),
+          pick: () => this.setState({ c: ci, i: pi, mode: "grid" })
+        };
+      })
+    }));
+
+    const ch = CH[s.c], f = ch.p[s.i], st = f[1], en = st + f[2], k = stat(st, en);
+    const nowP = ch.p.find((p) => p[1] <= NOW && p[1] + p[2] > NOW) || f;
+    const firstLive = (rows[0] ? CH.findIndex((c) => c.n === rows[0].num) : 0);
+
+    return {
+      live, rows,
+      glow: "radial-gradient(900px 560px at 80% 22%, " + ch.tint + "55, rgba(0,0,0,0) 70%)",
+      tileBg: "linear-gradient(135deg, " + ch.tint + " 0%, #0b1016 100%)",
+      pill: k === "live" ? "LIVE" : k === "next" ? "UP NEXT" : "CATCH-UP",
+      pillBg: k === "live" ? live : "rgba(255,255,255,.16)", pillFg: "#fff",
+      isLive: k === "live",
+      chanLine: ch.n + " · " + ch.name + " HD",
+      title: f[0], timeRange: fmt(st) + " – " + fmt(en), durLabel: dur(f[2]),
+      heroPct: pct(st, f[2]),
+      statusLine: k === "live" ? dur(en - NOW) + " left" : k === "next" ? "Starts in " + dur(st - NOW) : "Ended " + fmt(en),
+      desc: f[3] || "No programme description available.",
+      primary: k === "live" ? "Watch Live" : k === "next" ? "Remind Me" : "Play from Start",
+      showStartOver: k === "live" && !!ch.arc,
+      starFill: ch.fav ? "#fff" : "none",
+      mono: ch.mono, chanNum: ch.n, chanUpper: ch.name.toUpperCase(), nowTitle: nowP[0], nowPct: pct(nowP[1], nowP[2]),
+      cats: CATS.map((c) => ({
+        label: c.label, star: !!c.star, locked: !!c.locked, count: c.locked ? "" : c.count,
+        cls: "cat" + (!inGrid && s.cat === c.id ? " on" : ""),
+        pick: () => {
+          if (c.locked) return;
+          if (s.cat === c.id) { this.setState({ mode: "grid" }); return; }
+          const ci = CH.findIndex(c.f);
+          this.setState(ci < 0 ? { cat: c.id } : { cat: c.id, c: ci, i: livePi(CH[ci]) });
+        }
+      })),
+      catTotal: CATS.length, catLabel: curCat.label, catCount: curCat.count,
+      sideCls: inGrid ? "side hide" : "side",
+      crumbCls: inGrid ? "crumb" : "crumb hide",
+      gridLeft: inGrid ? 88 : 536, gridOpacity: inGrid ? 1 : 0.5,
+      openCats: () => this.setState({ mode: "cats" }),
+      jumpNow: () => { this.setState({ c: firstLive, i: livePi(CH[firstLive]), mode: "grid" }); },
+      ticks: [0, 1, 2, 3, 4, 5].map((t) => ({ x: t * 30 * PX, label: fmt(t * 30) })),
+      nowX: NOW * PX, nowLabel: fmt(NOW), nowLineX: 314 + NOW * PX
+    };
+  }
+}
+</script>
+</body>
+</html>

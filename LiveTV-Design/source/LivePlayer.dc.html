@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Silo Live TV Player</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+button{font:inherit;color:#fff;border:0;cursor:pointer}
+.rb{width:66px;height:66px;border-radius:33px;background:rgba(28,30,34,.55);border:1.5px solid rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;transition:background .2s,transform .25s cubic-bezier(.2,.8,.2,1),opacity .2s}
+.pb{height:64px;padding:0 26px;border-radius:32px;background:rgba(28,30,34,.55);border:1.5px solid rgba(255,255,255,.14);display:flex;align-items:center;gap:12px;font-size:24px;font-weight:600;transition:background .2s,transform .25s cubic-bezier(.2,.8,.2,1),color .2s}
+.rb:hover,.pb:hover{background:rgba(255,255,255,.95);color:#0b0d12;transform:scale(1.06)}
+.rb:hover svg,.pb:hover svg{stroke:#0b0d12}
+.rb.off{opacity:.35}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: Inter, -apple-system, 'SF Pro Display', system-ui, sans-serif; color: #fff; background: radial-gradient(900px 600px at 32% 38%, rgba(196,126,58,.42), rgba(0,0,0,0) 70%), radial-gradient(800px 700px at 76% 42%, rgba(52,108,160,.5), rgba(0,0,0,0) 70%), linear-gradient(180deg, #1b1f27 0%, #0c0e12 100%)">
+
+<div aria-hidden="true" style="position: absolute; left: 520px; top: 250px; width: 300px; height: 520px; border-radius: 150px 150px 40px 40px; background: rgba(10,12,16,.55); filter: blur(26px)"></div>
+<div aria-hidden="true" style="position: absolute; left: 1140px; top: 230px; width: 320px; height: 540px; border-radius: 160px 160px 40px 40px; background: rgba(10,12,16,.5); filter: blur(26px)"></div>
+<div aria-hidden="true" style="position: absolute; left: 380px; right: 380px; top: 640px; height: 160px; border-radius: 24px; background: rgba(240,240,245,.08); filter: blur(10px)"></div>
+
+<div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 48%, rgba(0,0,0,.86) 100%)"></div>
+
+<div style="position: absolute; top: 64px; left: 160px; display: flex; align-items: center; gap: 18px">
+<span style="width: 72px; height: 72px; border-radius: 16px; background: #2a5b8c; display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 800; box-shadow: 0 10px 30px rgba(0,0,0,.4)">ONE</span>
+<span style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 18px; font-weight: 600; color: rgba(255,255,255,.62); letter-spacing: 1px">CH 101</span>
+<span style="font-size: 26px; font-weight: 700">BBC One HD</span>
+</span>
+</div>
+<div style="position: absolute; top: 68px; right: 160px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px">
+<span style="font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums">07:20</span>
+<span style="display: flex; align-items: center; gap: 8px; font-size: 18px; color: rgba(255,255,255,.6)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>Swipe to change channel</span>
+</div>
+
+<div style="position: absolute; left: 160px; right: 160px; top: 690px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div>
+<div style="font-size: 20px; color: rgba(255,255,255,.66)">BBC One · Live</div>
+<div style="margin-top: 6px; display: flex; align-items: baseline; gap: 14px">
+<span style="font-size: 38px; font-weight: 700; letter-spacing: -.5px">Breakfast</span>
+<span style="font-size: 20px; color: rgba(255,255,255,.62)">06:00 – 09:15</span>
+</div>
+</div>
+<div style="height: 52px; padding: 0 22px 0 18px; border-radius: 26px; background: rgba(28,30,34,.55); border: 1.5px solid rgba(255,255,255,.12); display: flex; align-items: center; gap: 12px">
+<span style="font-size: 14px; font-weight: 700; letter-spacing: 1.6px; color: rgba(255,255,255,.6)">UP NEXT 09:15</span>
+<span style="font-size: 20px; font-weight: 600">Morning Live</span>
+</div>
+</div>
+
+<div style="position: relative; margin-top: 36px; height: 30px">
+<div style="position: absolute; left: 0; right: 0; top: 12px; height: 6px; border-radius: 3px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.22) 0 10px, rgba(255,255,255,0) 10px 16px)"></div>
+<div style="position: absolute; left: 0; top: 12px; height: 6px; width: {{liveX}}px; border-radius: 3px; background: rgba(255,255,255,.4)"></div>
+<div style="position: absolute; left: 0; top: 12px; height: 6px; width: {{thumbX}}px; border-radius: 3px; background: #fff; transition: width .35s cubic-bezier(.2,.8,.2,1)"></div>
+<div style="position: absolute; top: 6px; left: {{liveMarkX}}px; width: 4px; height: 18px; border-radius: 2px; background: {{live}}; box-shadow: 0 0 10px {{live}}"></div>
+<div style="position: absolute; top: 0; left: {{thumbLeft}}px; width: 30px; height: 30px; border-radius: 15px; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.45); transition: left .35s cubic-bezier(.2,.8,.2,1)"></div>
+</div>
+
+<div style="margin-top: 22px; display: flex; justify-content: space-between; align-items: center; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums">
+<span style="display: flex; align-items: center; gap: 14px">{{leftTime}}<sc-if value="{{behindOn}}" hint-placeholder-val="{{ false }}"><span style="font-size: 22px; font-weight: 500; color: rgba(255,255,255,.62)">{{behindLabel}}</span></sc-if></span>
+<span>{{rightTime}}</span>
+</div>
+
+<div style="margin-top: 28px; display: flex; justify-content: space-between; align-items: center">
+<div style="display: flex; align-items: center; gap: 12px">
+<button class="rb" aria-label="Back 10 seconds" onClick="{{back}}"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4h4"/><path d="M10 10v5M13 10h2.5v5H13z"/></svg></button>
+<button class="rb" aria-label="{{playLabel}}" onClick="{{toggle}}"><sc-if value="{{paused}}" hint-placeholder-val="{{ false }}"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff" stroke="#fff" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></sc-if><sc-if value="{{playing}}" hint-placeholder-val="{{ true }}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></sc-if></button>
+<button class="{{fwdCls}}" aria-label="Forward 30 seconds" onClick="{{fwd}}"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4h-4"/><path d="M9 10h2.4l-1.4 2a1.5 1.5 0 1 1-1.2 2.4M13.5 10h2.5v5h-2.5z"/></svg></button>
+<button class="pb" onClick="{{goLive}}" style="margin-left: 8px; background: {{liveBg}}; border-color: {{liveBorder}}"><span style="width: 10px; height: 10px; border-radius: 5px; background: {{liveDot}}"></span>{{liveText}}</button>
+</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<button class="pb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/></svg>Guide</button>
+<button class="pb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Channels</button>
+<button class="pb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Playback Menu</button>
+<button class="rb" aria-label="Exit playback"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"liveColor":{"editor":"color","default":"#FF453A","options":["#FF453A","#FF9F1C","#2F6BFF"]},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { behind: 0, paused: false }; }
+  renderVals() {
+    const live = this.props.liveColor ?? "#FF453A";
+    const W = 1600, PROG = 195 * 60, NOWS = 80 * 60 + 14, s = this.state;
+    const liveX = (NOWS / PROG) * W, thumbX = ((NOWS - s.behind) / PROG) * W;
+    const isLive = s.behind === 0 && !s.paused;
+    const clock = (sec) => { const t = 6 * 3600 + sec, h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0"); };
+    const mmss = (sec) => Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+    return {
+      live, liveX, thumbX, thumbLeft: thumbX - 15, liveMarkX: liveX - 2,
+      leftTime: clock(NOWS - s.behind),
+      behindOn: s.behind > 0, behindLabel: "−" + mmss(s.behind) + " behind live",
+      rightTime: "1h 55m left · Ends 09:15",
+      paused: s.paused, playing: !s.paused, playLabel: s.paused ? "Play" : "Pause",
+      fwdCls: s.behind === 0 ? "rb off" : "rb",
+      liveBg: isLive ? live : "rgba(28,30,34,.55)",
+      liveBorder: isLive ? live : "rgba(255,255,255,.14)",
+      liveDot: isLive ? "#fff" : live,
+      liveText: isLive ? "LIVE" : "Go Live",
+      back: () => this.setState({ behind: Math.min(NOWS, s.behind + 10) }),
+      fwd: () => this.setState({ behind: Math.max(0, s.behind - 30) }),
+      goLive: () => this.setState({ behind: 0, paused: false }),
+      toggle: () => this.setState({ paused: !s.paused })
+    };
+  }
+}
+</script>
+</body>
+</html>

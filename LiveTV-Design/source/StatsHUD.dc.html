@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Silo Playback Stats HUD</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+.cap{font-size:14px;font-weight:700;letter-spacing:1.8px;color:rgba(255,255,255,.58)}
+.kv{display:flex;justify-content:space-between;align-items:center;height:30px;font-size:18px;font-variant-numeric:tabular-nums}
+.kv span:first-child{color:rgba(255,255,255,.6)}
+.kv span:last-child{font-weight:500;text-align:right}
+.tile{flex:1;border-radius:16px;background:rgba(255,255,255,.06);padding:16px 18px;display:flex;flex-direction:column;gap:4px}
+.meter{margin-top:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:2px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: Inter, -apple-system, 'SF Pro Display', system-ui, sans-serif; color: #fff; background: radial-gradient(900px 600px at 32% 38%, rgba(196,126,58,.42), rgba(0,0,0,0) 70%), radial-gradient(800px 700px at 76% 42%, rgba(52,108,160,.5), rgba(0,0,0,0) 70%), linear-gradient(180deg, #1b1f27 0%, #0c0e12 100%)">
+<div aria-hidden="true" style="position: absolute; left: 520px; top: 250px; width: 300px; height: 520px; border-radius: 150px 150px 40px 40px; background: rgba(10,12,16,.55); filter: blur(26px)"></div>
+<div aria-hidden="true" style="position: absolute; left: 1140px; top: 230px; width: 320px; height: 540px; border-radius: 160px 160px 40px 40px; background: rgba(10,12,16,.5); filter: blur(26px)"></div>
+<div aria-hidden="true" style="position: absolute; left: 380px; right: 380px; top: 640px; height: 160px; border-radius: 24px; background: rgba(240,240,245,.08); filter: blur(10px)"></div>
+
+<div style="position: absolute; top: 64px; left: 160px; display: flex; align-items: center; gap: 18px">
+<span style="width: 72px; height: 72px; border-radius: 16px; background: #2a5b8c; display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 800; box-shadow: 0 10px 30px rgba(0,0,0,.4)">ONE</span>
+<span style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 18px; font-weight: 600; color: rgba(255,255,255,.7); letter-spacing: 1px">CH 101</span>
+<span style="font-size: 26px; font-weight: 700">BBC One HD</span>
+</span>
+</div>
+
+<section aria-label="Playback stats" style="position: absolute; top: 72px; right: 72px; width: 760px; padding: 30px; border-radius: 28px; background: rgba(16,19,24,.74); backdrop-filter: blur(40px) saturate(1.4); -webkit-backdrop-filter: blur(40px) saturate(1.4); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 40px 80px rgba(0,0,0,.5)">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 28px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="font-size: 16px; font-weight: 800; letter-spacing: 2.4px">PLAYBACK STATS</span>
+<span style="height: 26px; padding: 0 10px; border-radius: 7px; background: {{live}}; font-size: 13px; font-weight: 700; letter-spacing: 1.4px; display: flex; align-items: center; gap: 7px"><span style="width: 7px; height: 7px; border-radius: 4px; background: #fff; opacity: {{pulse}}; transition: opacity .5s"></span>LIVE</span>
+</div>
+<span style="font-size: 15px; color: rgba(255,255,255,.55)">Updates every second</span>
+</div>
+
+<div style="margin-top: 22px; display: flex; justify-content: space-between; align-items: flex-end">
+<div>
+<div class="cap">VIDEO BITRATE</div>
+<div style="margin-top: 4px; display: flex; align-items: baseline; gap: 10px">
+<span style="font-size: 50px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums">{{cur}}</span>
+<span style="font-size: 22px; font-weight: 600; color: rgba(255,255,255,.62)">Mbps</span>
+</div>
+</div>
+<div style="display: flex; gap: 22px; padding-bottom: 8px; font-size: 17px; font-variant-numeric: tabular-nums">
+<span><span style="color: rgba(255,255,255,.55)">Avg </span>{{avg}}</span>
+<span><span style="color: rgba(255,255,255,.55)">Peak </span>{{peak}}</span>
+<span><span style="color: rgba(255,255,255,.55)">Low </span>{{low}}</span>
+</div>
+</div>
+
+<div style="position: relative; margin-top: 12px; height: 110px">
+<svg width="700" height="110" viewBox="0 0 700 110" role="img" aria-label="Video bitrate over the last 60 seconds" style="display: block">
+<path d="M0 27.5H700M0 55H700M0 82.5H700" stroke="rgba(255,255,255,.07)" stroke-width="1"/>
+<path d="{{area}}" fill="rgba(255,255,255,.09)"/>
+<path d="{{avgLine}}" stroke="rgba(255,255,255,.4)" stroke-width="1.5" stroke-dasharray="5 6"/>
+<polyline points="{{pts}}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="700" cy="{{endY}}" r="5" fill="#fff"/>
+</svg>
+</div>
+<div style="margin-top: 6px; display: flex; justify-content: space-between; font-size: 14px; color: rgba(255,255,255,.5)">
+<span>60s ago</span><span>Scale 0–10 Mbps · dashed = average</span><span>Now</span>
+</div>
+
+<div style="margin-top: 22px; display: flex; gap: 12px">
+<div class="tile">
+<span class="cap">BUFFER</span>
+<span style="font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums">{{buf}} s</span>
+<span style="font-size: 15px; color: rgba(255,255,255,.6)">Healthy · target 10 s</span>
+<div class="meter"><i style="width: {{bufPct}}%; background: #34C759"></i></div>
+</div>
+<div class="tile">
+<span class="cap">LIVE LATENCY</span>
+<span style="font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums">{{lat}} s</span>
+<span style="font-size: 15px; color: rgba(255,255,255,.6)">Behind live edge</span>
+<div class="meter"><i style="width: {{latPct}}%; background: #FFD60A"></i></div>
+</div>
+<div class="tile">
+<span class="cap">DROPPED FRAMES</span>
+<span style="font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums">{{dropped}}</span>
+<span style="font-size: 15px; color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums">of {{frames}} rendered</span>
+<div class="meter"><i style="width: {{dropPct}}%; background: #fff"></i></div>
+</div>
+</div>
+
+<div style="margin-top: 24px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px">
+<div>
+<div class="cap" style="margin-bottom: 8px">VIDEO</div>
+<div class="kv"><span>Codec</span><span>H.264 High@4.0</span></div>
+<div class="kv"><span>Resolution</span><span>1920×1080i → 1080p</span></div>
+<div class="kv"><span>Frame rate</span><span>{{fps}} fps · deinterlaced</span></div>
+<div class="kv"><span>Colour</span><span>SDR · BT.709</span></div>
+<div class="kv"><span>Decoder</span><span>VideoToolbox (HW)</span></div>
+<div class="cap" style="margin: 18px 0 8px">AUDIO</div>
+<div class="kv"><span>Codec</span><span>AAC-LC</span></div>
+<div class="kv"><span>Channels</span><span>Stereo 2.0</span></div>
+<div class="kv"><span>Sample rate</span><span>48 kHz</span></div>
+<div class="kv"><span>Bitrate</span><span>192 kbps</span></div>
+</div>
+<div>
+<div class="cap" style="margin-bottom: 8px">STREAM</div>
+<div class="kv"><span>Protocol</span><span>HLS · .m3u8</span></div>
+<div class="kv"><span>Container</span><span>MPEG-TS</span></div>
+<div class="kv"><span>Segment</span><span>6.0 s</span></div>
+<div class="kv"><span>Throughput</span><span>{{dl}} Mbps</span></div>
+<div class="kv"><span>Segments</span><span>{{segs}}</span></div>
+<div class="kv"><span>Errors</span><span>0 · 0 reconnects</span></div>
+<div class="cap" style="margin: 18px 0 8px">SOURCE</div>
+<div class="kv"><span>Provider</span><span>Xtream Codes</span></div>
+<div class="kv"><span>Stream ID</span><span>10042</span></div>
+<div class="kv"><span>Uptime</span><span>{{uptime}}</span></div>
+</div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"liveColor":{"editor":"color","default":"#FF453A","options":["#FF453A","#FF9F1C","#2F6BFF"]},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const series = []; let v = 6.4;
+    for (let i = 0; i < 60; i++) { v = Math.min(9.2, Math.max(3.9, v + Math.sin(i * 0.7) * 0.9 + Math.cos(i * 1.9) * 0.5 + (6.4 - v) * 0.2)); series.push(v); }
+    this.state = { series, buf: 12.4, lat: 8.2, dropped: 3, up: 1458, segs: 243, dl: 48.2, tick: 0 };
+  }
+  componentDidMount() { this.timer = setInterval(() => this.step(), 1000); }
+  componentWillUnmount() { clearInterval(this.timer); }
+  step() {
+    const s = this.state, r = Math.random, last = s.series[s.series.length - 1];
+    const next = Math.min(9.4, Math.max(3.8, last + (r() - 0.5) * 1.6 + (6.4 - last) * 0.18));
+    this.setState({
+      series: s.series.slice(1).concat(next),
+      buf: Math.min(18, Math.max(8, s.buf + (r() - 0.45) * 0.8)),
+      lat: Math.min(10, Math.max(6.5, s.lat + (r() - 0.5) * 0.4)),
+      dropped: s.dropped + (r() < 0.04 ? 1 : 0),
+      up: s.up + 1, segs: s.segs + (r() < 0.17 ? 1 : 0),
+      dl: Math.min(62, Math.max(38, s.dl + (r() - 0.5) * 4)), tick: s.tick + 1
+    });
+  }
+  renderVals() {
+    const s = this.state, W = 700, H = 110, n = s.series.length;
+    const y = (v) => (H - (v / 10) * H).toFixed(1);
+    const pts = s.series.map((v, i) => ((i * W) / (n - 1)).toFixed(1) + "," + y(v)).join(" ");
+    const avg = s.series.reduce((a, b) => a + b, 0) / n;
+    const frames = s.up * 50;
+    const hms = (t) => [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60].map((x) => String(x).padStart(2, "0")).join(":");
+    return {
+      live: this.props.liveColor ?? "#FF453A",
+      pulse: s.tick % 2 ? 0.35 : 1,
+      cur: s.series[n - 1].toFixed(2), avg: avg.toFixed(1), peak: Math.max(...s.series).toFixed(1), low: Math.min(...s.series).toFixed(1),
+      pts, area: "M0," + H + " L" + pts.split(" ").join(" L") + " L" + W + "," + H + " Z",
+      avgLine: "M0 " + y(avg) + "H" + W, endY: y(s.series[n - 1]),
+      buf: s.buf.toFixed(1), bufPct: Math.round((s.buf / 20) * 100),
+      lat: s.lat.toFixed(1), latPct: Math.round((s.lat / 12) * 100),
+      dropped: s.dropped, frames: frames.toLocaleString("en-GB"), dropPct: Math.max(2, Math.round((s.dropped / frames) * 10000)),
+      fps: "50.0", dl: s.dl.toFixed(1), segs: s.segs, uptime: hms(s.up)
+    };
+  }
+}
+</script>
+</body>
+</html>
