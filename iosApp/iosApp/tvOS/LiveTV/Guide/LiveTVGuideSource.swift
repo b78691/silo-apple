@@ -53,7 +53,11 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
     }
 
     func categories() async -> [LiveTVGuideCategory] {
-        let provider = (try? await store.categories(accountID: accountID)) ?? []
+        let provider = LiveTVAccountStore.applyOrder(
+            accounts.categoryOrder(accountID),
+            to: (try? await store.categories(accountID: accountID)) ?? [],
+            id: \.id
+        )
         let hidden = accounts.hiddenCategories(accountID)
         var locked = accounts.lockedCategories(accountID)
         if settings.lockAdultGroups {

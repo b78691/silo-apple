@@ -25,6 +25,7 @@ final class LiveTVAccountStore: @unchecked Sendable {
         static func favourites(_ id: String) -> String { "livetv.favourites.\(id)" }
         static func lockedCategories(_ id: String) -> String { "livetv.lockedCategories.\(id)" }
         static func hiddenCategories(_ id: String) -> String { "livetv.hiddenCategories.\(id)" }
+        static func categoryOrder(_ id: String) -> String { "livetv.categoryOrder.\(id)" }
     }
 
     init(settings: LiveTVSettings = .shared, keychain: LiveTVKeychain = .shared) {
@@ -72,6 +73,7 @@ final class LiveTVAccountStore: @unchecked Sendable {
         defaults.removeObject(forKey: Key.favourites(accountID))
         defaults.removeObject(forKey: Key.lockedCategories(accountID))
         defaults.removeObject(forKey: Key.hiddenCategories(accountID))
+        defaults.removeObject(forKey: Key.categoryOrder(accountID))
     }
 
     // MARK: Favourites, locked and hidden groups
@@ -92,6 +94,31 @@ final class LiveTVAccountStore: @unchecked Sendable {
 
     func setLockedCategories(_ ids: Set<String>, accountID: String) {
         defaults.set(ids.sorted(), forKey: Key.lockedCategories(accountID))
+    }
+
+    /// The user's category order (category ids), empty for the provider's.
+    func categoryOrder(_ accountID: String) -> [String] {
+        defaults.stringArray(forKey: Key.categoryOrder(accountID)) ?? []
+    }
+
+    func setCategoryOrder(_ ids: [String], accountID: String) {
+        if ids.isEmpty { defaults.removeObject(forKey: Key.categoryOrder(accountID)) }
+        else { defaults.set(ids, forKey: Key.categoryOrder(accountID)) }
+    }
+
+    /// `categories` in the user's order; groups the order doesn't mention
+    /// (new ones from the provider) keep their provider position after them.
+    static func applyOrder<T>(_ order: [String], to categories: [T], id: (T) -> String) -> [T] {
+        guard !order.isEmpty else { return categories }
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return categories.enumerated().sorted { a, b in
+            switch (rank[id(a.element)], rank[id(b.element)]) {
+            case let (x?, y?): return x < y
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil): return a.offset < b.offset
+            }
+        }.map(\.element)
     }
 
     func hiddenCategories(_ accountID: String) -> Set<String> {

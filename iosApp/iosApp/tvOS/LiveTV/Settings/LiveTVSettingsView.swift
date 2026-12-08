@@ -22,6 +22,7 @@ struct LiveTVSettingsView: View {
     @State private var choice: LiveTVChoice?
     @State private var groupEditor: GroupEditor?
     @State private var pinEntry = false
+    @State private var orderAccount: String?
     @State private var confirmRemove: LiveTVAccount?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -73,6 +74,11 @@ struct LiveTVSettingsView: View {
         }
         .fullScreenCover(item: $groupEditor) { editor in
             LiveTVGroupListView(editor: editor) { groupEditor = nil; model.changed() }
+        }
+        .fullScreenCover(isPresented: Binding(get: { orderAccount != nil }, set: { if !$0 { orderAccount = nil } })) {
+            if let id = orderAccount {
+                LiveTVCategoryOrderView(accountID: id) { orderAccount = nil; model.changed() }
+            }
         }
         .fullScreenCover(isPresented: $pinEntry) {
             LiveTVPINView { pinEntry = false; model.changed() }
@@ -433,6 +439,12 @@ struct LiveTVSettingsView: View {
                     Row(id: "groups", label: t("livetv.settings.visibleGroups", "Visible groups"),
                         kind: .value(t("livetv.settings.ofGroups", "\(total - hidden) of \(total)")) {
                             if let id = summary?.id { groupEditor = GroupEditor(accountID: id, kind: .visible) }
+                        }),
+                    Row(id: "catOrder", label: t("livetv.settings.categoryOrder", "Category order"),
+                        sub: t("livetv.settings.categoryOrderSub", "Rearrange the groups in the guide"),
+                        kind: .value(summary.map { LiveTVAccountStore.shared.categoryOrder($0.id).isEmpty } ?? true
+                                     ? t("livetv.settings.provider", "Provider") : t("livetv.settings.customOrder", "Custom")) {
+                            orderAccount = summary?.id
                         }),
                     Row(id: "order", label: t("livetv.settings.channelOrder", "Channel order"),
                         kind: .value(Self.orderLabel(s.channelOrder)) { choice = .order(s) }),
