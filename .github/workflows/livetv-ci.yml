@@ -37,6 +37,9 @@ env:
 jobs:
   tvos:
     name: tvOS (SiloTV build + tests)
+    # Tests and screenshots run only when started by hand (Actions > Live TV CI
+    # > Run workflow); pushes just build the sideload IPA.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
