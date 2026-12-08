@@ -179,6 +179,17 @@ final class LiveTVStabilityTests: XCTestCase {
         XCTAssertEqual(XMLTVImporter.normalisedName("Sd Hdtv"), "hdtv")
     }
 
+    func testFrameRatesSnapToPanelRates() {
+        XCTAssertEqual(LiveTVDisplayCriteria.snapped(25), 25)
+        XCTAssertEqual(LiveTVDisplayCriteria.snapped(50.0), 50)
+        XCTAssertEqual(LiveTVDisplayCriteria.snapped(29.97003), 29.97)
+        XCTAssertEqual(LiveTVDisplayCriteria.snapped(23.976025), 23.976)
+        XCTAssertEqual(LiveTVDisplayCriteria.snapped(59.94006), 59.94)
+        XCTAssertNil(LiveTVDisplayCriteria.snapped(0), "unknown rate: leave the TV alone")
+        XCTAssertNil(LiveTVDisplayCriteria.snapped(47), "odd rate: no guess")
+        XCTAssertNil(LiveTVDisplayCriteria.snapped(.nan))
+    }
+
     func testChannelNamesAreWorkedOutOnceAndStayTheSame() {
         XCTAssertEqual(LiveTVChannelStyle.displayName("UK: BBC One HD"), "BBC One")
         XCTAssertEqual(LiveTVChannelStyle.displayName("UK: BBC One HD"), "BBC One")

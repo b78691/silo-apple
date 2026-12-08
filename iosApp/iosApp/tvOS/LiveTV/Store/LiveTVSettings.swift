@@ -145,6 +145,15 @@ final class LiveTVSettings: @unchecked Sendable {
     enum ChannelNumbering: String, CaseIterable { case provider, sequential }
     /// AetherEngine's choices: hardware (Metal) when available, or software.
     enum Deinterlacing: String, CaseIterable { case auto, software }
+    /// Whether the TV switches to each channel's frame rate (and dynamic
+    /// range). `auto` follows Match Content in Apple TV Settings; `off`
+    /// keeps the TV in the menu's mode, so zapping never blanks the screen.
+    enum FrameRateMatching: String, CaseIterable { case auto, off }
+
+    var frameRateMatching: FrameRateMatching {
+        get { defaults.string(forKey: "livetv.frameRateMatching").flatMap(FrameRateMatching.init(rawValue:)) ?? .auto }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.frameRateMatching") }
+    }
 
     var showCatchUpBadges: Bool {
         get { bool("livetv.showCatchUpBadges", default: true) }

@@ -124,6 +124,7 @@ final class LivePlayerModel {
         tickTask?.cancel()
         loadTask?.cancel()
         engine?.stop()
+        LiveTVDisplayCriteria.release()
         releaseLease()
     }
 
@@ -210,6 +211,9 @@ final class LivePlayerModel {
             deinterlaceMode: settings.deinterlacing == .software ? .software : AetherLoadSpec.defaultDeinterlaceMode,
             deinterlaceFieldRate: AetherLoadSpec.defaultDeinterlaceFieldRate
         )
+        // Frame-rate matching off: the engine writes no display criteria, so
+        // the TV stays in the menu's mode and zapping never blanks it.
+        if settings.frameRateMatching == .off { options.displayCriteriaOwner = .host }
         if case .catchUp(let p) = mode {
             options.declaredDurationSeconds = p.duration
         }
@@ -279,12 +283,36 @@ final class LivePlayerModel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.rememberFormat() }
             .store(in: &cancellables)
+        // The rate of an HLS channel is known only once AVPlayer has parsed it.
+        engine.$sourceVideoFrameRate
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.phase == .playing else { return }
+                self.matchFrameRate()
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Frame-rate matching for SDR channels. The engine already switches the
+    /// TV for HDR and for every source it probes; an SDR HLS channel it hands
+    /// to AVPlayer unswitched, so the player asks for the rate itself
+    /// (`LiveTVDisplayCriteria`). Asking again for the rate already in place
+    /// changes nothing on the TV.
+    private func matchFrameRate() {
+        guard let engine, settings.frameRateMatching == .auto, engine.videoFormat == .sdr,
+              let rate = engine.sourceVideoFrameRate
+        else { return }
+        LiveTVDisplayCriteria.matchRate(rate)
     }
 
     private func apply(_ phase: PlaybackPhase) {
         switch phase {
         case .idle, .loading: self.phase = .starting
-        case .playing: self.phase = .playing; reconnectAttempt = 0
+        case .playing:
+            self.phase = .playing
+            reconnectAttempt = 0
+            matchFrameRate()
         case .paused: self.phase = .paused
         case .seeking, .rebuffering: self.phase = .buffering
         case .stalled(let reconnecting): self.phase = reconnecting ? .reconnecting : .buffering

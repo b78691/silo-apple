@@ -535,6 +535,9 @@ struct LiveTVSettingsView: View {
                     kind: .toggle(s.showStatsHUD) { s.showStatsHUD = $0 }),
             ]
             var picture: [Row] = [
+                Row(id: "fps", label: t("livetv.settings.frameRate", "Match frame rate"),
+                    sub: t("livetv.settings.frameRateSub", "Auto follows Match Content in Apple TV Settings"),
+                    kind: .value(Self.frameRateLabel(s.frameRateMatching)) { choice = .frameRateMatching(s) }),
                 Row(id: "deint", label: t("livetv.settings.deinterlacing", "Deinterlacing"),
                     kind: .value(s.deinterlacing == .auto ? t("livetv.settings.auto", "Auto")
                                  : t("livetv.settings.software", "Software")) { choice = .deinterlacing(s) }),
@@ -592,6 +595,13 @@ struct LiveTVSettingsView: View {
     static func secondsLabel(_ seconds: Int) -> String {
         seconds == 0 ? LiveTVText.string("livetv.settings.bufferOff", "0 seconds (off)")
             : LiveTVText.string("livetv.settings.seconds", "\(seconds) seconds")
+    }
+
+    static func frameRateLabel(_ value: LiveTVSettings.FrameRateMatching) -> String {
+        switch value {
+        case .auto: return LiveTVText.string("livetv.settings.auto", "Auto")
+        case .off: return LiveTVText.string("livetv.settings.frameRateOff", "Off")
+        }
     }
 
     static func orderLabel(_ o: LiveTVSettings.ChannelOrder) -> String {
@@ -672,6 +682,19 @@ struct LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.buffer", "Buffer size"), options: [
             Option(label: LiveTVText.string("livetv.settings.normal", "Normal")) { s.largeBuffer = false },
             Option(label: LiveTVText.string("livetv.settings.large", "Large")) { s.largeBuffer = true },
+        ])
+    }
+
+    static func frameRateMatching(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.frameRate", "Match frame rate"), options: [
+            Option(label: LiveTVText.string("livetv.settings.frameRateAuto",
+                                            "Auto: switch the TV to each channel's frame rate")) {
+                s.frameRateMatching = .auto
+            },
+            Option(label: LiveTVText.string("livetv.settings.frameRateOffLong",
+                                            "Off: keep the TV's current mode (faster channel changes)")) {
+                s.frameRateMatching = .off
+            },
         ])
     }
 

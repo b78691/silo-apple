@@ -1673,6 +1673,61 @@
         }
       }
     },
+    "livetv.settings.frameRate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match frame rate"
+          }
+        }
+      }
+    },
+    "livetv.settings.frameRateAuto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto: switch the TV to each channel's frame rate"
+          }
+        }
+      }
+    },
+    "livetv.settings.frameRateOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "livetv.settings.frameRateOffLong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off: keep the TV's current mode (faster channel changes)"
+          }
+        }
+      }
+    },
+    "livetv.settings.frameRateSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto follows Match Content in Apple TV Settings"
+          }
+        }
+      }
+    },
     "livetv.settings.guideSource" : {
       "extractionState" : "manual",
       "localizations" : {
