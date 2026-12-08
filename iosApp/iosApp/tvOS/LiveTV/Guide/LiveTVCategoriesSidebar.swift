@@ -107,10 +107,10 @@ struct LiveTVCategoryStyle: ButtonStyle {
                 .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : LiveTVTokens.Color.white(0.82))
                 .background(
                     RoundedRectangle(cornerRadius: LiveTVTokens.Guide.categoryRowRadius, style: .continuous)
-                        .fill(isFocused ? Color.white : (isSelected ? LiveTVTokens.Color.white(0.1) : .clear))
+                        .liveTVFocusFill(isFocused ? Color.white : (isSelected ? LiveTVTokens.Color.white(0.1) : .clear),
+                                         focused: isFocused, shadowOpacity: 0.45, radius: 18, y: 16)
                 )
                 .scaleEffect(isFocused ? LiveTVTokens.Focus.rowScale : 1)
-                .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 18, y: 16)
                 .animation(LiveTVTokens.ease(0.3), value: isFocused)
         }
     }

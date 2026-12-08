@@ -140,13 +140,21 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         (try? await store.programmes(accountID: accountID, channelKeys: channels.map(\.guideKey), from: from, to: to)) ?? [:]
     }
 
+    /// Asked on every hero redraw, so kept as a set in memory.
     func isFavourite(_ channel: LiveTVChannel) -> Bool {
-        accounts.favourites(accountID).contains(channel.streamID)
+        favouritesLock.lock(); defer { favouritesLock.unlock() }
+        if favouriteIDs == nil { favouriteIDs = Set(accounts.favourites(accountID)) }
+        return favouriteIDs?.contains(channel.streamID) == true
     }
 
     func setFavourite(_ channel: LiveTVChannel, _ value: Bool) {
         accounts.setFavourite(channel.streamID, value, accountID: accountID)
+        favouritesLock.lock(); defer { favouritesLock.unlock() }
+        favouriteIDs = nil
     }
+
+    private let favouritesLock = NSLock()
+    private var favouriteIDs: Set<Int>?
 
     func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?) {
         LiveTVFormatMemory.shared.format(accountID: accountID, streamID: channel.streamID)

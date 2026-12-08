@@ -133,7 +133,10 @@ final class LiveTVSettingsModel {
         await LiveTVClientRegistry.shared.remove(accountID: accountID)
     }
 
-    func changed() { revision += 1 }
+    func changed() {
+        cachedPinIsSet = nil
+        revision += 1
+    }
 
     // MARK: Counts (demo mode returns the design's numbers)
 
@@ -142,7 +145,16 @@ final class LiveTVSettingsModel {
     func hiddenCount(_ accountID: String) -> Int { demo ? 14 : accounts.hiddenCategories(accountID).count }
     func favouriteCount(_ accountID: String) -> Int { demo ? 12 : accounts.favourites(accountID).count }
     func lockedCount(_ accountID: String) -> Int { demo ? 4 : accounts.lockedCategories(accountID).count }
-    var pinIsSet: Bool { demo || LiveTVKeychain.shared.parentalPIN != nil }
+    /// A Keychain read, so remembered until a setting changes (`changed()`).
+    var pinIsSet: Bool {
+        if demo { return true }
+        if let cachedPinIsSet { return cachedPinIsSet }
+        let isSet = LiveTVKeychain.shared.parentalPIN != nil
+        cachedPinIsSet = isSet
+        return isSet
+    }
+
+    @ObservationIgnored private var cachedPinIsSet: Bool?
 
     // MARK: Section subtitles
 

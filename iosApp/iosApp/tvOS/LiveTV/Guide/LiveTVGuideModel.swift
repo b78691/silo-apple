@@ -38,11 +38,18 @@ final class LiveTVGuideModel {
     private(set) var isLoading = true
     /// Listings for loaded rows, keyed by guide key, covering `loadedDay`.
     private(set) var listings: [String: [LiveTVProgramme]] = [:]
-    private var requestedKeys: Set<String> = []
+    @ObservationIgnored private var requestedKeys: Set<String> = []
     /// Locked groups opened with the PIN this session.
-    private var unlockedCategoryIDs: Set<String> = []
-    private var pendingRows: [LiveTVChannel] = []
-    private var flushScheduled = false
+    @ObservationIgnored private var unlockedCategoryIDs: Set<String> = []
+    @ObservationIgnored private var pendingRows: [LiveTVChannel] = []
+    /// Row keys in the order their listings loaded, oldest first, for the cap.
+    @ObservationIgnored private var loadOrder: [String] = []
+    /// Rows whose listings stay in memory; older ones reload when they scroll
+    /// back into view. Bounds memory on a group of thousands of channels.
+    static let maxLoadedRows = 300
+    /// `channels` index by stream id, for focus moves on a very large group.
+    @ObservationIgnored private var channelIndex: [Int: Int] = [:]
+    @ObservationIgnored private var flushScheduled = false
     @ObservationIgnored private var pendingSelection: Task<Void, Never>?
 
     var mode: Mode = .sidebar
@@ -95,9 +102,10 @@ final class LiveTVGuideModel {
         let loaded = await source.channels(in: category)
         // A later selection may have replaced this one while it loaded.
         guard selectedCategoryID == category.id else { return }
-        channels = loaded
+        setChannels(loaded)
         listings = [:]
         requestedKeys = []
+        loadOrder = []
         scrollX = 0
         await loadRows(Array(loaded.prefix(12)))
         updateHeroToFirstLive()
@@ -134,10 +142,37 @@ final class LiveTVGuideModel {
         // Rows that loaded while this read ran are already current.
         for (key, value) in listings where fresh[key] == nil && requestedKeys.contains(key) { fresh[key] = value }
         categories = newCategories
-        channels = loaded
+        setChannels(loaded)
         listings = fresh
         requestedKeys.formUnion(fresh.keys)
+        // Keep the load order of rows already in memory; new ones are newest.
+        let known = Set(loadOrder)
+        loadOrder = loadOrder.filter { fresh[$0] != nil } + rows.map(\.guideKey).filter { !known.contains($0) }
+        trimListings()
         refreshHero()
+    }
+
+    private func setChannels(_ list: [LiveTVChannel]) {
+        channels = list
+        channelIndex = Dictionary(list.enumerated().map { ($1.streamID, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Drops the listings of the rows loaded longest ago once more than
+    /// `maxLoadedRows` are in memory (never the hero's row). They are
+    /// requested again if they scroll back into view.
+    private func trimListings() {
+        let excess = listings.count - Self.maxLoadedRows
+        guard excess > 0 else { return }
+        let protected = heroChannel?.guideKey
+        var kept = listings
+        var removed = 0
+        for key in loadOrder where removed < excess && key != protected && kept[key] != nil {
+            kept[key] = nil
+            requestedKeys.remove(key)
+            removed += 1
+        }
+        loadOrder.removeAll { kept[$0] == nil }
+        listings = kept
     }
 
     /// Opens a locked group after the PIN was entered (for this session).
@@ -181,7 +216,15 @@ final class LiveTVGuideModel {
         // The day changed meanwhile: these listings are for the old one (the
         // new day's rows are requested afresh).
         guard layout.origin == origin else { return }
-        for channel in needed { listings[channel.guideKey] = result[channel.guideKey] ?? [] }
+        // One write, so the grid redraws once per batch rather than per row.
+        var updated = listings
+        for channel in needed { updated[channel.guideKey] = result[channel.guideKey] ?? [] }
+        listings = updated
+        let keys = needed.map(\.guideKey)
+        let fresh = Set(keys)
+        loadOrder.removeAll { fresh.contains($0) }
+        loadOrder.append(contentsOf: keys)
+        trimListings()
     }
 
     func programmes(for channel: LiveTVChannel) -> [LiveTVProgramme] {
@@ -209,6 +252,7 @@ final class LiveTVGuideModel {
         scrollX = 0
         listings = [:]
         requestedKeys = []
+        loadOrder = []
         await loadRows(Array(channels.prefix(12)))
     }
 
@@ -249,7 +293,8 @@ final class LiveTVGuideModel {
         switch focus {
         case .cell(let id):
             mode = .grid
-            guard let channel = channels.first(where: { $0.streamID == id.streamID }) else { return }
+            guard let index = channelIndex[id.streamID], channels.indices.contains(index) else { return }
+            let channel = channels[index]
             heroChannel = channel
             heroProgramme = programmes(for: channel).first { $0.start == id.start }
                 ?? programmes(for: channel).first { $0.start <= id.start && id.start < $0.stop }

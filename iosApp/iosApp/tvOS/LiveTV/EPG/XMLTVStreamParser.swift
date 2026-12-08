@@ -36,12 +36,29 @@ final class XMLTVStreamParser {
     private var prologue: [UInt8] = []
     private var isLatin1 = false
 
-    private static let programmeTag = Array("programme".utf8)
-    private static let channelTag = Array("channel".utf8)
-    private static let titleTag = Array("title".utf8)
-    private static let subtitleTag = Array("sub-title".utf8)
-    private static let descTag = Array("desc".utf8)
-    private static let displayNameTag = Array("display-name".utf8)
+    /// An element name with its "<name" and "</name>" search needles, built
+    /// once rather than for every programme.
+    private struct Tag {
+        let name: [UInt8]
+        let open: [UInt8]
+        let close: [UInt8]
+        init(_ text: String) {
+            name = Array(text.utf8)
+            open = [60] + name // "<name"
+            close = [60, 47] + name + [62] // "</name>"
+        }
+    }
+
+    private static let programmeTag = Tag("programme")
+    private static let channelTag = Tag("channel")
+    private static let titleTag = Tag("title")
+    private static let subtitleTag = Tag("sub-title")
+    private static let descTag = Tag("desc")
+    private static let displayNameTag = Tag("display-name")
+    private static let idKey = Array("id".utf8)
+    private static let channelKey = Array("channel".utf8)
+    private static let startKey = Array("start".utf8)
+    private static let stopKey = Array("stop".utf8)
     private static let cdataOpen = Array("<![CDATA[".utf8)
     private static let cdataClose = Array("]]>".utf8)
 
@@ -95,8 +112,8 @@ final class XMLTVStreamParser {
                 cursor = lt
                 return
             }
-            let isProgramme = matches(Self.programmeTag, at: lt + 1) && isNameEnd(buffer[lt + 10])
-            let isChannel = !isProgramme && matches(Self.channelTag, at: lt + 1) && isNameEnd(buffer[lt + 8])
+            let isProgramme = matches(Self.programmeTag.name, at: lt + 1) && isNameEnd(buffer[lt + 10])
+            let isChannel = !isProgramme && matches(Self.channelTag.name, at: lt + 1) && isNameEnd(buffer[lt + 8])
             guard isProgramme || isChannel else {
                 cursor = lt + 1
                 continue
@@ -116,7 +133,7 @@ final class XMLTVStreamParser {
                     return
                 }
                 bodyEnd = close
-                end = close + tag.count + 3
+                end = close + tag.close.count
             }
             if isProgramme {
                 if let record = programme(openTag: (lt + 1)..<gt, body: (gt + 1)..<bodyEnd) {
@@ -124,7 +141,7 @@ final class XMLTVStreamParser {
                 } else {
                     malformedElements += 1
                 }
-            } else if let id = attribute("id", in: (lt + 1)..<gt) {
+            } else if let id = attribute(Self.idKey, in: (lt + 1)..<gt) {
                 let name = childText(Self.displayNameTag, in: (gt + 1)..<bodyEnd, limit: 200)
                 try handler(.channel(id: id, displayName: name))
             }
@@ -187,16 +204,16 @@ final class XMLTVStreamParser {
         return nil
     }
 
-    private func closingTag(_ tag: [UInt8], from: Int, to: Int) -> Int? {
-        indexOf([60, 47] + tag + [62], from: from, to: to) // "</tag>"
+    private func closingTag(_ tag: Tag, from: Int, to: Int) -> Int? {
+        indexOf(tag.close, from: from, to: to)
     }
 
     // MARK: - Elements
 
     private func programme(openTag: Range<Int>, body: Range<Int>) -> XMLTVProgrammeRecord? {
-        guard let channel = attribute("channel", in: openTag),
-              let startRange = attributeRange("start", in: openTag),
-              let stopRange = attributeRange("stop", in: openTag),
+        guard let channel = attribute(Self.channelKey, in: openTag),
+              let startRange = attributeRange(Self.startKey, in: openTag),
+              let stopRange = attributeRange(Self.stopKey, in: openTag),
               let start = XMLTVTime.parse(bytes: buffer[startRange]),
               let stop = XMLTVTime.parse(bytes: buffer[stopRange]),
               stop > start
@@ -212,13 +229,12 @@ final class XMLTVStreamParser {
         )
     }
 
-    private func attribute(_ name: String, in range: Range<Int>) -> String? {
-        attributeRange(name, in: range).map { decodeText($0, limit: 512) }
+    private func attribute(_ key: [UInt8], in range: Range<Int>) -> String? {
+        attributeRange(key, in: range).map { decodeText($0, limit: 512) }
     }
 
     /// The value range of `name="…"` inside an opening tag.
-    private func attributeRange(_ name: String, in range: Range<Int>) -> Range<Int>? {
-        let key = Array(name.utf8)
+    private func attributeRange(_ key: [UInt8], in range: Range<Int>) -> Range<Int>? {
         var i = range.lowerBound
         // Skip the element name.
         while i < range.upperBound, !isNameEnd(buffer[i]) { i += 1 }
@@ -250,10 +266,10 @@ final class XMLTVStreamParser {
     private func isSpace(_ b: UInt8) -> Bool { b == 32 || b == 9 || b == 10 || b == 13 }
 
     /// The text of the first `<tag …>text</tag>` inside `range`.
-    private func childText(_ tag: [UInt8], in range: Range<Int>, limit: Int) -> String? {
+    private func childText(_ tag: Tag, in range: Range<Int>, limit: Int) -> String? {
         var from = range.lowerBound
-        while let open = indexOf([60] + tag, from: from, to: range.upperBound) {
-            let after = open + 1 + tag.count
+        while let open = indexOf(tag.open, from: from, to: range.upperBound) {
+            let after = open + tag.open.count
             guard after < range.upperBound, isNameEnd(buffer[after]) else {
                 from = open + 1
                 continue
@@ -305,7 +321,8 @@ final class XMLTVStreamParser {
             text = isLatin1 ? latin1ToString(out) : String(decoding: out, as: UTF8.self)
         }
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.count > limit {
+        // UTF-8 length is O(1); characters are counted only for long text.
+        if text.utf8.count > limit, text.count > limit {
             text = String(text.prefix(limit - 1)) + "…"
         }
         return text

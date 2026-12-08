@@ -172,6 +172,13 @@ final class LiveTVStabilityTests: XCTestCase {
         XCTAssertEqual(sequential.map(\.number), [1, 2, 3])
     }
 
+    func testGuideNameMatchingIgnoresQualityTagsAndPunctuation() {
+        XCTAssertEqual(XMLTVImporter.normalisedName("BBC One HD"), "bbcone")
+        XCTAssertEqual(XMLTVImporter.normalisedName("UK: Sky Sports Main-Event FHD"), "ukskysportsmainevent")
+        XCTAssertEqual(XMLTVImporter.normalisedName("Channel 4 +1"), "channel41")
+        XCTAssertEqual(XMLTVImporter.normalisedName("Sd Hdtv"), "hdtv")
+    }
+
     func testChannelNamesAreWorkedOutOnceAndStayTheSame() {
         XCTAssertEqual(LiveTVChannelStyle.displayName("UK: BBC One HD"), "BBC One")
         XCTAssertEqual(LiveTVChannelStyle.displayName("UK: BBC One HD"), "BBC One")

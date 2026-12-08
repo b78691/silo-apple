@@ -31,11 +31,18 @@ struct XMLTVImporter {
     /// Reports bytes read so far (for progress UI).
     var progress: (@Sendable (Int64) -> Void)?
 
+    /// "BBC One HD" → "bbcone": quality tags and punctuation dropped, for
+    /// matching channel names. Runs once per channel on both sides of an
+    /// import, so the expression is compiled once.
     static func normalisedName(_ name: String) -> String {
-        name.lowercased()
-            .replacingOccurrences(of: "\\b(hd|fhd|uhd|4k|sd|hevc)\\b", with: "", options: .regularExpression)
-            .components(separatedBy: CharacterSet.alphanumerics.inverted).joined()
+        let lowered = name.lowercased()
+        let stripped = qualityTags.stringByReplacingMatches(
+            in: lowered, range: NSRange(lowered.startIndex..., in: lowered), withTemplate: ""
+        )
+        return String(stripped.unicodeScalars.filter(CharacterSet.alphanumerics.contains))
     }
+
+    private static let qualityTags = try! NSRegularExpression(pattern: "\\b(hd|fhd|uhd|4k|sd|hevc)\\b")
 
     func run(file: URL) async throws -> Result {
         let handle = try FileHandle(forReadingFrom: file)

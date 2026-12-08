@@ -295,15 +295,18 @@ struct LiveTVCellStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .foregroundStyle(foreground)
+                .clipShape(shape) // text and progress bar stay inside the cell
                 .background(
-                    RoundedRectangle(cornerRadius: LiveTVTokens.Guide.cellRadius, style: .continuous).fill(fill)
+                    shape.liveTVFocusFill(fill, focused: isFocused, shadowOpacity: LiveTVTokens.Focus.shadowOpacity,
+                                          radius: LiveTVTokens.Focus.shadowRadius, y: LiveTVTokens.Focus.shadowY)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: LiveTVTokens.Guide.cellRadius, style: .continuous))
                 .scaleEffect(isFocused ? LiveTVTokens.Focus.cellScale : 1)
-                .shadow(color: .black.opacity(isFocused ? LiveTVTokens.Focus.shadowOpacity : 0),
-                        radius: LiveTVTokens.Focus.shadowRadius, y: LiveTVTokens.Focus.shadowY)
                 .zIndex(isFocused ? 4 : 0)
                 .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.focusDuration), value: isFocused)
+        }
+
+        private var shape: RoundedRectangle {
+            RoundedRectangle(cornerRadius: LiveTVTokens.Guide.cellRadius, style: .continuous)
         }
 
         private var fill: Color {

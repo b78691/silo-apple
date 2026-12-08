@@ -715,9 +715,9 @@ struct LiveTVSettingsRowStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : .white)
                 .background(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(isFocused ? Color.white : (selected ? LiveTVTokens.Color.white(0.1) : .clear)))
+                    .liveTVFocusFill(isFocused ? Color.white : (selected ? LiveTVTokens.Color.white(0.1) : .clear),
+                                     focused: isFocused, shadowOpacity: 0.45, radius: 18, y: 16))
                 .scaleEffect(isFocused ? scale : 1)
-                .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 18, y: 16)
                 .zIndex(isFocused ? 2 : 0)
                 .animation(LiveTVTokens.ease(0.28), value: isFocused)
         }

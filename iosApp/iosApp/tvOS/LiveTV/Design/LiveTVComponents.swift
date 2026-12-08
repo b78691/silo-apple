@@ -28,13 +28,11 @@ struct LiveTVFocusStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : style.foreground)
                 .background {
-                    shape.fill(isFocused ? LiveTVTokens.Color.focusBackground : style.background)
+                    shape.liveTVFocusFill(isFocused ? LiveTVTokens.Color.focusBackground : style.background,
+                                          focused: isFocused, shadowOpacity: style.shadowOpacity,
+                                          radius: style.shadowRadius, y: style.shadowY)
                 }
                 .scaleEffect(isFocused ? style.focusedScale : (configuration.isPressed ? 0.98 : 1))
-                .shadow(
-                    color: .black.opacity(isFocused ? style.shadowOpacity : 0),
-                    radius: style.shadowRadius, y: style.shadowY
-                )
                 .zIndex(isFocused ? 4 : 0)
                 .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.focusDuration), value: isFocused)
         }
@@ -165,6 +163,17 @@ struct LiveTVRoundIcon: View {
         Image(systemName: systemImage)
             .font(.system(size: iconSize * 0.85, weight: .semibold))
             .frame(width: size, height: size)
+    }
+}
+
+extension Shape {
+    /// A focusable control's background: the fill, casting the focus shadow
+    /// only while focused. The shadow belongs to this one shape rather than
+    /// the whole label, so an unfocused row (most of the screen) costs no
+    /// shadow pass at all, and a focused one shadows a single shape.
+    func liveTVFocusFill(_ color: Color, focused: Bool, shadowOpacity: Double, radius: CGFloat, y: CGFloat) -> some View {
+        fill(color).shadow(color: .black.opacity(focused ? shadowOpacity : 0),
+                           radius: focused ? radius : 0, y: focused ? y : 0)
     }
 }
 #endif
