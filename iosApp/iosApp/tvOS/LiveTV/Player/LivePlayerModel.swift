@@ -190,6 +190,12 @@ final class LivePlayerModel {
         if case .live = mode { isLive = true } else { isLive = false }
         var options = LoadOptions(
             httpHeaders: headers,
+            // Silo's own HDR / Dolby Vision settings, read the way the VOD
+            // player reads them (off: Profile 7 / 8.x play their HDR10 base).
+            dolbyVisionHandling: AetherLoadSpec.dolbyVisionHandling(
+                hdrEnabled: PlayerSettings.shared.hdrEnabled,
+                dolbyVisionEnabled: PlayerSettings.shared.dolbyVisionEnabled
+            ),
             matchContentEnabled: PlayerSettings.shared.hdrEnabled && AetherDisplayContext.matchContentEnabled,
             panelIsInHDRMode: AetherDisplayContext.panelIsInHDRMode,
             audioBridgeMode: AetherLoadSpec.defaultAudioBridgeMode,

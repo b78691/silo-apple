@@ -98,8 +98,8 @@ struct LiveTVRootView: View {
         model = guide
         // Refresh in the background only when the cache is stale (0 requests
         // otherwise), then re-read the lineup.
-        guard LiveTVSettings.shared.syncOnLaunch || ((try? await LiveTVStore.shared.channelCount(accountID: account.id)) ?? 0) == 0
-        else { return }
+        let cachedChannels = (try? await LiveTVStore.shared.channelCount(accountID: account.id)) ?? 0
+        guard LiveTVSettings.shared.syncOnLaunch || cachedChannels == 0 else { return }
         let outcome = await LiveTVSyncService.shared.syncIfNeeded(accountID: account.id)
         if case .synced = outcome {
             await guide.load(preferredCategoryID: guide.selectedCategoryID)
