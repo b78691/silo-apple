@@ -35,7 +35,6 @@ enum LiveTVText {
     static var catchUp: String { string("livetv.status.catchUp", "CATCH-UP") }
     static var watchLive: String { string("livetv.action.watchLive", "Watch Live") }
     static var startOver: String { string("livetv.action.startOver", "Start Over") }
-    static var remindMe: String { string("livetv.action.remindMe", "Remind Me") }
     static var playFromStart: String { string("livetv.action.playFromStart", "Play from Start") }
     static var favouriteChannel: String { string("livetv.action.favourite", "Favourite channel") }
     static var more: String { string("livetv.action.more", "More") }

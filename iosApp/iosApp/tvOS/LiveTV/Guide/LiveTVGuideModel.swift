@@ -39,6 +39,8 @@ final class LiveTVGuideModel {
     /// Listings for loaded rows, keyed by guide key, covering `loadedDay`.
     private(set) var listings: [String: [LiveTVProgramme]] = [:]
     private var requestedKeys: Set<String> = []
+    /// Locked groups opened with the PIN this session.
+    private var unlockedCategoryIDs: Set<String> = []
     private var pendingRows: [LiveTVChannel] = []
     private var flushScheduled = false
     @ObservationIgnored private var pendingSelection: Task<Void, Never>?
@@ -77,7 +79,7 @@ final class LiveTVGuideModel {
 
     func load(preferredCategoryID: String? = nil) async {
         isLoading = true
-        categories = await source.categories()
+        categories = withUnlocks(await source.categories())
         let preferred = preferredCategoryID ?? LiveTVSettings.shared.defaults.string(forKey: "livetv.lastCategory")
         let initial = categories.first { $0.id == preferred && !$0.isLocked }
             ?? categories.first { if case .provider = $0.kind { return !$0.isLocked && $0.count > 0 } else { return false } }
@@ -101,6 +103,58 @@ final class LiveTVGuideModel {
         updateHeroToFirstLive()
     }
 
+    /// Re-reads the cache after a sync changed it (new channels, or a new
+    /// guide), keeping the category, scroll position, day, hero and focus.
+    /// The new rows' listings are read before anything on screen changes,
+    /// so rows never flash empty and the focused cell survives.
+    func reload() async {
+        let newCategories = withUnlocks(await source.categories())
+        guard let current = selectedCategoryID.flatMap({ id in newCategories.first { $0.id == id && !$0.isLocked } })
+        else {
+            // The selected group is gone (or now locked): start over.
+            await load()
+            return
+        }
+        let origin = layout.origin
+        let loaded = await source.channels(in: current)
+        var seen = Set<String>()
+        let rows = loaded.enumerated().filter { index, channel in
+            (index < 12 || requestedKeys.contains(channel.guideKey)) && seen.insert(channel.guideKey).inserted
+        }.map(\.element)
+        let window = dayWindow
+        var result: [String: [LiveTVProgramme]] = [:]
+        if !rows.isEmpty {
+            result = await source.programmes(for: rows, from: window.start, to: window.end)
+        }
+        // The user picked another group or day meanwhile: that load wins.
+        guard selectedCategoryID == current.id, layout.origin == origin else { return }
+
+        var fresh: [String: [LiveTVProgramme]] = [:]
+        for row in rows { fresh[row.guideKey] = result[row.guideKey] ?? [] }
+        // Rows that loaded while this read ran are already current.
+        for (key, value) in listings where fresh[key] == nil && requestedKeys.contains(key) { fresh[key] = value }
+        categories = newCategories
+        channels = loaded
+        listings = fresh
+        requestedKeys.formUnion(fresh.keys)
+        refreshHero()
+    }
+
+    /// Opens a locked group after the PIN was entered (for this session).
+    func unlock(_ category: LiveTVGuideCategory) async {
+        unlockedCategoryIDs.insert(category.id)
+        categories = withUnlocks(categories)
+        await select(categories.first { $0.id == category.id })
+    }
+
+    private func withUnlocks(_ list: [LiveTVGuideCategory]) -> [LiveTVGuideCategory] {
+        list.map { category in
+            var category = category
+            if unlockedCategoryIDs.contains(category.id) { category.isLocked = false }
+            return category
+        }
+    }
+
     /// A row scrolled into view: load its listings (batched with neighbours).
     func rowAppeared(_ channel: LiveTVChannel) {
         guard !requestedKeys.contains(channel.guideKey) else { return }
@@ -121,8 +175,12 @@ final class LiveTVGuideModel {
         let needed = alreadyRequested ? rows : rows.filter { !requestedKeys.contains($0.guideKey) }
         guard !needed.isEmpty else { return }
         needed.forEach { requestedKeys.insert($0.guideKey) }
+        let origin = layout.origin
         let window = dayWindow
         let result = await source.programmes(for: needed, from: window.start, to: window.end)
+        // The day changed meanwhile: these listings are for the old one (the
+        // new day's rows are requested afresh).
+        guard layout.origin == origin else { return }
         for channel in needed { listings[channel.guideKey] = result[channel.guideKey] ?? [] }
     }
 
@@ -157,10 +215,23 @@ final class LiveTVGuideModel {
     func jumpToNow() async {
         await setDay(0)
         scrollX = 0
+        enterGrid()
+    }
+
+    /// Moves focus into the grid, on the first row's current programme.
+    /// Does nothing on an empty group (there would be nothing to focus).
+    func enterGrid() {
+        guard let first = channels.first else { return }
         mode = .grid
-        if let first = channels.first, let live = liveProgramme(on: first) {
-            requestFocus(.cell(LiveTVGuideCellID(streamID: first.streamID, start: live.start)))
-        }
+        requestFocus(.cell(entryCell(on: first)))
+    }
+
+    /// The cell to land on in a row: the programme airing now, else the next
+    /// one, else the first drawn; the row's placeholder when it has none.
+    func entryCell(on channel: LiveTVChannel) -> LiveTVGuideCellID {
+        let drawn = programmes(for: channel).filter { $0.stop > layout.origin }
+        let target = drawn.first { $0.isAiring(at: now) } ?? drawn.first { $0.start >= now } ?? drawn.first
+        return LiveTVGuideCellID(streamID: channel.streamID, start: target?.start ?? layout.origin)
     }
 
     // MARK: Focus and hero
@@ -195,8 +266,8 @@ final class LiveTVGuideModel {
                 pendingSelection?.cancel()
                 pendingSelection = Task { @MainActor [weak self] in
                     try? await Task.sleep(nanoseconds: 150_000_000)
-                    guard !Task.isCancelled else { return }
-                    await self?.select(category)
+                    guard !Task.isCancelled, let self, self.selectedCategoryID != category.id else { return }
+                    await self.select(category)
                 }
             }
         case .toolbar, .hero:
@@ -207,6 +278,23 @@ final class LiveTVGuideModel {
     private func updateHeroToFirstLive() {
         heroChannel = channels.first
         heroProgramme = channels.first.flatMap { liveProgramme(on: $0) ?? programmes(for: $0).first }
+    }
+
+    /// After a reload: the same channel and programme with fresh data, or
+    /// the first channel when the hero's channel is gone.
+    private func refreshHero() {
+        guard let hero = heroChannel, let channel = channels.first(where: { $0.streamID == hero.streamID }) else {
+            updateHeroToFirstLive()
+            return
+        }
+        let list = programmes(for: channel)
+        heroChannel = channel
+        if let shown = heroProgramme {
+            heroProgramme = list.first { $0.start == shown.start } ?? list.first { $0.isAiring(at: shown.start) }
+                ?? liveProgramme(on: channel)
+        } else {
+            heroProgramme = liveProgramme(on: channel) ?? list.first
+        }
     }
 
     /// Keeps the focused cell inside the visible part of the track.

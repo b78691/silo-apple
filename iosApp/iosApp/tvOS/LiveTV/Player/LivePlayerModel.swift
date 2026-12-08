@@ -245,6 +245,9 @@ final class LivePlayerModel {
                 try await engine.load(url: url, options: self.loadOptions())
                 self.startedAt = Date()
                 self.samples = []
+                if case .live = self.mode {
+                    self.settings.setLastChannel(channel.streamID, accountID: channel.accountID)
+                }
             } catch is CancellationError {
             } catch {
                 Self.logger.error("Live load failed: \(String(describing: error), privacy: .public)")

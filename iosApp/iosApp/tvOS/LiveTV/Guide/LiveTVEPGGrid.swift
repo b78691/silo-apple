@@ -143,7 +143,9 @@ struct LiveTVEPGGrid: View {
                         if let quality = LiveTVChannelStyle.qualityBadge(channel.name) {
                             LiveTVChannelBadge(text: quality)
                         }
-                        if channel.hasArchive { LiveTVChannelBadge(text: LiveTVText.catchUpBadge) }
+                        if channel.hasArchive, LiveTVSettings.shared.showCatchUpBadges {
+                            LiveTVChannelBadge(text: LiveTVText.catchUpBadge)
+                        }
                     }
                 }
                 Spacer(minLength: 0)

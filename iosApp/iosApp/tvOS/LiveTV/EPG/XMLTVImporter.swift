@@ -42,6 +42,8 @@ struct XMLTVImporter {
         defer { try? handle.close() }
 
         let parser = XMLTVStreamParser()
+        // Rows of an import cut short (the app was closed mid-way) go first.
+        try await store.collectGuideGarbage(accountID: accountID)
         let generation = await store.beginGuideImport()
         var result = Result()
         var batch: [LiveTVProgramme] = []
@@ -132,6 +134,12 @@ struct XMLTVImporter {
                 result.programmesWritten += batch.count
             }
             if Task.isCancelled { throw CancellationError() }
+            guard result.programmesWritten > 0 else {
+                // Nothing usable (an error page served as 200, or no channel
+                // matched): keep the guide we have rather than blank it.
+                try? await store.abandonGuideImport(accountID: accountID, generation: generation)
+                return result
+            }
             try await store.finishGuideImport(accountID: accountID, generation: generation)
             return result
         } catch {

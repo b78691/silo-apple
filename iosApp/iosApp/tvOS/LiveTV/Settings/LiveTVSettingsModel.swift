@@ -4,6 +4,10 @@ import Observation
 
 /// State behind Live TV Settings. Reads the local cache only; Refresh Now is
 /// the one action that reaches the provider (rate-limited by the sync service).
+///
+/// The account list comes straight from `LiveTVAccountStore`, so every
+/// button works the moment the screen opens; the cached figures (channels,
+/// groups, last sync) fill in a moment later.
 @MainActor
 @Observable
 final class LiveTVSettingsModel {
@@ -23,8 +27,10 @@ final class LiveTVSettingsModel {
 
     var section: Section = .accounts
     private(set) var summaries: [AccountSummary] = []
-    private(set) var refreshMessage: String?
-    private(set) var isRefreshing = false
+    /// The outcome of the last Refresh Now, per account, shown for a while.
+    private(set) var refreshMessages: [String: String] = [:]
+    /// Accounts whose Refresh Now is waiting for an answer.
+    private(set) var refreshing: Set<String> = []
     /// Bumped when a setting changes so rows re-read `LiveTVSettings`.
     private(set) var revision = 0
 
@@ -32,6 +38,7 @@ final class LiveTVSettingsModel {
     private let accounts: LiveTVAccountStore
     private let store: LiveTVStore
     private let demo: Bool
+    @ObservationIgnored private var messageClears: [String: Task<Void, Never>] = [:]
 
     init(settings: LiveTVSettings = .shared, accounts: LiveTVAccountStore = .shared, store: LiveTVStore = .shared,
          demo: Bool = false) {
@@ -41,48 +48,89 @@ final class LiveTVSettingsModel {
         self.demo = demo
     }
 
-    func load() async {
+    /// The accounts, at once (no cache read); keeps figures already loaded.
+    func loadAccounts() {
         if demo {
             summaries = [Self.demoSummary]
             return
         }
-        var result: [AccountSummary] = []
+        let previous = Dictionary(summaries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        summaries = accounts.accounts.map { account in
+            var summary = previous[account.id] ?? AccountSummary(
+                account: account, status: LiveTVAccountStatus(accountID: account.id),
+                channelCount: 0, groupCount: 0, requestsLast24h: 0
+            )
+            summary.account = account
+            return summary
+        }
+    }
+
+    /// The accounts, then each one's cached figures.
+    func load() async {
+        loadAccounts()
+        guard !demo else { return }
         let since = Date().addingTimeInterval(-86_400)
-        for account in accounts.accounts {
+        for account in summaries.map(\.account) {
             let status = (try? await store.status(for: account.id)) ?? LiveTVAccountStatus(accountID: account.id)
             let channels = (try? await store.channelCount(accountID: account.id)) ?? 0
             let groups = (try? await store.categories(accountID: account.id).count) ?? 0
             let requests = await LiveTVRequestLog.shared.count(since: since, accountID: account.id)
-            result.append(AccountSummary(account: account, status: status, channelCount: channels,
-                                         groupCount: groups, requestsLast24h: requests))
+            guard let index = summaries.firstIndex(where: { $0.id == account.id }) else { continue }
+            summaries[index].status = status
+            summaries[index].channelCount = channels
+            summaries[index].groupCount = groups
+            summaries[index].requestsLast24h = requests
         }
-        summaries = result
     }
 
+    func isRefreshing(_ accountID: String) -> Bool { refreshing.contains(accountID) }
+
+    func refreshMessage(_ accountID: String?) -> String? {
+        accountID.flatMap { refreshMessages[$0] }
+    }
+
+    /// Refresh Now. A press while a sync runs joins it; the button shows the
+    /// sync's progress meanwhile (`LiveTVSyncMonitor`).
     func refreshNow(_ accountID: String) async {
-        guard !isRefreshing else { return }
-        isRefreshing = true
-        defer { isRefreshing = false }
+        guard !demo, !refreshing.contains(accountID) else { return }
+        refreshing.insert(accountID)
+        setMessage(nil, for: accountID)
         let outcome = await LiveTVSyncService.shared.refreshNow(accountID: accountID)
+        refreshing.remove(accountID)
         switch outcome {
-        case .throttled, .upToDate:
-            refreshMessage = LiveTVText.string("livetv.settings.justNow", "Updated just now")
-        case .synced:
-            refreshMessage = LiveTVText.string("livetv.settings.justNow", "Updated just now")
+        case .synced, .upToDate:
+            setMessage(LiveTVText.string("livetv.settings.justNow", "Updated just now"), for: accountID)
+        case .throttled:
+            setMessage(LiveTVText.string("livetv.settings.throttled", "Refreshed a moment ago"), for: accountID)
         case .failed(let error):
-            refreshMessage = LiveTVErrorText.message(for: error)
-        case .backingOff, .missingAccount, .cancelled:
-            refreshMessage = nil
+            setMessage(LiveTVErrorText.message(for: error), for: accountID)
+        case .missingAccount:
+            setMessage(LiveTVText.string("livetv.settings.noPassword", "The saved password is missing. Edit the account."),
+                       for: accountID)
+        case .backingOff, .cancelled:
+            break
         }
         await load()
+    }
+
+    /// Shows `message` on the account's Refresh button for a few seconds.
+    private func setMessage(_ message: String?, for accountID: String) {
+        messageClears[accountID]?.cancel()
+        refreshMessages[accountID] = message
+        guard message != nil else { return }
+        messageClears[accountID] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.refreshMessages[accountID] = nil
+        }
     }
 
     func remove(_ accountID: String) async {
         await LiveTVSyncService.shared.cancel(accountID: accountID)
         accounts.remove(accountID)
+        loadAccounts()
         try? await store.removeAccount(accountID)
         await LiveTVClientRegistry.shared.remove(accountID: accountID)
-        await load()
     }
 
     func changed() { revision += 1 }
@@ -113,7 +161,7 @@ final class LiveTVSettingsModel {
         case .channels:
             let total = summaries.first?.groupCount ?? 0
             let hidden = summaries.first.map { hiddenCount($0.id) } ?? 0
-            return LiveTVText.string("livetv.settings.groupsShown", "\(total - hidden) of \(total) groups shown")
+            return LiveTVText.string("livetv.settings.groupsShown", "\(max(total - hidden, 0)) of \(total) groups shown")
         case .playback:
             let format = settings.streamFormat == .hls ? "HLS" : "MPEG-TS"
             let reconnect = settings.autoReconnect ? LiveTVText.string("livetv.settings.reconnectOn", "auto-reconnect on")

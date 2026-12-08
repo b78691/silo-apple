@@ -10,6 +10,7 @@ struct LiveTVSettingsView: View {
     var onBack: () -> Void
     var onAddAccount: () -> Void = {}
     var onEditAccount: (LiveTVAccount) -> Void = { _ in }
+    var onAccountRemoved: () -> Void = {}
     /// Demo screenshots: the control to focus in the detail pane.
     var demoFocus: String?
 
@@ -25,6 +26,7 @@ struct LiveTVSettingsView: View {
     @State private var orderAccount: String?
     @State private var confirmRemove: LiveTVAccount?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let monitor = LiveTVSyncMonitor.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -55,9 +57,12 @@ struct LiveTVSettingsView: View {
             }
         }
         .task {
-            await model.load()
-            try? await Task.sleep(nanoseconds: 200_000_000)
+            // The accounts are known at once, so focus lands and every button
+            // works straight away; the cached figures follow.
+            model.loadAccounts()
+            await Task.yield()
             if let demoFocus { focus = .control(demoFocus) } else { focus = .section(model.section) }
+            await model.load()
         }
         .confirmationDialog(choice?.title ?? "", isPresented: Binding(get: { choice != nil }, set: { if !$0 { choice = nil } }),
                             titleVisibility: .visible) {
@@ -67,9 +72,15 @@ struct LiveTVSettingsView: View {
         }
         .confirmationDialog(LiveTVText.string("livetv.settings.removeTitle", "Remove this account?"),
                             isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }),
-                            titleVisibility: .visible) {
+                            titleVisibility: .visible, presenting: confirmRemove) { account in
+            // The account comes from `presenting`: the dialog clears
+            // `confirmRemove` as it closes, possibly before this runs.
             Button(LiveTVText.string("livetv.settings.remove", "Remove"), role: .destructive) {
-                if let account = confirmRemove { Task { await model.remove(account.id) } }
+                Task {
+                    await model.remove(account.id)
+                    onAccountRemoved()
+                    focus = .section(.accounts)
+                }
             }
         }
         .fullScreenCover(item: $groupEditor) { editor in
@@ -81,7 +92,7 @@ struct LiveTVSettingsView: View {
             }
         }
         .fullScreenCover(isPresented: $pinEntry) {
-            LiveTVPINView { pinEntry = false; model.changed() }
+            LiveTVPINView { _ in pinEntry = false; model.changed() }
         }
     }
 
@@ -200,9 +211,26 @@ struct LiveTVSettingsView: View {
         .id(model.section)
     }
 
+    /// The first control that can take focus in a section.
     private func firstControl(of section: LiveTVSettingsModel.Section) -> String {
-        if section == .accounts, let first = model.summaries.first { return "refresh.\(first.id)" }
-        return groups(for: section).first?.rows.first?.id ?? "add"
+        if section == .accounts { return model.summaries.first.map { "refresh.\($0.id)" } ?? "add" }
+        return groups(for: section).flatMap(\.rows).first { $0.isFocusable }?.id ?? "add"
+    }
+
+    // MARK: Refresh Now
+
+    private func isBusy(_ accountID: String?) -> Bool {
+        guard let accountID else { return false }
+        return monitor.activity(accountID) != nil || model.isRefreshing(accountID)
+    }
+
+    /// What the sync is doing, else the last outcome for a few seconds.
+    private func refreshStatus(_ accountID: String?) -> String? {
+        if let activity = monitor.activity(accountID) { return activity.text }
+        if let accountID, model.isRefreshing(accountID) {
+            return LiveTVText.string("livetv.settings.refreshing", "Refreshing…")
+        }
+        return model.refreshMessage(accountID)
     }
 
     // MARK: Account card
@@ -236,8 +264,8 @@ struct LiveTVSettingsView: View {
             }
             .padding(.top, 24)
             HStack(spacing: 12) {
-                actionButton(model.refreshMessage ?? LiveTVText.string("livetv.settings.refreshNow", "Refresh Now"),
-                             icon: "arrow.clockwise", id: "refresh.\(s.id)") {
+                actionButton(refreshStatus(s.id) ?? LiveTVText.string("livetv.settings.refreshNow", "Refresh Now"),
+                             icon: isBusy(s.id) ? "hourglass" : "arrow.clockwise", id: "refresh.\(s.id)") {
                     Task { await model.refreshNow(s.id) }
                 }
                 actionButton(LiveTVText.string("livetv.settings.edit", "Edit Account"), id: "edit.\(s.id)") {
@@ -330,20 +358,55 @@ struct LiveTVSettingsView: View {
     // MARK: Rows
 
     struct Row {
-        enum Kind { case toggle(Bool, (Bool) -> Void), value(String, () -> Void) }
+        enum Kind {
+            case toggle(Bool, (Bool) -> Void)
+            case value(String, () -> Void)
+            /// Read-only: shown as text, not a button.
+            case info(String)
+        }
         var id: String
         var label: String
         var sub: String?
         var kind: Kind
+
+        var isFocusable: Bool {
+            if case .info = kind { return false }
+            return true
+        }
     }
 
     struct SettingsGroup { var title: String; var rows: [Row] }
 
+    @ViewBuilder
     private func settingRow(_ row: Row) -> some View {
+        if case .info(let value) = row.kind {
+            infoRow(row, value: value)
+        } else {
+            buttonRow(row)
+        }
+    }
+
+    private func infoRow(_ row: Row, value: String) -> some View {
+        HStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.label).font(.liveTV(22, .medium))
+                if let sub = row.sub { Text(sub).font(.liveTV(16)).opacity(0.6) }
+            }
+            .padding(.vertical, 12)
+            Spacer(minLength: 12)
+            Text(value).font(.liveTV(21)).lineLimit(1).opacity(0.6)
+        }
+        .padding(.horizontal, 24)
+        .frame(minHeight: 64)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func buttonRow(_ row: Row) -> some View {
         Button {
             switch row.kind {
             case .toggle(let on, let set): set(!on); model.changed()
             case .value(_, let action): action()
+            case .info: break
             }
         } label: {
             HStack(spacing: 24) {
@@ -362,6 +425,8 @@ struct LiveTVSettingsView: View {
                         Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold))
                     }
                     .opacity(0.72)
+                case .info(let value):
+                    Text(value).font(.liveTV(21)).lineLimit(1).opacity(0.6)
                 }
             }
             .padding(.horizontal, 24)
@@ -382,7 +447,7 @@ struct LiveTVSettingsView: View {
             var rows = [
                 Row(id: "content", label: t("livetv.settings.content", "Content"),
                     sub: t("livetv.settings.contentSub", "Movies and Series always come from Silo Server"),
-                    kind: .value(t("livetv.settings.liveOnly", "Live TV only"), {})),
+                    kind: .info(t("livetv.settings.liveOnly", "Live TV only"))),
                 Row(id: "autoSync", label: t("livetv.settings.syncOnLaunch", "Sync channels on launch"),
                     kind: .toggle(s.syncOnLaunch) { s.syncOnLaunch = $0 }),
                 Row(id: "ua", label: t("livetv.settings.userAgent", "User agent"),
@@ -391,24 +456,19 @@ struct LiveTVSettingsView: View {
             #if DEBUG
             let requests = model.summaries.map(\.requestsLast24h).reduce(0, +)
             rows.append(Row(id: "requests", label: t("livetv.settings.requests24h", "Requests in the last 24 h"),
-                            kind: .value("\(requests)", {})))
+                            kind: .info("\(requests)")))
             #endif
             return [SettingsGroup(title: t("livetv.settings.connection", "CONNECTION"), rows: rows)]
         case .guide:
-            let source: String
-            switch s.guideSource {
-            case .providerXMLTV: source = t("livetv.settings.providerXMLTV", "Provider (XMLTV)")
-            case .perChannel: source = t("livetv.settings.perChannel", "Provider (per channel)")
-            case .customURL: source = t("livetv.settings.custom", "Custom XMLTV")
-            }
             let shiftHours = Double(s.epgTimeOffsetMinutes) / 60
+            let accountID = model.summaries.first?.id
             let last = model.summaries.first?.status.lastEPGSync.map { LiveTVGuideFormat.clock($0) } ?? "–"
             let channels = model.summaries.first?.channelCount ?? 0
             return [
                 SettingsGroup(title: t("livetv.settings.source", "SOURCE"), rows: [
-                    Row(id: "src", label: t("livetv.settings.guideSource", "Guide source"), kind: .value(source) { choice = .guideSource(s) }),
-                    Row(id: "url", label: t("livetv.settings.customURL", "Custom XMLTV URL"),
-                        kind: .value(s.customXMLTVURL ?? t("livetv.settings.notSet", "Not set"), {})),
+                    // The guide always comes from the provider's XMLTV feed.
+                    Row(id: "src", label: t("livetv.settings.guideSource", "Guide source"),
+                        kind: .info(t("livetv.settings.providerXMLTV", "Provider (XMLTV)"))),
                     Row(id: "shift", label: t("livetv.settings.timeShift", "Time shift"),
                         sub: t("livetv.settings.timeShiftSub", "Use if listings look offset from the stream"),
                         kind: .value(String(format: "%@%g h", shiftHours >= 0 ? "+" : "", shiftHours)) { choice = .timeShift(s) }),
@@ -419,8 +479,8 @@ struct LiveTVSettingsView: View {
                     Row(id: "days", label: t("livetv.settings.daysToLoad", "Days to load"),
                         kind: .value(t("livetv.settings.days", "\(s.epgFutureDays) days")) { choice = .days(s) }),
                     Row(id: "now", label: t("livetv.settings.refreshGuideNow", "Refresh Guide Now"),
-                        kind: .value(model.refreshMessage ?? t("livetv.settings.lastChannels", "Last \(last) · \(channels) channels")) {
-                            if let id = model.summaries.first?.id { Task { await model.refreshNow(id) } }
+                        kind: .value(refreshStatus(accountID) ?? t("livetv.settings.lastChannels", "Last \(last) · \(channels) channels")) {
+                            if let accountID { Task { await model.refreshNow(accountID) } }
                         }),
                 ]),
                 SettingsGroup(title: t("livetv.settings.display", "DISPLAY"), rows: [
@@ -452,7 +512,7 @@ struct LiveTVSettingsView: View {
                         kind: .value(s.channelNumbering == .provider ? t("livetv.settings.provider", "Provider")
                                      : t("livetv.settings.sequential", "Sequential")) { choice = .numbering(s) }),
                     Row(id: "favs", label: t("livetv.settings.favourites", "Favourites"),
-                        kind: .value(t("livetv.settings.channelsCount", "\(favourites) channels"), {})),
+                        kind: .info(t("livetv.settings.channelsCount", "\(favourites) channels"))),
                 ]),
                 SettingsGroup(title: t("livetv.settings.display", "DISPLAY"), rows: [
                     Row(id: "logos", label: t("livetv.settings.logos", "Show channel logos"),
@@ -559,13 +619,6 @@ struct LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.userAgent", "User agent"), options: [
             "Silo/1.0", "VLC/3.0.20 LibVLC/3.0.20", "IPTVSmartersPlayer", "Mozilla/5.0",
         ].map { ua in Option(label: ua) { s.userAgent = ua } })
-    }
-
-    static func guideSource(_ s: LiveTVSettings) -> LiveTVChoice {
-        LiveTVChoice(title: LiveTVText.string("livetv.settings.guideSource", "Guide source"), options: [
-            Option(label: LiveTVText.string("livetv.settings.providerXMLTV", "Provider (XMLTV)")) { s.guideSource = .providerXMLTV },
-            Option(label: LiveTVText.string("livetv.settings.perChannel", "Provider (per channel)")) { s.guideSource = .perChannel },
-        ])
     }
 
     static func timeShift(_ s: LiveTVSettings) -> LiveTVChoice {

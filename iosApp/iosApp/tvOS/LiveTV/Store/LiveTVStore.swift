@@ -51,6 +51,28 @@ struct LiveTVProgramme: Equatable, Hashable, Sendable {
     var duration: TimeInterval { stop.timeIntervalSince(start) }
 
     func isAiring(at date: Date) -> Bool { start <= date && date < stop }
+
+    /// One channel's listings ready to draw: sorted by start, repeats of the
+    /// same start dropped (XMLTV files often list a programme twice, and two
+    /// guide channels can map to one stream), overlaps trimmed so cells never
+    /// stack, and per-channel fallback rows dropped once the guide covers the
+    /// channel. The grid identifies cells by start, so starts must be unique.
+    static func normalised(_ list: [LiveTVProgramme]) -> [LiveTVProgramme] {
+        let valid = list.filter { $0.stop > $0.start }
+        let hasGuide = valid.contains { $0.source == .xmltv }
+        let sorted = (hasGuide ? valid.filter { $0.source == .xmltv } : valid)
+            .sorted { $0.start != $1.start ? $0.start < $1.start : $0.stop > $1.stop }
+        var result: [LiveTVProgramme] = []
+        result.reserveCapacity(sorted.count)
+        for programme in sorted {
+            if let last = result.last {
+                if programme.start == last.start { continue }
+                if programme.start < last.stop { result[result.count - 1].stop = programme.start }
+            }
+            result.append(programme)
+        }
+        return result
+    }
 }
 
 /// What the store remembers about an account's last syncs.
@@ -88,33 +110,61 @@ struct LiveTVAccountStatus: Equatable, Sendable {
 /// It lives in Caches: tvOS may purge it at any time, and a missing or
 /// corrupt file is deleted and rebuilt by the next sync. The guide only
 /// queries the window on screen, through indexes on channel and time.
+///
+/// Every write is a short transaction (one batch of rows), so guide reads
+/// interleave with a sync instead of queueing behind it. A guide import
+/// writes under its own generation; finishing it only moves the account's
+/// active-generation pointer, and the old rows are then deleted in batches.
+/// Nothing rewrites or scans the whole listings table.
 actor LiveTVStore {
-    static let schemaVersion = 1
+    static let schemaVersion = 2
 
-    private var db: LiveTVSQLite
     private let path: String
+    /// Opened on first use, on the store's own executor and never on the
+    /// main thread: opening can replay a large write-ahead log.
+    private var connection: LiveTVSQLite?
+    /// Each account's visible guide generation, once read.
+    private var activeGenerations: [String: Int64] = [:]
+    /// Matches no row: the generation of an account with no finished import.
+    private static let noGeneration: Int64 = -1
+    /// Rows per delete batch.
+    private static let deleteBatch = 5_000
     private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Store")
 
     static func defaultPath() -> String {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let directory = caches.appendingPathComponent("LiveTV", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory.appendingPathComponent("livetv.sqlite").path
+        return caches.appendingPathComponent("LiveTV", isDirectory: true).appendingPathComponent("livetv.sqlite").path
     }
 
-    /// Opens the cache at `path`, rebuilding it when it is unreadable.
+    /// Does no I/O: the file is opened by the first call that needs it.
     init(path: String = LiveTVStore.defaultPath()) {
         self.path = path
-        if let db = try? Self.open(path: path) {
-            self.db = db
-        } else {
-            Self.logger.error("Live TV cache unreadable; rebuilding")
-            Self.deleteFiles(path)
-            // A fresh file in a writable directory opens; if even that fails,
-            // fall back to memory so the app keeps working without a cache.
-            self.db = (try? Self.open(path: path)) ?? (try! Self.open(path: ":memory:"))
-        }
     }
+
+    private var db: LiveTVSQLite {
+        if let connection { return connection }
+        let opened = Self.openOrRebuild(path: path)
+        connection = opened
+        return opened
+    }
+
+    /// Opens the cache at `path`. A file that is unreadable, or was written
+    /// by an older version, is deleted and started afresh.
+    private static func openOrRebuild(path: String) -> LiveTVSQLite {
+        if path != ":memory:" {
+            let directory = (path as NSString).deletingLastPathComponent
+            try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        }
+        if let db = try? open(path: path) { return db }
+        logger.error("Live TV cache unreadable or outdated; rebuilding")
+        deleteFiles(path)
+        // A fresh file in a writable directory opens; if even that fails,
+        // fall back to memory so the app keeps working without a cache.
+        if let db = try? open(path: path) { return db }
+        return try! open(path: ":memory:") // fails only when out of memory
+    }
+
+    private struct OutdatedSchema: Error {}
 
     private static func open(path: String) throws -> LiveTVSQLite {
         let db = try LiveTVSQLite(path: path)
@@ -122,21 +172,18 @@ actor LiveTVStore {
         try db.execute("PRAGMA synchronous=NORMAL")
         try db.execute("PRAGMA temp_store=MEMORY")
         try db.execute("PRAGMA cache_size=-8000") // 8 MB page cache, bounded
+        try db.execute("PRAGMA journal_size_limit=67108864") // WAL trimmed back to 64 MB
         let version = try db.scalarInt("PRAGMA user_version") ?? 0
         if version != Int64(schemaVersion) {
-            try dropAll(db)
+            // An older layout: a fresh file is much faster than dropping big
+            // tables in place, and it's only a cache.
+            guard version == 0 else { throw OutdatedSchema() }
             try createSchema(db)
             try db.execute("PRAGMA user_version=\(schemaVersion)")
         }
         // No integrity scan at open (it reads the whole file, seconds on a big
         // guide); a corrupt page surfaces on first use and `guarded` rebuilds.
         return db
-    }
-
-    private static func dropAll(_ db: LiveTVSQLite) throws {
-        for table in ["account_status", "categories", "channels", "programmes", "fallback_fetches"] {
-            try db.execute("DROP TABLE IF EXISTS \(table)")
-        }
     }
 
     private static func createSchema(_ db: LiveTVSQLite) throws {
@@ -150,6 +197,9 @@ actor LiveTVStore {
             epg_etag TEXT, epg_last_modified TEXT, epg_covers_until INTEGER,
             last_error TEXT, last_error_at INTEGER, backoff_until INTEGER, last_manual_refresh INTEGER
         );
+        CREATE TABLE guide_generation (
+            account_id TEXT PRIMARY KEY, gen INTEGER NOT NULL
+        ) WITHOUT ROWID;
         CREATE TABLE categories (
             account_id TEXT NOT NULL, category_id TEXT NOT NULL, name TEXT NOT NULL,
             sort_index INTEGER NOT NULL, gen INTEGER NOT NULL,
@@ -159,10 +209,11 @@ actor LiveTVStore {
             account_id TEXT NOT NULL, stream_id INTEGER NOT NULL, num INTEGER NOT NULL,
             name TEXT NOT NULL, icon TEXT, epg_id TEXT, guide_key TEXT NOT NULL, category_id TEXT,
             tv_archive INTEGER NOT NULL, archive_days INTEGER NOT NULL, is_adult INTEGER NOT NULL,
-            gen INTEGER NOT NULL,
+            position INTEGER NOT NULL, gen INTEGER NOT NULL,
             PRIMARY KEY (account_id, stream_id)
         ) WITHOUT ROWID;
-        CREATE INDEX channels_by_category ON channels (account_id, category_id, num, name);
+        CREATE INDEX channels_by_category ON channels (account_id, category_id, position);
+        CREATE INDEX channels_by_position ON channels (account_id, position);
         CREATE INDEX channels_by_guide_key ON channels (account_id, guide_key);
         CREATE TABLE programmes (
             account_id TEXT NOT NULL, channel_key TEXT NOT NULL,
@@ -171,6 +222,7 @@ actor LiveTVStore {
             source INTEGER NOT NULL, gen INTEGER NOT NULL
         );
         CREATE INDEX programmes_window ON programmes (account_id, channel_key, stop, start);
+        CREATE INDEX programmes_gen ON programmes (account_id, gen);
         CREATE TABLE fallback_fetches (
             account_id TEXT NOT NULL, stream_id INTEGER NOT NULL, fetched_at INTEGER NOT NULL,
             PRIMARY KEY (account_id, stream_id)
@@ -179,20 +231,22 @@ actor LiveTVStore {
     }
 
     private static func deleteFiles(_ path: String) {
+        guard path != ":memory:" else { return }
         for suffix in ["", "-wal", "-shm"] {
             try? FileManager.default.removeItem(atPath: path + suffix)
         }
     }
 
-    /// Runs `body`; on a corruption error, wipes the cache so the next sync
-    /// rebuilds it, and rethrows.
+    /// Runs `body`; on a corruption error, wipes the cache (the next call
+    /// opens a fresh file and the next sync refills it) and rethrows.
     private func guarded<T>(_ body: () throws -> T) throws -> T {
         do {
             return try body()
         } catch let error as LiveTVSQLiteError where error.isCorruption {
             Self.logger.error("Live TV cache corrupt (\(error.description, privacy: .public)); rebuilding")
+            connection = nil // closes the file
+            activeGenerations = [:]
             Self.deleteFiles(path)
-            db = (try? Self.open(path: path)) ?? (try! Self.open(path: ":memory:"))
             throw error
         }
     }
@@ -200,7 +254,28 @@ actor LiveTVStore {
     /// Closes the file (tests, and before deleting the cache). Later calls
     /// work on an empty in-memory store.
     func close() {
-        db = try! Self.open(path: ":memory:")
+        connection = Self.openOrRebuild(path: ":memory:")
+        activeGenerations = [:]
+    }
+
+    /// Folds the write-ahead log back into the file and trims it, after a
+    /// big write such as a guide import.
+    func checkpoint() {
+        try? guarded { try db.execute("PRAGMA wal_checkpoint(TRUNCATE)") }
+    }
+
+    /// Deletes rows matching `condition` a batch at a time, letting other
+    /// work (guide reads) run between batches.
+    private func deleteInBatches(_ table: String, where condition: String, _ values: [LiveTVSQLValue]) async throws {
+        let sql = "DELETE FROM \(table) WHERE rowid IN (SELECT rowid FROM \(table) WHERE \(condition) LIMIT \(Self.deleteBatch))"
+        while true {
+            let removed = try guarded { () -> Int in
+                try db.run(sql, values)
+                return db.changes
+            }
+            if removed < Self.deleteBatch { return }
+            await Task.yield()
+        }
     }
 
     // MARK: Account status
@@ -258,15 +333,19 @@ actor LiveTVStore {
         }
     }
 
-    /// Drops everything cached for an account (after it is removed).
-    func removeAccount(_ accountID: String) throws {
+    /// Drops everything cached for an account (after it is removed or its
+    /// login changes). Listings go in batches; the rest is small.
+    func removeAccount(_ accountID: String) async throws {
         try guarded {
             try db.transaction {
-                for table in ["account_status", "categories", "channels", "programmes", "fallback_fetches"] {
+                for table in ["account_status", "guide_generation", "categories", "channels", "fallback_fetches"] {
                     try db.run("DELETE FROM \(table) WHERE account_id = ?", [.text(accountID)])
                 }
             }
         }
+        activeGenerations[accountID] = nil
+        try await deleteInBatches("programmes", where: "account_id = ?", [.text(accountID)])
+        checkpoint()
     }
 
     // MARK: Categories and channels
@@ -297,17 +376,17 @@ actor LiveTVStore {
             let batch = streams[offset..<min(offset + batchSize, streams.count)]
             try guarded {
                 try db.transaction {
-                    for s in batch {
+                    for (index, s) in zip(batch.indices, batch) {
                         try db.run("""
                         INSERT OR REPLACE INTO channels (account_id, stream_id, num, name, icon, epg_id, guide_key,
-                            category_id, tv_archive, archive_days, is_adult, gen)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                            category_id, tv_archive, archive_days, is_adult, position, gen)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
                         """, [
                             .text(accountID), .integer(s.streamID), .integer(s.number), .text(s.name),
                             .optionalText(s.iconURL), .optionalText(s.epgChannelID),
                             .text(LiveTVChannel.guideKey(epgChannelID: s.epgChannelID, streamID: s.streamID)),
                             .optionalText(s.categoryID), .bool(s.hasArchive), .integer(s.archiveDays),
-                            .bool(s.isAdult), .int(gen),
+                            .bool(s.isAdult), .integer(index), .int(gen),
                         ])
                     }
                 }
@@ -353,21 +432,21 @@ actor LiveTVStore {
         )
     }
 
-    /// One category's channels by number.
+    /// One category's channels in the provider's order.
     func channels(accountID: String, categoryID: String) throws -> [LiveTVChannel] {
         try guarded {
             try db.query("""
             SELECT \(Self.channelColumns) FROM channels
-            WHERE account_id = ? AND category_id = ? ORDER BY num, name
+            WHERE account_id = ? AND category_id = ? ORDER BY position
             """, [.text(accountID), .text(categoryID)]) { channel($0, accountID: accountID) }
         }
     }
 
-    /// Every channel of the account by number ("All Channels").
+    /// Every channel of the account in the provider's order ("All Channels").
     func allChannels(accountID: String) throws -> [LiveTVChannel] {
         try guarded {
             try db.query("""
-            SELECT \(Self.channelColumns) FROM channels WHERE account_id = ? ORDER BY num, name
+            SELECT \(Self.channelColumns) FROM channels WHERE account_id = ? ORDER BY position
             """, [.text(accountID)]) { channel($0, accountID: accountID) }
         }
     }
@@ -388,7 +467,8 @@ actor LiveTVStore {
             }
             for row in rows { found[row.streamID] = row }
         }
-        return streamIDs.compactMap { found[$0] }
+        var seen = Set<Int>()
+        return streamIDs.compactMap { id in seen.insert(id).inserted ? found[id] : nil }
     }
 
     func channelCount(accountID: String) throws -> Int {
@@ -404,10 +484,21 @@ actor LiveTVStore {
         }
     }
 
-    // MARK: Guide
+    // MARK: Guide generations
+
+    /// The generation whose rows the guide shows (fallback rows, generation
+    /// 0, always show).
+    private func activeGeneration(_ accountID: String) throws -> Int64 {
+        if let known = activeGenerations[accountID] { return known }
+        let gen = try guarded {
+            try db.scalarInt("SELECT gen FROM guide_generation WHERE account_id = ?", [.text(accountID)])
+        } ?? Self.noGeneration
+        activeGenerations[accountID] = gen
+        return gen
+    }
 
     /// A new import generation. Rows written under it stay invisible to
-    /// `programmes` until `finishGuideImport` swaps them in.
+    /// `programmes` until `finishGuideImport` makes it the active one.
     func beginGuideImport() -> Int64 {
         Int64(Date().timeIntervalSince1970 * 1000)
     }
@@ -423,40 +514,48 @@ actor LiveTVStore {
                     """, [
                         .text(accountID), .text(p.channelKey), .date(p.start), .date(p.stop), .text(p.title),
                         .optionalText(p.subtitle), .optionalText(p.description), .integer(p.source.rawValue),
-                        .int(-generation),
+                        .int(generation),
                     ])
                 }
             }
         }
     }
 
-    /// Makes the imported generation the live guide and drops the old one.
-    /// Rows from the per-channel fallback survive for channels the new guide
-    /// still does not cover.
-    func finishGuideImport(accountID: String, generation: Int64) throws {
+    /// Makes the imported generation the live guide (one small write), then
+    /// deletes the previous one in batches. Per-channel fallback rows stay;
+    /// `programmes` prefers guide rows where both exist.
+    func finishGuideImport(accountID: String, generation: Int64) async throws {
         try guarded {
-            try db.transaction {
-                try db.run("""
-                DELETE FROM programmes WHERE account_id = ? AND gen >= 0 AND (source = 0 OR channel_key IN
-                    (SELECT DISTINCT channel_key FROM programmes WHERE account_id = ? AND gen = ?))
-                """, [.text(accountID), .text(accountID), .int(-generation)])
-                try db.run("UPDATE programmes SET gen = ? WHERE account_id = ? AND gen = ?",
-                           [.int(generation), .text(accountID), .int(-generation)])
-            }
+            try db.run("INSERT OR REPLACE INTO guide_generation (account_id, gen) VALUES (?,?)",
+                       [.text(accountID), .int(generation)])
         }
+        activeGenerations[accountID] = generation
+        try await collectGuideGarbage(accountID: accountID)
     }
 
     /// Discards an unfinished import (cancelled or failed); the old guide stays.
-    func abandonGuideImport(accountID: String, generation: Int64) throws {
-        try guarded {
-            try db.run("DELETE FROM programmes WHERE account_id = ? AND gen = ?", [.text(accountID), .int(-generation)])
-        }
+    func abandonGuideImport(accountID: String, generation: Int64) async throws {
+        guard try generation != activeGeneration(accountID) else { return }
+        try await deleteInBatches("programmes", where: "account_id = ? AND gen = ?", [.text(accountID), .int(generation)])
     }
 
+    /// Deletes listings of every generation except the active one and the
+    /// fallback rows: replaced guides, and imports cut short when the app
+    /// was closed. Run before and after each import.
+    func collectGuideGarbage(accountID: String) async throws {
+        let keep = try activeGeneration(accountID)
+        try await deleteInBatches("programmes", where: "account_id = ? AND gen <> 0 AND gen <> ?",
+                                  [.text(accountID), .int(keep)])
+    }
+
+    // MARK: Guide reads
+
     /// Listings for the given channels overlapping `from..<to`, keyed by
-    /// guide key and sorted by start. Only the visible window is read.
+    /// guide key, normalised (see `LiveTVProgramme.normalised`). Only the
+    /// visible window is read.
     func programmes(accountID: String, channelKeys: [String], from: Date, to: Date) throws -> [String: [LiveTVProgramme]] {
         guard !channelKeys.isEmpty else { return [:] }
+        let gen = try activeGeneration(accountID)
         var result: [String: [LiveTVProgramme]] = [:]
         let unique = Array(Set(channelKeys))
         for chunk in stride(from: 0, to: unique.count, by: 200).map({ Array(unique[$0..<min($0 + 200, unique.count)]) }) {
@@ -465,11 +564,11 @@ actor LiveTVStore {
             values.append(contentsOf: chunk.map { LiveTVSQLValue.text($0) })
             values.append(.date(from))
             values.append(.date(to))
+            values.append(.int(gen))
             let rows = try guarded {
                 try db.query("""
                 SELECT channel_key, start, stop, title, subtitle, description, source FROM programmes
-                WHERE account_id = ? AND gen >= 0 AND channel_key IN (\(marks)) AND stop > ? AND start < ?
-                ORDER BY channel_key, start
+                WHERE account_id = ? AND channel_key IN (\(marks)) AND stop > ? AND start < ? AND gen IN (0, ?)
                 """, values) { row in
                     LiveTVProgramme(
                         channelKey: row.text(0), start: row.date(1), stop: row.date(2), title: row.text(3),
@@ -480,33 +579,66 @@ actor LiveTVStore {
             }
             for p in rows { result[p.channelKey, default: []].append(p) }
         }
-        return result
+        return result.mapValues(LiveTVProgramme.normalised)
     }
 
     /// The end of the last listing in the live guide.
     func guideCoverageEnd(accountID: String) throws -> Date? {
-        try guarded {
-            try db.scalarInt("SELECT MAX(stop) FROM programmes WHERE account_id = ? AND gen >= 0 AND source = 0",
-                             [.text(accountID)]).map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        let gen = try activeGeneration(accountID)
+        return try guarded {
+            try db.scalarInt("SELECT MAX(stop) FROM programmes WHERE account_id = ? AND gen = ? AND source = 0",
+                             [.text(accountID), .int(gen)]).map { Date(timeIntervalSince1970: TimeInterval($0)) }
         }
     }
 
+    /// Visible listings (tests and diagnostics; counts index entries only).
     func programmeCount(accountID: String) throws -> Int {
-        try guarded {
-            Int(try db.scalarInt("SELECT COUNT(*) FROM programmes WHERE account_id = ? AND gen >= 0",
-                                 [.text(accountID)]) ?? 0)
+        let gen = try activeGeneration(accountID)
+        return try guarded {
+            Int(try db.scalarInt("SELECT COUNT(*) FROM programmes WHERE account_id = ? AND gen IN (0, ?)",
+                                 [.text(accountID), .int(gen)]) ?? 0)
         }
+    }
+
+    /// Whether the account has any visible listing (one index probe).
+    func hasGuide(accountID: String) throws -> Bool {
+        let gen = try activeGeneration(accountID)
+        return try guarded {
+            try db.scalarInt("SELECT 1 FROM programmes WHERE account_id = ? AND gen IN (0, ?) LIMIT 1",
+                             [.text(accountID), .int(gen)]) != nil
+        }
+    }
+
+    /// Which of `keys` have any visible listing ("Hide channels with no guide
+    /// data"). One index probe per key, with a pause every thousand so guide
+    /// reads keep flowing on a very large lineup.
+    func keysWithListings(accountID: String, keys: Set<String>) async throws -> Set<String> {
+        let gen = try activeGeneration(accountID)
+        var found = Set<String>()
+        for (index, key) in keys.enumerated() {
+            let has = try guarded {
+                try db.scalarInt("SELECT 1 FROM programmes WHERE account_id = ? AND channel_key = ? AND gen IN (0, ?) LIMIT 1",
+                                 [.text(accountID), .text(key), .int(gen)]) != nil
+            }
+            if has { found.insert(key) }
+            if index % 1_000 == 999 { await Task.yield() }
+        }
+        return found
     }
 
     /// Whether a channel has any listing overlapping the window.
     func hasListings(accountID: String, channelKey: String, from: Date, to: Date) throws -> Bool {
-        try guarded {
+        let gen = try activeGeneration(accountID)
+        return try guarded {
             (try db.scalarInt("""
-            SELECT 1 FROM programmes WHERE account_id = ? AND gen >= 0 AND channel_key = ? AND stop > ? AND start < ?
+            SELECT 1 FROM programmes
+            WHERE account_id = ? AND channel_key = ? AND stop > ? AND start < ? AND gen IN (0, ?)
             LIMIT 1
-            """, [.text(accountID), .text(channelKey), .date(from), .date(to)])) != nil
+            """, [.text(accountID), .text(channelKey), .date(from), .date(to), .int(gen)])) != nil
         }
     }
+
+    // MARK: Per-channel fallback
 
     /// Replaces a channel's fallback listings with a fresh per-channel answer.
     func replaceFallbackListings(
@@ -538,10 +670,12 @@ actor LiveTVStore {
         }
     }
 
-    /// Drops listings that ended before `before`.
+    /// Drops fallback listings that ended before `before`. Guide rows go
+    /// with their generation when the next import replaces it.
     func pruneProgrammes(accountID: String, before: Date) throws {
         try guarded {
-            try db.run("DELETE FROM programmes WHERE account_id = ? AND stop < ?", [.text(accountID), .date(before)])
+            try db.run("DELETE FROM programmes WHERE account_id = ? AND gen = 0 AND stop < ?",
+                       [.text(accountID), .date(before)])
         }
     }
 }

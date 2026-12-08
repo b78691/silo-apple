@@ -88,9 +88,9 @@ struct LivePlayerView: View {
                     isOverlay: true,
                     onTopMenuFocusRequest: { closeOverlay() },
                     onWatch: { channel, programme, fromStart in
-                        guard let request = LiveTVPlaybackRequest.make(
+                        let request = LiveTVPlaybackRequest.make(
                             channel: channel, programme: programme, fromStart: fromStart, lineup: guideModel.channels
-                        ) else { return }
+                        )
                         model.switchTo(request.channel, lineup: request.lineup, mode: request.mode)
                         closeOverlay()
                     }

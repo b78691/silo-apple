@@ -34,17 +34,6 @@
         }
       }
     },
-    "livetv.action.remindMe" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remind Me"
-          }
-        }
-      }
-    },
     "livetv.action.startOver" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -96,6 +85,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Content: Live TV only"
+          }
+        }
+      }
+    },
+    "livetv.add.explain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the details from your IPTV provider. Silo uses them only for live channels and the TV guide; Movies and Series always come from Silo Server."
           }
         }
       }
@@ -217,6 +217,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit Account"
+          }
+        }
+      }
+    },
+    "livetv.empty.favourites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No favourites yet. Press ★ on a channel to add it."
+          }
+        }
+      }
+    },
+    "livetv.empty.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No channels in this group."
+          }
+        }
+      }
+    },
+    "livetv.empty.syncing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting channels from your provider…"
           }
         }
       }
@@ -936,6 +969,116 @@
         }
       }
     },
+    "livetv.more.favourite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Favourites"
+          }
+        }
+      }
+    },
+    "livetv.more.refresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh Channels & Guide"
+          }
+        }
+      }
+    },
+    "livetv.more.unfavourite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Favourites"
+          }
+        }
+      }
+    },
+    "livetv.order.dropHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select to drop"
+          }
+        }
+      }
+    },
+    "livetv.order.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a group to move it. Favourites and All Channels always stay on top."
+          }
+        }
+      }
+    },
+    "livetv.order.moving" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press Up or Down to move, Select to drop."
+          }
+        }
+      }
+    },
+    "livetv.order.pickHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select to move"
+          }
+        }
+      }
+    },
+    "livetv.order.reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset to provider order"
+          }
+        }
+      }
+    },
+    "livetv.order.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category order"
+          }
+        }
+      }
+    },
+    "livetv.pin.enter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your PIN"
+          }
+        }
+      }
+    },
     "livetv.pin.failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -998,6 +1141,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose a 4-digit PIN"
+          }
+        }
+      }
+    },
+    "livetv.pin.unlock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock"
+          }
+        }
+      }
+    },
+    "livetv.pin.wrong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That PIN isn't right."
           }
         }
       }
@@ -1244,6 +1409,83 @@
         }
       }
     },
+    "livetv.settings.catchUp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Over & catch-up"
+          }
+        }
+      }
+    },
+    "livetv.settings.catchUpBadges" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show catch-up badges"
+          }
+        }
+      }
+    },
+    "livetv.settings.catchUpBadgesSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For channels with archive"
+          }
+        }
+      }
+    },
+    "livetv.settings.catchUpSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On channels that support it"
+          }
+        }
+      }
+    },
+    "livetv.settings.categoryOrder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category order"
+          }
+        }
+      }
+    },
+    "livetv.settings.categoryOrderSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rearrange the groups in the guide"
+          }
+        }
+      }
+    },
+    "livetv.settings.changePIN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change PIN"
+          }
+        }
+      }
+    },
     "livetv.settings.channelNumbers" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1288,6 +1530,17 @@
         }
       }
     },
+    "livetv.settings.connection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CONNECTION"
+          }
+        }
+      }
+    },
     "livetv.settings.connections" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1295,6 +1548,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CONNECTIONS"
+          }
+        }
+      }
+    },
+    "livetv.settings.content" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Content"
+          }
+        }
+      }
+    },
+    "livetv.settings.contentSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movies and Series always come from Silo Server"
+          }
+        }
+      }
+    },
+    "livetv.settings.customOrder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom"
           }
         }
       }
@@ -1321,6 +1607,17 @@
         }
       }
     },
+    "livetv.settings.display" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DISPLAY"
+          }
+        }
+      }
+    },
     "livetv.settings.edit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1339,6 +1636,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "EXPIRES"
+          }
+        }
+      }
+    },
+    "livetv.settings.favourites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favourites"
+          }
+        }
+      }
+    },
+    "livetv.settings.features" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FEATURES"
+          }
+        }
+      }
+    },
+    "livetv.settings.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live TV only. Settings apply to every Xtream account; your Silo Server library is not affected."
           }
         }
       }
@@ -1365,6 +1695,50 @@
         }
       }
     },
+    "livetv.settings.hideEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide channels with no guide data"
+          }
+        }
+      }
+    },
+    "livetv.settings.hideLocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide locked channels in guide"
+          }
+        }
+      }
+    },
+    "livetv.settings.hud" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback stats HUD"
+          }
+        }
+      }
+    },
+    "livetv.settings.hudSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitrate, buffer and stream info"
+          }
+        }
+      }
+    },
     "livetv.settings.justNow" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1387,6 +1761,28 @@
         }
       }
     },
+    "livetv.settings.lastChannel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open last watched channel"
+          }
+        }
+      }
+    },
+    "livetv.settings.lastChannelSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you start Live TV"
+          }
+        }
+      }
+    },
     "livetv.settings.lastSync" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1394,6 +1790,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "LAST SYNC"
+          }
+        }
+      }
+    },
+    "livetv.settings.liveOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live TV only"
+          }
+        }
+      }
+    },
+    "livetv.settings.lockAdult" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock adult groups"
+          }
+        }
+      }
+    },
+    "livetv.settings.lockAdultSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requires PIN to view"
+          }
+        }
+      }
+    },
+    "livetv.settings.lockedGroups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LOCKED GROUPS"
           }
         }
       }
@@ -1409,6 +1849,17 @@
         }
       }
     },
+    "livetv.settings.logos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show channel logos"
+          }
+        }
+      }
+    },
     "livetv.settings.networkBuffer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1416,6 +1867,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Network buffer"
+          }
+        }
+      }
+    },
+    "livetv.settings.networkBufferSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays a little behind live to ride out a slow connection"
           }
         }
       }
@@ -1442,6 +1904,17 @@
         }
       }
     },
+    "livetv.settings.noPassword" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The saved password is missing. Edit the account."
+          }
+        }
+      }
+    },
     "livetv.settings.normal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1449,6 +1922,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Normal"
+          }
+        }
+      }
+    },
+    "livetv.settings.notSet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
           }
         }
       }
@@ -1464,6 +1948,17 @@
         }
       }
     },
+    "livetv.settings.organise" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ORGANISE"
+          }
+        }
+      }
+    },
     "livetv.settings.parental" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1475,13 +1970,13 @@
         }
       }
     },
-    "livetv.settings.perChannel" : {
+    "livetv.settings.pictureSound" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Provider (per channel)"
+            "value" : "PICTURE & SOUND"
           }
         }
       }
@@ -1530,6 +2025,17 @@
         }
       }
     },
+    "livetv.settings.reconnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-reconnect"
+          }
+        }
+      }
+    },
     "livetv.settings.reconnectOff" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1552,6 +2058,17 @@
         }
       }
     },
+    "livetv.settings.reconnectSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry if the stream drops"
+          }
+        }
+      }
+    },
     "livetv.settings.refreshGuide" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1563,6 +2080,17 @@
         }
       }
     },
+    "livetv.settings.refreshGuideNow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh Guide Now"
+          }
+        }
+      }
+    },
     "livetv.settings.refreshNow" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1570,6 +2098,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Refresh Now"
+          }
+        }
+      }
+    },
+    "livetv.settings.refreshing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refreshing…"
           }
         }
       }
@@ -1596,6 +2135,28 @@
         }
       }
     },
+    "livetv.settings.requests24h" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requests in the last 24 h"
+          }
+        }
+      }
+    },
+    "livetv.settings.restrictions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RESTRICTIONS"
+          }
+        }
+      }
+    },
     "livetv.settings.sequential" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1607,6 +2168,17 @@
         }
       }
     },
+    "livetv.settings.set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set"
+          }
+        }
+      }
+    },
     "livetv.settings.software" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1614,6 +2186,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Software"
+          }
+        }
+      }
+    },
+    "livetv.settings.source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SOURCE"
+          }
+        }
+      }
+    },
+    "livetv.settings.stream" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STREAM"
           }
         }
       }
@@ -1640,6 +2234,39 @@
         }
       }
     },
+    "livetv.settings.streamFormatSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MPEG-TS can start faster on some providers"
+          }
+        }
+      }
+    },
+    "livetv.settings.syncOnLaunch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync channels on launch"
+          }
+        }
+      }
+    },
+    "livetv.settings.throttled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refreshed a moment ago"
+          }
+        }
+      }
+    },
     "livetv.settings.timeShift" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1651,6 +2278,39 @@
         }
       }
     },
+    "livetv.settings.timeShiftSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use if listings look offset from the stream"
+          }
+        }
+      }
+    },
+    "livetv.settings.trueHD" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TrueHD Atmos"
+          }
+        }
+      }
+    },
+    "livetv.settings.trueHDSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heights for Dolby TrueHD when a channel carries it"
+          }
+        }
+      }
+    },
     "livetv.settings.tvGuide" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1658,6 +2318,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "TV Guide"
+          }
+        }
+      }
+    },
+    "livetv.settings.updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UPDATES"
           }
         }
       }
@@ -1713,6 +2384,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "UP NEXT"
+          }
+        }
+      }
+    },
+    "livetv.sync.channels" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating channels…"
+          }
+        }
+      }
+    },
+    "livetv.sync.guideDownload" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading TV guide…"
           }
         }
       }

@@ -63,31 +63,77 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         if settings.lockAdultGroups {
             for category in provider where Self.looksAdult(category.name) { locked.insert(category.id) }
         }
-        let total = (try? await store.channelCount(accountID: accountID)) ?? 0
+        var counts = Dictionary(provider.map { ($0.id, $0.channelCount) }, uniquingKeysWith: { first, _ in first })
+        var total = (try? await store.channelCount(accountID: accountID)) ?? 0
+        var favourites = accounts.favourites(accountID).count
+        if settings.hideChannelsWithoutGuide {
+            // Count only what the rows will show.
+            let all = (try? await store.allChannels(accountID: accountID)) ?? []
+            let shown = await withGuide(all)
+            counts = Dictionary(grouping: shown, by: { $0.categoryID ?? "" }).mapValues(\.count)
+            total = shown.count
+            let shownIDs = Set(shown.map(\.streamID))
+            favourites = accounts.favourites(accountID).filter { shownIDs.contains($0) }.count
+        }
         var result = [
-            LiveTVGuideCategory(kind: .favourites, name: LiveTVText.favourites,
-                                count: accounts.favourites(accountID).count, isLocked: false),
+            LiveTVGuideCategory(kind: .favourites, name: LiveTVText.favourites, count: favourites, isLocked: false),
             LiveTVGuideCategory(kind: .all, name: LiveTVText.allChannels, count: total, isLocked: false),
         ]
         for category in provider where !hidden.contains(category.id) {
             let isLocked = locked.contains(category.id)
             if isLocked && settings.hideLockedGroups { continue }
             result.append(LiveTVGuideCategory(kind: .provider(category.id), name: category.name,
-                                              count: category.channelCount, isLocked: isLocked))
+                                              count: counts[category.id] ?? 0, isLocked: isLocked))
         }
         return result
     }
 
+    /// A group's rows, with the Channels settings applied: hide channels
+    /// without listings, sort, and number.
     func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel] {
         guard !category.isLocked else { return [] }
+        var list: [LiveTVChannel]
         switch category.kind {
         case .favourites:
-            return (try? await store.channels(accountID: accountID, streamIDs: accounts.favourites(accountID))) ?? []
+            list = (try? await store.channels(accountID: accountID, streamIDs: accounts.favourites(accountID))) ?? []
         case .all:
-            return (try? await store.allChannels(accountID: accountID)) ?? []
+            list = (try? await store.allChannels(accountID: accountID)) ?? []
         case .provider(let id):
-            return (try? await store.channels(accountID: accountID, categoryID: id)) ?? []
+            list = (try? await store.channels(accountID: accountID, categoryID: id)) ?? []
         }
+        if settings.hideChannelsWithoutGuide { list = await withGuide(list) }
+        return Self.arranged(list, order: settings.channelOrder, numbering: settings.channelNumbering)
+    }
+
+    /// Sorts by the Channel order setting ("Provider" keeps the provider's
+    /// order, and favourites the order they were added in) and renumbers 1…n
+    /// for Sequential numbering.
+    static func arranged(_ channels: [LiveTVChannel], order: LiveTVSettings.ChannelOrder,
+                         numbering: LiveTVSettings.ChannelNumbering) -> [LiveTVChannel] {
+        var list = channels
+        switch order {
+        case .provider:
+            break
+        case .number:
+            list.sort { $0.number != $1.number ? $0.number < $1.number : $0.streamID < $1.streamID }
+        case .name:
+            let names = Dictionary(list.map { ($0.streamID, LiveTVChannelStyle.displayName($0.name)) },
+                                   uniquingKeysWith: { first, _ in first })
+            list.sort { a, b in
+                let result = (names[a.streamID] ?? a.name).localizedStandardCompare(names[b.streamID] ?? b.name)
+                return result == .orderedSame ? a.streamID < b.streamID : result == .orderedAscending
+            }
+        }
+        if numbering == .sequential {
+            for index in list.indices { list[index].number = index + 1 }
+        }
+        return list
+    }
+
+    private func withGuide(_ channels: [LiveTVChannel]) async -> [LiveTVChannel] {
+        let keys = Set(channels.map(\.guideKey))
+        guard let covered = try? await store.keysWithListings(accountID: accountID, keys: keys) else { return channels }
+        return channels.filter { covered.contains($0.guideKey) }
     }
 
     func programmes(for channels: [LiveTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] {
@@ -115,7 +161,8 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
 
 /// The last video/audio format the player reported per channel, so the guide
 /// can show real badges (`2160P HDR10`, `AAC STEREO`) without guessing. Kept
-/// in memory and in the Live TV defaults suite, capped in size.
+/// in memory and in the Live TV defaults suite, capped in size; read on
+/// every hero redraw, so reads never touch `UserDefaults`.
 final class LiveTVFormatMemory: @unchecked Sendable {
     static let shared = LiveTVFormatMemory()
 
@@ -123,21 +170,35 @@ final class LiveTVFormatMemory: @unchecked Sendable {
     private let lock = NSLock()
     private let key = "livetv.lastFormats"
     private let capacity = 300
+    private var cache: [String: [String]]?
 
     init(settings: LiveTVSettings = .shared) { defaults = settings.defaults }
 
+    private func all() -> [String: [String]] {
+        if let cache { return cache }
+        let loaded = (defaults.dictionary(forKey: key) as? [String: [String]]) ?? [:]
+        cache = loaded
+        return loaded
+    }
+
     func format(accountID: String, streamID: Int) -> (video: String?, audio: String?) {
         lock.lock(); defer { lock.unlock() }
-        let entry = (defaults.dictionary(forKey: key)?["\(accountID)#\(streamID)"] as? [String]) ?? []
+        let entry = all()["\(accountID)#\(streamID)"] ?? []
         return (entry.first.flatMap { $0.isEmpty ? nil : $0 }, entry.dropFirst().first.flatMap { $0.isEmpty ? nil : $0 })
     }
 
     func remember(accountID: String, streamID: Int, video: String?, audio: String?) {
         lock.lock(); defer { lock.unlock() }
-        var all = defaults.dictionary(forKey: key) ?? [:]
-        all["\(accountID)#\(streamID)"] = [video ?? "", audio ?? ""]
-        if all.count > capacity { all.removeValue(forKey: all.keys.first!) }
-        defaults.set(all, forKey: key)
+        var entries = all()
+        let id = "\(accountID)#\(streamID)"
+        let entry = [video ?? "", audio ?? ""]
+        guard entries[id] != entry else { return }
+        entries[id] = entry
+        if entries.count > capacity, let evict = entries.keys.first(where: { $0 != id }) {
+            entries.removeValue(forKey: evict)
+        }
+        cache = entries
+        defaults.set(entries, forKey: key)
     }
 }
 #endif

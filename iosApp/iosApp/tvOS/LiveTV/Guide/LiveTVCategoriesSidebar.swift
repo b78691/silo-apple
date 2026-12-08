@@ -2,13 +2,13 @@
 import SwiftUI
 
 /// The Categories sidebar: Favourites, All Channels, then the provider's
-/// live groups with channel counts. Locked groups show a padlock. The last
-/// row opens Live TV Settings.
+/// live groups with channel counts. Locked groups show a padlock and ask
+/// for the parental PIN.
 struct LiveTVCategoriesSidebar: View {
     @Bindable var model: LiveTVGuideModel
     var focus: FocusState<LiveTVGuideFocus?>.Binding
     var isActive: Bool
-    var onOpenSettings: () -> Void
+    var onLocked: (LiveTVGuideCategory) -> Void
 
     private typealias G = LiveTVTokens.Guide
 
@@ -47,14 +47,13 @@ struct LiveTVCategoriesSidebar: View {
     private func row(_ category: LiveTVGuideCategory) -> some View {
         let isSelected = model.selectedCategoryID == category.id
         return Button {
-            Task {
-                if isSelected {
-                    model.mode = .grid
-                    if let first = model.channels.first, let live = model.liveProgramme(on: first) {
-                        model.requestFocus(.cell(LiveTVGuideCellID(streamID: first.streamID, start: live.start)))
-                    }
-                } else {
+            if category.isLocked { onLocked(category); return }
+            if isSelected {
+                model.enterGrid()
+            } else {
+                Task {
                     await model.select(category)
+                    model.enterGrid()
                 }
             }
         } label: {

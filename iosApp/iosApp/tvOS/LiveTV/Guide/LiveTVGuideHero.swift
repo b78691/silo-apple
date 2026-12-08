@@ -109,15 +109,20 @@ struct LiveTVGuideHero: View {
     @ViewBuilder
     func actions(channel: LiveTVChannel?, programme: LiveTVProgramme?, onMore: @escaping () -> Void) -> some View {
         let status = self.status ?? .live
+        let catchUp = channel.map {
+            LiveTVPlaybackRequest.catchUpAvailable(channel: $0, programme: programme, now: model.now)
+        } ?? false
+        // An ended programme plays from its start when the archive has it;
+        // otherwise (and for upcoming ones) the button plays the channel live.
+        let playsFromStart = status == .past && catchUp
         HStack(spacing: 14) {
             Button {
-                if let channel { onWatch(channel, programme, status == .past) }
+                if let channel { onWatch(channel, programme, playsFromStart) }
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: status == .upcoming ? "bell.fill" : "play.fill")
+                    Image(systemName: "play.fill")
                         .font(.system(size: 20, weight: .bold))
-                    Text(status == .live ? LiveTVText.watchLive
-                         : status == .upcoming ? LiveTVText.remindMe : LiveTVText.playFromStart)
+                    Text(playsFromStart ? LiveTVText.playFromStart : LiveTVText.watchLive)
                         .font(.liveTV(24, .semibold))
                 }
                 .padding(.horizontal, 34)
@@ -126,7 +131,7 @@ struct LiveTVGuideHero: View {
             .buttonStyle(LiveTVPrimaryStyle())
             .focused(focus, equals: .hero("primary"))
 
-            if status == .live, channel?.hasArchive == true {
+            if status == .live, catchUp {
                 Button {
                     if let channel { onWatch(channel, programme, true) }
                 } label: {

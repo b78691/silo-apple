@@ -74,6 +74,7 @@ final class LiveTVAccountStore: @unchecked Sendable {
         defaults.removeObject(forKey: Key.lockedCategories(accountID))
         defaults.removeObject(forKey: Key.hiddenCategories(accountID))
         defaults.removeObject(forKey: Key.categoryOrder(accountID))
+        defaults.removeObject(forKey: LiveTVSettings.lastChannelKey(accountID))
     }
 
     // MARK: Favourites, locked and hidden groups

@@ -23,6 +23,9 @@ struct LiveTVGuideView: View {
 
     @FocusState private var focus: LiveTVGuideFocus?
     @State private var showMore = false
+    /// A locked group waiting for the parental PIN.
+    @State private var pinCategory: LiveTVGuideCategory?
+    private let monitor = LiveTVSyncMonitor.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
 
@@ -35,6 +38,7 @@ struct LiveTVGuideView: View {
             toolbar
             sidebar
             grid
+            emptyState
             fades
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
@@ -42,8 +46,15 @@ struct LiveTVGuideView: View {
         .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.sidebarDuration), value: model.mode)
         .onChange(of: focus) { _, new in model.focusMoved(to: new) }
         .onChange(of: model.focusRequest) { _, request in
-            guard let request else { return }
+            // Never pull focus out of the top bar.
+            guard let request, !isTopMenuFocused else { return }
             focus = request.target
+        }
+        .fullScreenCover(item: $pinCategory) { category in
+            LiveTVPINView(mode: .verify) { unlocked in
+                pinCategory = nil
+                if unlocked { Task { await model.unlock(category) } }
+            }
         }
         .onExitCommand {
             if isGrid {
@@ -123,10 +134,10 @@ struct LiveTVGuideView: View {
             Button(LiveTVText.jumpToNow) { Task { await model.jumpToNow() } }
             if !isOverlay {
                 Button(LiveTVText.string("livetv.more.refresh", "Refresh Channels & Guide")) {
-                    Task {
-                        _ = await LiveTVSyncService.shared.refreshNow(accountID: model.source.accountID)
-                        await model.load(preferredCategoryID: model.selectedCategoryID)
-                    }
+                    // Runs in the background; the toolbar shows its progress and
+                    // the guide redraws when new data lands.
+                    let accountID = model.source.accountID
+                    Task { await LiveTVSyncService.shared.refreshNow(accountID: accountID) }
                 }
                 Button(LiveTVText.settings) { onOpenSettings() }
             }
@@ -159,6 +170,10 @@ struct LiveTVGuideView: View {
             .disabled(!isGrid)
 
             Spacer()
+
+            if let activity = monitor.activity(model.source.accountID) {
+                syncStatus(activity)
+            }
 
             Button {
                 Task { await model.jumpToNow() }
@@ -232,7 +247,7 @@ struct LiveTVGuideView: View {
     // MARK: Sidebar
 
     private var sidebar: some View {
-        LiveTVCategoriesSidebar(model: model, focus: $focus, isActive: !isGrid, onOpenSettings: onOpenSettings)
+        LiveTVCategoriesSidebar(model: model, focus: $focus, isActive: !isGrid) { pinCategory = $0 }
             .frame(height: 1080 - G.toolbarTop, alignment: .top)
             // translateX(-112%) + fade when the grid takes over.
             .offset(x: isGrid ? -G.sidebarWidth * 1.12 : 0)
@@ -240,6 +255,52 @@ struct LiveTVGuideView: View {
             .padding(.leading, G.pageMargin)
             .padding(.top, G.toolbarTop)
             .zIndex(9)
+    }
+
+    /// "Updating channels…" / "Loading TV guide · 40%" while a sync runs.
+    private func syncStatus(_ activity: LiveTVSyncActivity) -> some View {
+        HStack(spacing: 10) {
+            ProgressView().tint(.white).scaleEffect(0.7)
+            Text(activity.text)
+                .font(.liveTV(19, .medium))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .foregroundStyle(LiveTVTokens.Color.white(0.8))
+        .padding(.horizontal, 18)
+        .frame(height: G.toolbarHeight)
+        .background(Capsule().fill(LiveTVTokens.Color.white(0.07)))
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Empty state
+
+    /// Shown where the rows go when the selected group has none.
+    @ViewBuilder
+    private var emptyState: some View {
+        if model.channels.isEmpty, !model.isLoading {
+            let syncing = monitor.activity(model.source.accountID) != nil
+            VStack(spacing: 14) {
+                if syncing { ProgressView().tint(.white) }
+                Text(emptyMessage(syncing: syncing))
+                    .font(.liveTV(24, .medium))
+                    .foregroundStyle(LiveTVTokens.Color.white(0.7))
+                    .multilineTextAlignment(.center)
+            }
+            .frame(width: 1920 - G.sidebarGridLeft - G.pageMargin, height: 1080 - G.gridTop - 160)
+            .padding(.leading, G.sidebarGridLeft)
+            .padding(.top, G.gridTop)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func emptyMessage(syncing: Bool) -> String {
+        if syncing { return LiveTVText.string("livetv.empty.syncing", "Getting channels from your provider…") }
+        if model.selectedCategory?.kind == .favourites {
+            return LiveTVText.string("livetv.empty.favourites", "No favourites yet. Press ★ on a channel to add it.")
+        }
+        return LiveTVText.string("livetv.empty.none", "No channels in this group.")
     }
 
     // MARK: Grid

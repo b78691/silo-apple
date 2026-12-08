@@ -143,7 +143,6 @@ final class LiveTVSettings: @unchecked Sendable {
 
     enum ChannelOrder: String, CaseIterable { case provider, name, number }
     enum ChannelNumbering: String, CaseIterable { case provider, sequential }
-    enum GuideSource: String, CaseIterable { case providerXMLTV, perChannel, customURL }
     /// AetherEngine's choices: hardware (Metal) when available, or software.
     enum Deinterlacing: String, CaseIterable { case auto, software }
 
@@ -163,7 +162,7 @@ final class LiveTVSettings: @unchecked Sendable {
     }
 
     var openLastChannel: Bool {
-        get { bool("livetv.openLastChannel", default: true) }
+        get { bool("livetv.openLastChannel", default: false) }
         set { defaults.set(newValue, forKey: "livetv.openLastChannel") }
     }
 
@@ -182,16 +181,6 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue.rawValue, forKey: "livetv.channelNumbering") }
     }
 
-    var guideSource: GuideSource {
-        get { defaults.string(forKey: "livetv.guideSource").flatMap(GuideSource.init(rawValue:)) ?? .providerXMLTV }
-        set { defaults.set(newValue.rawValue, forKey: "livetv.guideSource") }
-    }
-
-    var customXMLTVURL: String? {
-        get { defaults.string(forKey: "livetv.customXMLTVURL").flatMap { $0.isEmpty ? nil : $0 } }
-        set { defaults.set(newValue, forKey: "livetv.customXMLTVURL") }
-    }
-
     var deinterlacing: Deinterlacing {
         get { defaults.string(forKey: "livetv.deinterlacing").flatMap(Deinterlacing.init(rawValue:)) ?? .auto }
         set { defaults.set(newValue.rawValue, forKey: "livetv.deinterlacing") }
@@ -201,6 +190,17 @@ final class LiveTVSettings: @unchecked Sendable {
     var preferredAudioLanguage: String? {
         get { defaults.string(forKey: "livetv.preferredAudioLanguage") }
         set { defaults.set(newValue, forKey: "livetv.preferredAudioLanguage") }
+    }
+
+    /// The channel last played on each account ("Open last watched channel").
+    static func lastChannelKey(_ accountID: String) -> String { "livetv.lastChannel.\(accountID)" }
+
+    func lastChannel(accountID: String) -> Int? {
+        defaults.object(forKey: Self.lastChannelKey(accountID)) as? Int
+    }
+
+    func setLastChannel(_ streamID: Int, accountID: String) {
+        defaults.set(streamID, forKey: Self.lastChannelKey(accountID))
     }
 
     private func int(_ key: String, default value: Int) -> Int {

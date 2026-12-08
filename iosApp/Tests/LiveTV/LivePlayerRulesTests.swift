@@ -18,31 +18,41 @@ final class LivePlayerRulesTests: XCTestCase {
     func testWatchLiveIsALiveLoad() {
         let p = programme(startOffset: -600, minutes: 60)
         let r = LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: p, fromStart: false, lineup: [], now: now)
-        XCTAssertEqual(r?.mode, .live)
+        XCTAssertEqual(r.mode, .live)
     }
 
     func testStartOverUsesCatchUpOnlyOnArchiveChannels() {
         let p = programme(startOffset: -600, minutes: 60)
         let archived = LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: p, fromStart: true,
                                                   lineup: [], now: now)
-        XCTAssertEqual(archived?.mode, .catchUp(p))
+        XCTAssertEqual(archived.mode, .catchUp(p))
         let plain = LiveTVPlaybackRequest.make(channel: channel(archiveDays: 0), programme: p, fromStart: true,
                                                lineup: [], now: now)
-        XCTAssertEqual(plain?.mode, .live)
+        XCTAssertEqual(plain.mode, .live)
     }
 
     func testCatchUpRespectsTheArchiveWindow() {
         let old = programme(startOffset: -3 * 86_400, minutes: 60)
-        XCTAssertNil(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 2), programme: old, fromStart: true,
-                                                lineup: [], now: now))
+        // Outside the archive: the channel plays live instead.
+        XCTAssertEqual(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 2), programme: old, fromStart: true,
+                                                  lineup: [], now: now).mode, .live)
         XCTAssertEqual(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: old, fromStart: true,
-                                                  lineup: [], now: now)?.mode, .catchUp(old))
+                                                  lineup: [], now: now).mode, .catchUp(old))
     }
 
-    func testUpcomingProgrammesDontPlay() {
+    func testAnEndedProgrammeCellPlaysFromTheArchiveOrLive() {
+        let ended = programme(startOffset: -7200, minutes: 60)
+        XCTAssertEqual(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: ended, fromStart: false,
+                                                  lineup: [], now: now).mode, .catchUp(ended))
+        XCTAssertEqual(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 0), programme: ended, fromStart: false,
+                                                  lineup: [], now: now).mode, .live)
+    }
+
+    func testUpcomingProgrammesPlayTheChannelLive() {
         let next = programme(startOffset: 1800, minutes: 30)
-        XCTAssertNil(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: next, fromStart: false,
-                                                lineup: [], now: now))
+        XCTAssertEqual(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: next, fromStart: true,
+                                                  lineup: [], now: now).mode, .live)
+        XCTAssertFalse(LiveTVPlaybackRequest.catchUpAvailable(channel: channel(archiveDays: 7), programme: next, now: now))
     }
 
     @MainActor

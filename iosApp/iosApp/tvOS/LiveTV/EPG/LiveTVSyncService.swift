@@ -164,18 +164,20 @@ actor LiveTVSyncService {
             return .backingOff(until: until)
         }
         let channelCount = (try? await store.channelCount(accountID: accountID)) ?? 0
-        let programmeCount = (try? await store.programmeCount(accountID: accountID)) ?? 0
+        let hasGuide = (try? await store.hasGuide(accountID: accountID)) ?? false
         let needChannels = manual || policy.needsChannelSync(status, hasChannels: channelCount > 0, now: started)
-        let needGuide = manual || policy.needsGuideSync(status, hasGuide: programmeCount > 0, now: started)
+        let needGuide = manual || policy.needsGuideSync(status, hasGuide: hasGuide, now: started)
         guard needChannels || needGuide else { return .upToDate }
 
         if manual {
             try? await store.updateStatus(accountID) { $0.lastManualRefresh = started }
         }
         let client = await clients.client(accountID: accountID, credentials: credentials)
+        defer { LiveTVSyncMonitor.post(.activity(nil), accountID: accountID) }
 
         do {
             if needChannels {
+                LiveTVSyncMonitor.post(.activity(.channels), accountID: accountID)
                 await waitForQuietPlayback()
                 let info = try await client.accountInfo()
                 await waitForQuietPlayback()
@@ -183,6 +185,9 @@ actor LiveTVSyncService {
                 await waitForQuietPlayback()
                 let streams = try await client.liveStreams()
                 try await store.replaceLineup(accountID: accountID, categories: categories, streams: streams)
+                // The guide shows the channels now, without waiting for the
+                // TV guide download below.
+                LiveTVSyncMonitor.post(.lineup, accountID: accountID)
                 let syncedAt = now()
                 try await store.updateStatus(accountID) { s in
                     s.status = info.userInfo.status
@@ -219,7 +224,8 @@ actor LiveTVSyncService {
 
     private func syncGuide(accountID: String, client: XtreamClient, manual: Bool) async throws {
         let status = try await store.status(for: accountID)
-        let hasGuide = ((try? await store.programmeCount(accountID: accountID)) ?? 0) > 0
+        let hasGuide = (try? await store.hasGuide(accountID: accountID)) ?? false
+        LiveTVSyncMonitor.post(.activity(.guideDownload), accountID: accountID)
         await waitForQuietPlayback()
         // Validators only help when the cached guide is still there to keep.
         // Refresh Now sends them too: an unchanged guide costs a 304, not
@@ -232,7 +238,7 @@ actor LiveTVSyncService {
         switch download {
         case .notModified:
             try await store.updateStatus(accountID) { $0.lastEPGSync = syncedAt }
-        case .downloaded(let file, let etag, let lastModified, _):
+        case .downloaded(let file, let etag, let lastModified, let bytes):
             defer { try? FileManager.default.removeItem(at: file) }
             let window = DateInterval(
                 start: syncedAt.addingTimeInterval(-TimeInterval(settings.epgPastDays) * 86_400),
@@ -240,36 +246,42 @@ actor LiveTVSyncService {
             )
             let keys = try await store.guideKeys(accountID: accountID)
             let unnamed = try await namesWithoutGuideID(accountID: accountID)
-            let importer = XMLTVImporter(
+            var importer = XMLTVImporter(
                 store: store, accountID: accountID,
                 wantedKeys: Set(keys.filter { !$0.hasPrefix("stream:") }),
                 namesWithoutGuideID: unnamed,
                 window: window,
                 timeOffset: TimeInterval(settings.epgTimeOffsetMinutes) * 60
             )
+            let reporter = LiveTVImportProgress(accountID: accountID, totalBytes: bytes)
+            importer.progress = { reporter.read($0) }
+            LiveTVSyncMonitor.post(.activity(.guideImport(0)), accountID: accountID)
             let result = try await importer.run(file: file)
             try await store.pruneProgrammes(accountID: accountID, before: window.start)
-            let coverage = try await store.guideCoverageEnd(accountID: accountID)
+            await store.checkpoint()
+            let imported = result.programmesWritten > 0
             try await store.updateStatus(accountID) { s in
                 s.lastEPGSync = syncedAt
-                s.epgETag = etag
-                s.epgLastModified = lastModified
-                s.epgCoversUntil = coverage ?? result.coverageEnd
+                // An import that kept the old guide keeps its validators too,
+                // so the next sync downloads again rather than getting a 304.
+                if imported {
+                    s.epgETag = etag
+                    s.epgLastModified = lastModified
+                    s.epgCoversUntil = result.coverageEnd
+                }
                 s.lastError = nil
                 s.lastErrorAt = nil
                 s.backoffUntil = nil
             }
+            if imported { LiveTVSyncMonitor.post(.guide, accountID: accountID) }
         }
     }
 
     /// Normalised names of channels the provider gave no XMLTV id.
     private func namesWithoutGuideID(accountID: String) async throws -> [String: [String]] {
         var map: [String: [String]] = [:]
-        for category in try await store.categories(accountID: accountID) {
-            for channel in try await store.channels(accountID: accountID, categoryID: category.id)
-            where channel.epgChannelID == nil {
-                map[XMLTVImporter.normalisedName(channel.name), default: []].append(channel.guideKey)
-            }
+        for channel in try await store.allChannels(accountID: accountID) where channel.guideKey.hasPrefix("stream:") {
+            map[XMLTVImporter.normalisedName(channel.name), default: []].append(channel.guideKey)
         }
         return map
     }
@@ -291,6 +303,30 @@ actor LiveTVSyncService {
         case .invalidResponse: return "invalid-response"
         case .cancelled: return "cancelled"
         }
+    }
+}
+
+/// Turns the importer's byte count into whole-percent progress posts.
+final class LiveTVImportProgress: @unchecked Sendable {
+    private let accountID: String
+    private let totalBytes: Int64
+    private let lock = NSLock()
+    private var lastPercent = -1
+
+    init(accountID: String, totalBytes: Int64) {
+        self.accountID = accountID
+        self.totalBytes = totalBytes
+    }
+
+    func read(_ bytes: Int64) {
+        guard totalBytes > 0 else { return }
+        let fraction = min(Double(bytes) / Double(totalBytes), 1)
+        let percent = Int(fraction * 100)
+        lock.lock()
+        let changed = percent != lastPercent
+        if changed { lastPercent = percent }
+        lock.unlock()
+        if changed { LiveTVSyncMonitor.post(.activity(.guideImport(fraction)), accountID: accountID) }
     }
 }
 
