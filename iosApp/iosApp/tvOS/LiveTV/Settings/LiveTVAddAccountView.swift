@@ -60,6 +60,7 @@ struct LiveTVAddAccountView: View {
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LiveTVTokens.Color.white(0.05)))
                 .frame(width: 1100)
+                .focusSection()
                 .padding(.top, 40)
 
                 HStack(spacing: 24) {
@@ -82,7 +83,14 @@ struct LiveTVAddAccountView: View {
                             .font(.liveTV(21, .medium))
                             .foregroundStyle(LiveTVTokens.Color.destructiveText)
                     }
+                    Spacer(minLength: 0)
                 }
+                // The button sits left of the text boxes, with no horizontal
+                // overlap, so a plain Down from Password found nothing. As a
+                // full-width focus section the row is always "below".
+                .frame(width: 1100, alignment: .leading)
+                .contentShape(Rectangle())
+                .focusSection()
                 .padding(.top, 36)
 
                 Text(LiveTVText.string("livetv.add.contentNote", "Content: Live TV only"))
@@ -129,6 +137,16 @@ struct LiveTVAddAccountView: View {
             }
             .font(.liveTV(22))
             .focused($focus, equals: id)
+            .submitLabel(id == .password ? .done : .next)
+            // Done on the keyboard moves on; from Password to Add Account.
+            .onSubmit {
+                switch id {
+                case .name: focus = .server
+                case .server: focus = .username
+                case .username: focus = .password
+                case .password, .add: focus = .add
+                }
+            }
         }
         .padding(.horizontal, 24)
         .frame(minHeight: 64)
