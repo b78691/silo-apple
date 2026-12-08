@@ -292,6 +292,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY='' \
             CODE_SIGN_ENTITLEMENTS='' \
+            "OTHER_SWIFT_FLAGS=\$(inherited) -Xfrontend -solver-expression-time-threshold=1200" \
             2>&1 | tee "$RESULTS_DIR/archive.log" | grep -E "error:|\*\* ARCHIVE" || true
           test -d "$RESULTS_DIR/SiloTV.xcarchive/Products/Applications/SiloTV.app"
 
