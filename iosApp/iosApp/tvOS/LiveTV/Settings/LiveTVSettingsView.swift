@@ -60,7 +60,8 @@ struct LiveTVSettingsView: View {
             // The accounts are known at once, so focus lands and every button
             // works straight away; the cached figures follow.
             model.loadAccounts()
-            await Task.yield()
+            // One layout pass, so the controls exist when focus moves in.
+            try? await Task.sleep(nanoseconds: 150_000_000)
             if let demoFocus { focus = .control(demoFocus) } else { focus = .section(model.section) }
             await model.load()
         }
