@@ -87,6 +87,31 @@ jobs:
             -clonedSourcePackagesDirPath "$PACKAGES_DIR" 2>&1 | tail -20
           grep -i -A4 "truehd" Silo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved || true
 
+      # Runner images don't always carry the same simulators (one run had no
+      # tvOS 27.0 Apple TV at all, another a broken one). Create a fresh
+      # Apple TV 4K on the newest tvOS runtime and use it for tests and
+      # screenshots.
+      - name: Create Apple TV 4K simulator
+        run: |
+          runtime=$(xcrun simctl list runtimes -j | python3 -c '
+          import json, sys
+          rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "tvOS" and r.get("isAvailable")]
+          rs.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+          print(rs[-1]["identifier"] if rs else "")')
+          devtype=$(xcrun simctl list devicetypes -j | python3 -c '
+          import json, sys
+          ts = json.load(sys.stdin)["devicetypes"]
+          names = [t for t in ts if t["name"].startswith("Apple TV 4K") and "1080p" not in t["name"]]
+          pref = [t for t in names if "3rd generation" in t["name"]] or names
+          print(pref[0]["identifier"] if pref else "")')
+          echo "Runtime: $runtime"; echo "Device type: $devtype"
+          [ -n "$runtime" ] && [ -n "$devtype" ] || { echo "::error::No tvOS runtime or Apple TV 4K device type"; xcrun simctl list; exit 1; }
+          udid=$(xcrun simctl create "LiveTV Apple TV 4K" "$devtype" "$runtime")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "TV_UDID=$udid" >> "$GITHUB_ENV"
+          echo "TV_DESTINATION=platform=tvOS Simulator,id=$udid" >> "$GITHUB_ENV"
+
       - name: Build and test SiloTV
         working-directory: iosApp
         env:
@@ -163,21 +188,16 @@ jobs:
           [ -d "$app" ] || { echo "No app was built; skipping screenshots."; exit 0; }
           shots="$RESULTS_DIR/screenshots"
           mkdir -p "$shots"
-          udid=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          d = json.load(sys.stdin)["devices"]
-          for runtime, devices in d.items():
-              if "tvOS-27-0" in runtime:
-                  for dev in devices:
-                      if dev["name"] == "Apple TV 4K (3rd generation)":
-                          print(dev["udid"]); sys.exit()
-          ')
+          udid="$TV_UDID"
           echo "Simulator: $udid"
-          xcrun simctl shutdown all || true
+          [ -n "$udid" ] || { echo "No simulator was created; skipping screenshots."; exit 0; }
+          # A test run that crashed the simulator leaves it unusable: restart it.
+          xcrun simctl shutdown "$udid" 2>/dev/null || true
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$app"
           # state → design file name
+          set +e
           for pair in "01:01-guide-categories-focused" "02:02-guide-epg-focused" \
                       "03:03-player-live" "04:04-player-behind-live" "05:05-stats-hud" \
                       "06:06-settings-accounts" "07:07-settings-tv-guide" "08:08-settings-channels" \
@@ -199,3 +219,85 @@ jobs:
           path: ${{ env.RESULTS_DIR }}
           retention-days: 14
           if-no-files-found: warn
+
+  # Unsigned tvOS IPA for sideloading (re-signed by the sideload tool), built
+  # like upstream's `ipa_tvos_unsigned` fastlane lane: Release archive, no
+  # signing or entitlements, user-independent keychain off (re-signers can't
+  # grant that entitlement). Demo mode and debug logging are compiled out.
+  ipa:
+    name: tvOS unsigned IPA
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.1
+        run: sudo xcode-select -s "$XCODE_APP"
+
+      - name: Install XcodeGen (2.46 or later)
+        run: brew install xcodegen || brew upgrade xcodegen
+
+      - name: Generate Xcode project
+        working-directory: iosApp
+        run: |
+          xcodegen generate
+          grep -q "TrueHDObjectAudio" Silo.xcodeproj/project.pbxproj
+
+      - name: Restore Swift packages
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.PACKAGES_DIR }}
+          key: spm-ipa-xcode27.1-${{ hashFiles('iosApp/project.yml') }}
+          restore-keys: spm-ipa-xcode27.1-
+
+      - name: Archive SiloTV (Release, unsigned)
+        working-directory: iosApp
+        run: |
+          set -o pipefail
+          mkdir -p "$RESULTS_DIR"
+          xcodebuild -resolvePackageDependencies -project Silo.xcodeproj -scheme SiloTV \
+            -clonedSourcePackagesDirPath "$PACKAGES_DIR" | tail -5
+          xcodebuild archive \
+            -project Silo.xcodeproj \
+            -scheme SiloTV \
+            -configuration Release \
+            -destination "generic/platform=tvOS" \
+            -archivePath "$RESULTS_DIR/SiloTV.xcarchive" \
+            -clonedSourcePackagesDirPath "$PACKAGES_DIR" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            SILO_BUILD_CHANNEL=sideload \
+            SILO_USER_INDEPENDENT_KEYCHAIN=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            CODE_SIGN_ENTITLEMENTS='' \
+            2>&1 | tee "$RESULTS_DIR/archive.log" | grep -E "error:|\*\* ARCHIVE" || true
+          test -d "$RESULTS_DIR/SiloTV.xcarchive/Products/Applications/SiloTV.app"
+
+      - name: Package IPA
+        run: |
+          cd "$RESULTS_DIR"
+          rm -rf Payload && mkdir Payload
+          cp -R SiloTV.xcarchive/Products/Applications/SiloTV.app Payload/
+          zip -qry SiloTV-LiveTV-unsigned.ipa Payload
+          rm -rf Payload
+          ls -la SiloTV-LiveTV-unsigned.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" SiloTV.xcarchive/Products/Applications/SiloTV.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" SiloTV.xcarchive/Products/Applications/SiloTV.app/Info.plist
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v5
+        with:
+          name: SiloTV-LiveTV-unsigned-ipa
+          path: ${{ env.RESULTS_DIR }}/SiloTV-LiveTV-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload archive log
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ipa-archive-log
+          path: ${{ env.RESULTS_DIR }}/archive.log
