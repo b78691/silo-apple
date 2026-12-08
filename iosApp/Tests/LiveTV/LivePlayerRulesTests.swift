@@ -1,0 +1,65 @@
+#if os(tvOS)
+import XCTest
+@testable import Silo
+
+final class LivePlayerRulesTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_796_716_800)
+
+    private func channel(archiveDays: Int) -> LiveTVChannel {
+        LiveTVChannel(accountID: "a", streamID: 1, number: 101, name: "BBC One HD", iconURL: nil, epgChannelID: "x",
+                      categoryID: "1", hasArchive: archiveDays > 0, archiveDays: archiveDays, isAdult: false)
+    }
+
+    private func programme(startOffset: TimeInterval, minutes: Double) -> LiveTVProgramme {
+        let start = now.addingTimeInterval(startOffset)
+        return LiveTVProgramme(channelKey: "x", start: start, stop: start.addingTimeInterval(minutes * 60), title: "P")
+    }
+
+    func testWatchLiveIsALiveLoad() {
+        let p = programme(startOffset: -600, minutes: 60)
+        let r = LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: p, fromStart: false, lineup: [], now: now)
+        XCTAssertEqual(r?.mode, .live)
+    }
+
+    func testStartOverUsesCatchUpOnlyOnArchiveChannels() {
+        let p = programme(startOffset: -600, minutes: 60)
+        let archived = LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: p, fromStart: true,
+                                                  lineup: [], now: now)
+        XCTAssertEqual(archived?.mode, .catchUp(p))
+        let plain = LiveTVPlaybackRequest.make(channel: channel(archiveDays: 0), programme: p, fromStart: true,
+                                               lineup: [], now: now)
+        XCTAssertEqual(plain?.mode, .live)
+    }
+
+    func testCatchUpRespectsTheArchiveWindow() {
+        let old = programme(startOffset: -3 * 86_400, minutes: 60)
+        XCTAssertNil(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 2), programme: old, fromStart: true,
+                                                lineup: [], now: now))
+        XCTAssertEqual(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: old, fromStart: true,
+                                                  lineup: [], now: now)?.mode, .catchUp(old))
+    }
+
+    func testUpcomingProgrammesDontPlay() {
+        let next = programme(startOffset: 1800, minutes: 30)
+        XCTAssertNil(LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: next, fromStart: false,
+                                                lineup: [], now: now))
+    }
+
+    @MainActor
+    func testDemoClockMapsBehindLiveOntoTheProgramme() {
+        let p = programme(startOffset: -80 * 60, minutes: 195)
+        let model = LivePlayerModel(
+            request: LiveTVPlaybackRequest(channel: channel(archiveDays: 7), lineup: [], mode: .live),
+            engine: nil, guide: nil, clock: { self.now }
+        )
+        model.setDemoState(behind: 0, programme: p, upNext: nil, samples: [])
+        XCTAssertTrue(model.isAtLiveEdge)
+        XCTAssertFalse(model.canSkipForward)
+        model.setDemoState(behind: 2400, programme: p, upNext: nil, samples: [])
+        XCTAssertFalse(model.isAtLiveEdge)
+        XCTAssertTrue(model.canSkipForward)
+        XCTAssertEqual(model.playheadTime, now.addingTimeInterval(-2400))
+        XCTAssertEqual(LivePlayerView.mmss(2400), "40:00")
+    }
+}
+#endif

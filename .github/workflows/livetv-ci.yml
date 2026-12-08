@@ -163,7 +163,10 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$app"
           # state → design file name
-          for pair in "01:01-guide-categories-focused" "02:02-guide-epg-focused"; do
+          for pair in "01:01-guide-categories-focused" "02:02-guide-epg-focused" \
+                      "03:03-player-live" "04:04-player-behind-live" "05:05-stats-hud" \
+                      "06:06-settings-accounts" "07:07-settings-tv-guide" "08:08-settings-channels" \
+                      "09:09-settings-playback" "10:10-settings-parental"; do
             state="${pair%%:*}"; name="${pair#*:}"
             xcrun simctl terminate "$udid" org.siloserver.silo 2>/dev/null || true
             xcrun simctl launch "$udid" org.siloserver.silo -LiveTVDemo -LiveTVDemoState "$state"

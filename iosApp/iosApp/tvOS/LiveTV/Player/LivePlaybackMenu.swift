@@ -1,0 +1,147 @@
+#if os(tvOS)
+import AetherEngine
+import SwiftUI
+
+/// Playback Menu: a frosted panel on the right with the stream's audio
+/// tracks and subtitles (the current one ticked), the stats HUD switch and
+/// Restart Stream. Back closes it.
+struct LivePlaybackMenu: View {
+    @Bindable var model: LivePlayerModel
+    var onClose: () -> Void
+
+    enum Item: Hashable { case audio(Int), subtitle(Int?), stats, restart }
+    @FocusState private var focus: Item?
+    /// Re-read engine state after a pick (the engine isn't observed here).
+    @State private var revision = 0
+
+    var body: some View {
+        let _ = revision
+        VStack(alignment: .leading, spacing: 0) {
+            Text(LiveTVText.string("livetv.player.menu", "Playback Menu"))
+                .font(.liveTV(30, .bold))
+                .padding(.bottom, 22)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 22) {
+                    section(LiveTVText.string("livetv.menu.audio", "AUDIO")) {
+                        let tracks = model.engine?.audioTracks ?? []
+                        if tracks.isEmpty {
+                            emptyRow(LiveTVText.string("livetv.menu.noAudio", "Default track"))
+                        }
+                        ForEach(tracks, id: \.id) { track in
+                            row(Self.audioLabel(track), detail: track.language?.uppercased(),
+                                checked: model.engine?.activeAudioTrackIndex == track.id, item: .audio(track.id)) {
+                                model.engine?.selectAudioTrack(index: track.id)
+                                revision += 1
+                            }
+                        }
+                    }
+                    section(LiveTVText.string("livetv.menu.subtitles", "SUBTITLES")) {
+                        let active = model.engine?.activeSubtitleTrackIndex
+                        row(LiveTVText.string("livetv.menu.off", "Off"), detail: nil, checked: active == nil,
+                            item: .subtitle(nil)) {
+                            model.engine?.clearSubtitle()
+                            revision += 1
+                        }
+                        ForEach(model.engine?.subtitleTracks ?? [], id: \.id) { track in
+                            row(track.name.isEmpty ? (track.language ?? "Track \(track.id)") : track.name,
+                                detail: track.language?.uppercased(), checked: active == track.id, item: .subtitle(track.id)) {
+                                model.engine?.selectSubtitleTrack(index: track.id)
+                                revision += 1
+                            }
+                        }
+                    }
+                    section(LiveTVText.string("livetv.menu.display", "DISPLAY")) {
+                        Button {
+                            model.statsVisible.toggle()
+                        } label: {
+                            HStack {
+                                Text(LiveTVText.string("livetv.menu.stats", "Playback stats")).font(.liveTV(22, .medium))
+                                Spacer()
+                                LiveTVSwitch(isOn: model.statsVisible)
+                            }
+                            .padding(.horizontal, 22)
+                            .frame(height: 64)
+                        }
+                        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false))
+                        .focused($focus, equals: .stats)
+                    }
+                    section(LiveTVText.string("livetv.menu.stream", "STREAM")) {
+                        row(LiveTVText.string("livetv.menu.restart", "Restart stream"), detail: nil, checked: false,
+                            item: .restart, systemImage: "arrow.clockwise") {
+                            model.restart()
+                            onClose()
+                        }
+                    }
+                }
+                .padding(.bottom, 40)
+                .padding(.horizontal, 4)
+            }
+            .scrollClipDisabled()
+        }
+        .padding(30)
+        .frame(width: 620, height: 1080 - 144, alignment: .topLeading)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.74))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(LiveTVTokens.Color.white(0.1), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.5), radius: 40, y: 40)
+        .foregroundStyle(.white)
+        .focusSection()
+        .onExitCommand(perform: onClose)
+        .onAppear {
+            if let index = model.engine?.activeAudioTrackIndex { focus = .audio(index) } else { focus = .stats }
+        }
+    }
+
+    @ViewBuilder
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.liveTV(14, .bold)).tracking(1.8).foregroundStyle(LiveTVTokens.Color.white(0.55))
+                .padding(.leading, 22)
+            content()
+        }
+    }
+
+    private func row(_ title: String, detail: String?, checked: Bool, item: Item, systemImage: String? = nil,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: systemImage ?? "checkmark")
+                    .font(.system(size: 18, weight: .bold))
+                    .opacity(systemImage != nil || checked ? 1 : 0)
+                    .frame(width: 22)
+                Text(title).font(.liveTV(22, .medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                if let detail { Text(detail).font(.liveTV(17)).opacity(0.6) }
+            }
+            .padding(.horizontal, 22)
+            .frame(height: 64)
+        }
+        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false))
+        .focused($focus, equals: item)
+    }
+
+    private func emptyRow(_ text: String) -> some View {
+        Text(text).font(.liveTV(20)).opacity(0.55).padding(.horizontal, 22).frame(height: 48)
+    }
+
+    /// "English · AAC Stereo", "Dolby Digital+ 5.1", "TrueHD Atmos".
+    static func audioLabel(_ t: TrackInfo) -> String {
+        let codec = t.codec.lowercased() == "truehd" && AetherObjectAudioPolicy.isAvailable && LiveTVSettings.shared.trueHDAtmos
+            ? "TrueHD Atmos" : LivePlayerModel.codecName(t.codec).capitalized
+        let layout: String
+        switch t.channels {
+        case 1: layout = "Mono"
+        case 2: layout = "Stereo"
+        case 6: layout = "5.1"
+        case 8: layout = "7.1"
+        default: layout = t.channels > 0 ? "\(t.channels) ch" : ""
+        }
+        let name = t.name.isEmpty ? (t.language.flatMap { AppLanguage.formattingLocale.localizedString(forLanguageCode: $0) } ?? "") : t.name
+        return [name, [codec, layout].filter { !$0.isEmpty }.joined(separator: " ")]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+#endif

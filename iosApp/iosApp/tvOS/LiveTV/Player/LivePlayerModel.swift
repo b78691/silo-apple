@@ -1,0 +1,443 @@
+#if os(tvOS)
+import AetherEngine
+import Combine
+import Foundation
+import Observation
+import os
+
+/// What to play.
+struct LiveTVPlaybackRequest: Identifiable, Equatable {
+    enum Mode: Equatable {
+        case live
+        /// A past or airing programme from its start, through the provider's
+        /// catch-up archive (`tv_archive` channels only).
+        case catchUp(LiveTVProgramme)
+    }
+
+    var id = UUID()
+    var channel: LiveTVChannel
+    /// The channels Up/Down zaps through (the current category).
+    var lineup: [LiveTVChannel]
+    var mode: Mode
+}
+
+/// One second of HUD telemetry.
+struct LiveTVStatsSample: Equatable {
+    var bitrateMbps: Double?
+}
+
+/// The live player: one `AetherEngine`, driven directly (Silo's VOD
+/// `PlayerViewModel` is not used). Maps the engine's live clock onto the
+/// current programme so the scrubber can show where the DVR window starts,
+/// the live edge, and the playhead.
+@MainActor
+@Observable
+final class LivePlayerModel {
+    enum Phase: Equatable { case starting, playing, paused, buffering, reconnecting, failed(String) }
+
+    private(set) var channel: LiveTVChannel
+    private(set) var lineup: [LiveTVChannel]
+    private(set) var mode: LiveTVPlaybackRequest.Mode
+    private(set) var programme: LiveTVProgramme?
+    private(set) var upNext: LiveTVProgramme?
+    private(set) var phase: Phase = .starting
+    private(set) var now: Date
+
+    /// Seconds the playhead is behind live (0 at the edge).
+    private(set) var behindLive: TimeInterval = 0
+    /// Oldest wall time the session can rewind to, if it can rewind at all.
+    private(set) var rewindFloor: Date?
+    /// Catch-up: seconds played from the programme's start.
+    private(set) var catchUpPosition: TimeInterval = 0
+
+    var controlsVisible = true
+    var statsVisible: Bool
+
+    // HUD
+    private(set) var samples: [LiveTVStatsSample] = []
+    private(set) var startedAt: Date
+    private(set) var reconnects = 0
+
+    @ObservationIgnored let engine: AetherEngine?
+    @ObservationIgnored private let guide: LiveTVGuideSource?
+    @ObservationIgnored private let settings: LiveTVSettings
+    @ObservationIgnored private let clock: () -> Date
+    @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var lease: LiveTVConnectionBudget.Lease?
+    @ObservationIgnored private var tickTask: Task<Void, Never>?
+    @ObservationIgnored private var reconnectAttempt = 0
+    private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Player")
+
+    /// `engine == nil` is demo mode (screenshots): state is set directly.
+    init(request: LiveTVPlaybackRequest, engine: AetherEngine?, guide: LiveTVGuideSource?,
+         settings: LiveTVSettings = .shared, clock: @escaping () -> Date = { Date() }) {
+        channel = request.channel
+        lineup = request.lineup
+        mode = request.mode
+        self.engine = engine
+        self.guide = guide
+        self.settings = settings
+        self.clock = clock
+        now = clock()
+        startedAt = clock()
+        statsVisible = settings.showStatsHUD
+        bindEngine()
+    }
+
+    // MARK: Derived
+
+    var isAtLiveEdge: Bool {
+        if case .catchUp = mode { return false }
+        return behindLive < 2
+    }
+
+    /// Wall time of the playhead.
+    var playheadTime: Date {
+        switch mode {
+        case .live: return now.addingTimeInterval(-behindLive)
+        case .catchUp(let p): return p.start.addingTimeInterval(catchUpPosition)
+        }
+    }
+
+    /// Seconds behind real time, live or catch-up.
+    var secondsBehindNow: TimeInterval { max(now.timeIntervalSince(playheadTime), 0) }
+
+    var canSkipForward: Bool { secondsBehindNow > 1 }
+
+    // MARK: Lifecycle
+
+    func start() {
+        tickTask?.cancel()
+        tickTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.tick()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+        Task { await loadListings() }
+        guard engine != nil else { return }
+        loadCurrent()
+    }
+
+    func stop() {
+        tickTask?.cancel()
+        loadTask?.cancel()
+        engine?.stop()
+        releaseLease()
+    }
+
+    private func tick() {
+        now = clock()
+        if let engine {
+            let c = engine.clock
+            switch mode {
+            case .live:
+                behindLive = max(c.behindLiveSeconds, 0)
+                if let range = c.seekableLiveRange {
+                    rewindFloor = now.addingTimeInterval(-(c.liveEdgeTime - range.lowerBound))
+                } else {
+                    rewindFloor = nil
+                }
+            case .catchUp(let p):
+                catchUpPosition = c.currentTime
+                rewindFloor = p.start
+            }
+            samples.append(LiveTVStatsSample(bitrateMbps: engine.liveTelemetry?.instantBitrateMbps))
+        }
+        if samples.count > 60 { samples.removeFirst(samples.count - 60) }
+        if let programme, playheadTime >= programme.stop { Task { await loadListings() } }
+    }
+
+    /// The programme under the playhead and the one after, from the cache.
+    private func loadListings() async {
+        guard let guide else { return }
+        let at = playheadTime
+        let list = await guide.programmes(for: [channel], from: at.addingTimeInterval(-6 * 3600),
+                                          to: at.addingTimeInterval(12 * 3600))[channel.guideKey] ?? []
+        programme = list.first { $0.start <= at && at < $0.stop }
+        upNext = list.first { $0.start >= (programme?.stop ?? at) }
+    }
+
+    // MARK: Loading
+
+    private func streamURL() -> URL? {
+        guard let account = LiveTVAccountStore.shared.accounts.first(where: { $0.id == channel.accountID }),
+              let credentials = LiveTVAccountStore.shared.credentials(for: account)
+        else { return nil }
+        switch mode {
+        case .live:
+            return XtreamEndpoint.liveStream(streamID: channel.streamID, format: settings.streamFormat)
+                .url(for: credentials)
+        case .catchUp(let p):
+            return XtreamEndpoint.timeshift(
+                streamID: channel.streamID, start: p.start,
+                durationMinutes: Int((p.duration / 60).rounded(.up)),
+                serverTimeZone: serverTimeZone()
+            ).url(for: credentials)
+        }
+    }
+
+    private var cachedTimeZone: TimeZone?
+    private func serverTimeZone() -> TimeZone {
+        cachedTimeZone ?? TimeZone(identifier: "UTC")!
+    }
+
+    private func loadOptions() -> LoadOptions {
+        var headers = ["User-Agent": settings.userAgent]
+        headers["Accept"] = "*/*"
+        let isLive: Bool
+        if case .live = mode { isLive = true } else { isLive = false }
+        var options = LoadOptions(
+            httpHeaders: headers,
+            matchContentEnabled: PlayerSettings.shared.hdrEnabled && AetherDisplayContext.matchContentEnabled,
+            panelIsInHDRMode: AetherDisplayContext.panelIsInHDRMode,
+            audioBridgeMode: AetherLoadSpec.defaultAudioBridgeMode,
+            objectAudioRendering: AetherObjectAudioPolicy.rendering(enabled: settings.trueHDAtmos),
+            isLive: isLive,
+            dvrWindowSeconds: isLive && settings.dvrWindowSeconds > 0 ? Double(settings.dvrWindowSeconds) : nil,
+            liveBlockingReload: nil,
+            liveJoinProfile: settings.largeBuffer ? .standard : .fastZap,
+            liveEdgeCushionSeconds: isLive && settings.networkBufferSeconds > 0 ? Double(settings.networkBufferSeconds) : nil,
+            preferredAudioLanguages: settings.preferredAudioLanguage.map { [$0] } ?? [],
+            autoplay: true,
+            deinterlaceMode: settings.deinterlacing == .software ? .software : AetherLoadSpec.defaultDeinterlaceMode,
+            deinterlaceFieldRate: AetherLoadSpec.defaultDeinterlaceFieldRate
+        )
+        if case .catchUp(let p) = mode {
+            options.declaredDurationSeconds = p.duration
+        }
+        return options
+    }
+
+    private func loadCurrent() {
+        guard let engine else { return }
+        loadTask?.cancel()
+        phase = .starting
+        reconnectAttempt = 0
+        let channel = self.channel
+        loadTask = Task { [weak self] in
+            guard let self else { return }
+            if let status = try? await LiveTVStore.shared.status(for: channel.accountID) {
+                self.cachedTimeZone = status.serverTimeZone.flatMap(TimeZone.init(identifier:))
+            }
+            guard let url = self.streamURL() else {
+                self.phase = .failed(LiveTVText.string("livetv.player.noAccount", "This channel's account is missing."))
+                return
+            }
+            // One stream per connection slot: close the old one first.
+            engine.stop(resetDisplayCriteria: false)
+            self.releaseLease()
+            let maxConnections = (try? await LiveTVStore.shared.status(for: channel.accountID))?.maxConnections
+            self.lease = await LiveTVConnectionBudget.shared.acquire(
+                accountID: channel.accountID, streamID: channel.streamID, maxConnections: maxConnections
+            ) { _ in }
+            await LiveTVSyncService.shared.streamStarting()
+            defer { Task { await LiveTVSyncService.shared.streamStartFinished() } }
+            guard !Task.isCancelled else { return }
+            do {
+                try await engine.load(url: url, options: self.loadOptions())
+                self.startedAt = Date()
+                self.samples = []
+            } catch is CancellationError {
+            } catch {
+                Self.logger.error("Live load failed: \(String(describing: error), privacy: .public)")
+                self.phase = .failed(LiveTVText.string("livetv.player.failed", "This channel can't be played right now."))
+            }
+        }
+    }
+
+    private func releaseLease() {
+        if let lease {
+            self.lease = nil
+            Task { await LiveTVConnectionBudget.shared.release(lease) }
+        }
+    }
+
+    private func bindEngine() {
+        guard let engine else { return }
+        engine.$playbackPhase
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] phase in self?.apply(phase) }
+            .store(in: &cancellables)
+        engine.liveSourceReset
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.recoverSource() }
+            .store(in: &cancellables)
+        engine.$videoFormat.combineLatest(engine.$sourceVideoHeight, engine.$audioTracks, engine.$activeAudioTrackIndex)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.rememberFormat() }
+            .store(in: &cancellables)
+    }
+
+    private func apply(_ phase: PlaybackPhase) {
+        switch phase {
+        case .idle, .loading: self.phase = .starting
+        case .playing: self.phase = .playing; reconnectAttempt = 0
+        case .paused: self.phase = .paused
+        case .seeking, .rebuffering: self.phase = .buffering
+        case .stalled(let reconnecting): self.phase = reconnecting ? .reconnecting : .buffering
+        case .ended: self.phase = .paused
+        case .error(let message): self.phase = .failed(message)
+        }
+    }
+
+    /// The engine asked the host to renew the source (§3: reconnect-on-drop).
+    /// Honours the Auto-reconnect setting; one recovery at a time, backing off
+    /// 2 s, 8 s, 30 s, then gives up and shows the error.
+    private func recoverSource() {
+        guard let engine, settings.autoReconnect else {
+            phase = .failed(LiveTVText.string("livetv.player.lost", "The channel stopped. Press Play to try again."))
+            return
+        }
+        let delays: [UInt64] = [2, 8, 30]
+        guard reconnectAttempt < delays.count else {
+            phase = .failed(LiveTVText.string("livetv.player.lost", "The channel stopped. Press Play to try again."))
+            return
+        }
+        let delay = delays[reconnectAttempt]
+        reconnectAttempt += 1
+        reconnects += 1
+        phase = .reconnecting
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            if !engine.retryLiveSourceRecovery() { self.loadCurrent() }
+        }
+    }
+
+    // MARK: Format memory and labels
+
+    var videoFormatLabel: String? {
+        guard let engine, engine.sourceVideoHeight > 0 else { return nil }
+        let height = engine.sourceVideoHeight
+        let resolution = height >= 2000 ? "2160P" : height >= 1000 ? "1080P" : height >= 700 ? "720P" : "\(height)P"
+        switch engine.videoFormat {
+        case .sdr: return resolution
+        case .hdr10: return "\(resolution) HDR10"
+        case .hdr10Plus: return "\(resolution) HDR10+"
+        case .dolbyVision: return "\(resolution) DOLBY VISION"
+        case .hlg: return "\(resolution) HLG"
+        @unknown default: return resolution
+        }
+    }
+
+    var audioFormatLabel: String? {
+        guard let engine, let index = engine.activeAudioTrackIndex,
+              let track = engine.audioTracks.first(where: { $0.id == index }) else { return nil }
+        if track.codec.lowercased().contains("truehd"), engine.loadedOptionsObjectAudioActive {
+            return "TRUEHD ATMOS"
+        }
+        let codec = Self.codecName(track.codec)
+        let layout: String
+        switch track.channels {
+        case 1: layout = "MONO"
+        case 2: layout = "STEREO"
+        case 6: layout = "5.1"
+        case 8: layout = "7.1"
+        case 0: layout = ""
+        default: layout = "\(track.channels)CH"
+        }
+        return [codec, layout].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    static func codecName(_ codec: String) -> String {
+        switch codec.lowercased() {
+        case "aac": return "AAC"
+        case "ac3": return "DOLBY DIGITAL"
+        case "eac3": return "DOLBY DIGITAL+"
+        case "truehd": return "TRUEHD"
+        case "dts", "dca": return "DTS"
+        case "mp2", "mp3": return codec.uppercased()
+        case "opus": return "OPUS"
+        default: return codec.uppercased()
+        }
+    }
+
+    private func rememberFormat() {
+        guard engine != nil else { return }
+        LiveTVFormatMemory.shared.remember(accountID: channel.accountID, streamID: channel.streamID,
+                                           video: videoFormatLabel, audio: audioFormatLabel)
+    }
+
+    // MARK: Transport
+
+    func togglePlayPause() {
+        guard let engine else { return }
+        if case .failed = phase { loadCurrent(); return }
+        engine.togglePlayPause()
+    }
+
+    func skip(by seconds: TimeInterval) {
+        guard let engine else { return }
+        let c = engine.clock
+        Task {
+            switch mode {
+            case .live:
+                guard let range = c.seekableLiveRange else { return }
+                let target = min(max(c.currentTime + seconds, range.lowerBound), c.liveEdgeTime)
+                await engine.seek(to: target)
+            case .catchUp:
+                await engine.seek(to: max(c.currentTime + seconds, 0))
+            }
+        }
+    }
+
+    /// LIVE / Go Live: restarts the live stream, so the picture is the
+    /// freshest the provider has (not just the edge of what was buffered).
+    /// The old connection is closed before the new one opens.
+    func goLive() {
+        mode = .live
+        behindLive = 0
+        restart()
+    }
+
+    /// Reopens the current channel (Playback Menu › Restart Stream).
+    func restart() {
+        guard engine != nil else { return }
+        Task { await loadListings() }
+        loadCurrent()
+    }
+
+    /// A channel picked in the guide overlay.
+    func switchTo(_ next: LiveTVChannel, lineup: [LiveTVChannel], mode: LiveTVPlaybackRequest.Mode = .live) {
+        channel = next
+        if !lineup.isEmpty { self.lineup = lineup }
+        self.mode = mode
+        programme = nil
+        upNext = nil
+        behindLive = 0
+        catchUpPosition = 0
+        Task { await loadListings() }
+        loadCurrent()
+    }
+
+    /// Up/Down: the next or previous channel in the current category.
+    func zap(_ delta: Int) {
+        guard !lineup.isEmpty, let index = lineup.firstIndex(where: { $0.streamID == channel.streamID }) else { return }
+        let next = (index + delta + lineup.count) % lineup.count
+        switchTo(lineup[next], lineup: lineup)
+    }
+
+    // MARK: Demo
+
+    /// Demo mode (screenshots): sets what the engine would report.
+    func setDemoState(behind: TimeInterval, programme: LiveTVProgramme?, upNext: LiveTVProgramme?,
+                      samples: [Double], paused: Bool = false) {
+        behindLive = behind
+        self.programme = programme
+        self.upNext = upNext
+        rewindFloor = programme?.start
+        self.samples = samples.map { LiveTVStatsSample(bitrateMbps: $0) }
+        phase = paused ? .paused : .playing
+        now = clock()
+    }
+}
+
+private extension AetherEngine {
+    /// Whether this session renders object audio (TrueHD Atmos as APAC).
+    var loadedOptionsObjectAudioActive: Bool {
+        audioDelivery == .decoded && AetherObjectAudioPolicy.isAvailable && LiveTVSettings.shared.trueHDAtmos
+    }
+}
+#endif

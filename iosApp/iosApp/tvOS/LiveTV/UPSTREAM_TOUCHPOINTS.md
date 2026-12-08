@@ -1,0 +1,59 @@
+# Live TV: upstream touchpoints
+
+Everything Live TV adds lives in new paths:
+
+- `iosApp/iosApp/tvOS/LiveTV/**` (app code, strings, assets)
+- `iosApp/Tests/LiveTV/**` (tests; compiled into `SiloTVTests` by the existing
+  `Tests` glob in `project.yml`, guarded with `#if os(tvOS)` because
+  `SiloTests` uses the same glob)
+- `LiveTV-Design/**` (design handoff and accepted screenshots)
+- `.github/workflows/livetv-ci.yml` (fork CI)
+- `scripts/livetv-sync.ps1` (upstream sync)
+
+Every edit to an upstream file is a one-line hook tagged `// LIVETV-HOOK`,
+listed below. Each is an **added** line; no existing upstream line is
+modified, so a 3-way merge only conflicts if upstream edits the line next to
+it. To find them all: `git grep -n "LIVETV-HOOK" -- iosApp/iosApp`.
+
+## Hooks
+
+| # | File | Next to | Why | Re-apply if upstream moves it |
+|---|---|---|---|---|
+| 1 | `iosApp/iosApp/tvOS/Navigation/TVTopMenuBar.swift` | `enum TVRootDestination`, after `case calendar` | The tab's root case `case liveTV` | Add the case to whatever enum lists the tvOS bar's roots. |
+| 2 | same | `var title`, after `case .calendar` | Tab label from the `LiveTV` string table | Add `case .liveTV: return LiveTVText.tabResource` to the title switch. |
+| 3 | same | `rootButton(_:index:count:)`, after `Text(root.title)` | Red live dot before "Live TV" | Add `.modifier(LiveTVTabDot(root: root))` directly after the tab label `Text`. |
+| 4 | same | `rootPanel(_:)`, after `case .home, .calendar: return nil` | Live TV has no dropdown panel | Add `case .liveTV: return nil`. |
+| 5 | same | `rootPanelHint(for:)`, after `case .home, .calendar: return ""` | No panel, so no hint | Add `case .liveTV: return ""`. |
+| 6 | `iosApp/iosApp/tvOS/Navigation/TVMainTabView.swift` | `TVRootPage.body`, after the `.root(.libraryType)` case | The page the tab shows | Add `case .root(.liveTV): LiveTVRootView(focusRequest:isTopMenuFocused:onTopMenuFocusRequest:)` with the same arguments the other pages get. |
+| 7 | same | `persistentPanels`, after `case .home, .calendar: return nil` | No dropdown panel | Add `case .liveTV: return nil`. |
+| 8 | same | `panelBody(for:isActive:)`, after `case .home, .calendar: EmptyView()` | No dropdown panel | Add `case .liveTV: EmptyView()`. |
+| 9 | same | `private var visibleRoots`, after the `TVRootDestination.visibleRoots(...)` call | Puts Live TV between the library tabs and For You | Append `.withLiveTV` to the expression the shell uses for its bar roots. |
+
+Why 9 and not 2: Swift requires every `switch` over `TVRootDestination` to
+handle the new case, so each of those switches needs one line. Hook 9 sits on
+the shell's own property rather than in `TVRootDestination.visibleRoots`, so
+upstream's `TVTopMenuRootsTests` (which assert that function's exact output)
+keep passing unchanged.
+
+Planned (asks first, see brief §4): one `traits:` line under `AetherEngine` in
+`iosApp/project.yml` for the TrueHD Atmos trait.
+
+## Remotes and merge setup (done in Phase 0)
+
+```
+origin    https://github.com/b78691/silo-apple.git        (your fork; push livetv here)
+upstream  https://github.com/Silo-Server/silo-apple.git   (never push)
+```
+
+Repository-local git config in the clone:
+
+```
+core.autocrlf = false     # keep LF endings; Windows would otherwise rewrite every file
+core.longpaths = true
+rerere.enabled = true     # remember how a conflict was resolved and reuse it next merge
+```
+
+`scripts/livetv-sync.ps1` fetches `upstream`, merges `upstream/main` into
+`livetv`, pushes, runs the Live TV CI and prints `git diff upstream/main --stat`.
+That diff should list only the Live TV paths above plus the two navigation
+files with these hooks.

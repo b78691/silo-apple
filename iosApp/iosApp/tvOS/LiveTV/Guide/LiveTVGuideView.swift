@@ -13,6 +13,9 @@ struct LiveTVGuideView: View {
     @Bindable var model: LiveTVGuideModel
     /// The shell's content hand-down token: focus the sidebar when it changes.
     var focusRequest: Int = 0
+    /// Shown over the playing video (the player's Guide / Channels buttons):
+    /// the background lets the picture show through.
+    var isOverlay: Bool = false
     var isTopMenuFocused: Bool = false
     var onTopMenuFocusRequest: (() -> Void)?
     var onOpenSettings: () -> Void = {}
@@ -71,6 +74,7 @@ struct LiveTVGuideView: View {
     private var background: some View {
         ZStack {
             LiveTVTokens.backgroundGradient
+                .opacity(isOverlay ? 0.88 : 1)
             // Radial glow 900×560 at (80%, 22%) in the focused channel's tint.
             RadialGradient(
                 colors: [(model.heroChannel.map(LiveTVChannelStyle.tint(for:)) ?? .clear).opacity(0.33), .clear],

@@ -1,0 +1,679 @@
+#if os(tvOS)
+import SwiftUI
+
+/// Live TV Settings (designs 06–10): sections on the left, the selected
+/// section's groups on the right. Two native focus sections, as in Silo's
+/// own Settings: Right from a section enters its first control, Left
+/// returns to the section, Back returns to the guide.
+struct LiveTVSettingsView: View {
+    @Bindable var model: LiveTVSettingsModel
+    var onBack: () -> Void
+    var onAddAccount: () -> Void = {}
+    var onEditAccount: (LiveTVAccount) -> Void = { _ in }
+    /// Demo screenshots: the control to focus in the detail pane.
+    var demoFocus: String?
+
+    enum Focus: Hashable {
+        case section(LiveTVSettingsModel.Section)
+        case control(String)
+    }
+
+    @FocusState private var focus: Focus?
+    @State private var choice: LiveTVChoice?
+    @State private var groupEditor: GroupEditor?
+    @State private var pinEntry = false
+    @State private var confirmRemove: LiveTVAccount?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            LiveTVTokens.backgroundGradient
+            RadialGradient(colors: [Color(liveTVHex: "#2a5b8c").opacity(0.28), .clear],
+                           center: UnitPoint(x: 0.85, y: 0), startRadius: 0, endRadius: 420)
+                .scaleEffect(x: 1000.0 / 600.0, y: 1, anchor: UnitPoint(x: 0.85, y: 0))
+
+            title.padding(.leading, 88).padding(.top, 160)
+            sections.padding(.leading, 88).padding(.top, 252)
+            detail.frame(width: 1920 - 668 - 88).padding(.leading, 668).padding(.top, 252)
+
+            LinearGradient(colors: [LiveTVTokens.Color.backgroundBottom.opacity(0), LiveTVTokens.Color.backgroundBottom],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(width: 1920, height: 90)
+                .padding(.top, 990)
+                .allowsHitTesting(false)
+        }
+        .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .ignoresSafeArea()
+        .foregroundStyle(.white)
+        .onExitCommand {
+            if case .control = focus { focus = .section(model.section) } else { onBack() }
+        }
+        .onChange(of: focus) { _, new in
+            if case .section(let s) = new, s != model.section {
+                withAnimation(reduceMotion ? nil : LiveTVTokens.ease(0.25)) { model.section = s }
+            }
+        }
+        .task {
+            await model.load()
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if let demoFocus { focus = .control(demoFocus) } else { focus = .section(model.section) }
+        }
+        .confirmationDialog(choice?.title ?? "", isPresented: Binding(get: { choice != nil }, set: { if !$0 { choice = nil } }),
+                            titleVisibility: .visible) {
+            ForEach(choice?.options ?? [], id: \.label) { option in
+                Button(option.label) { option.apply(); model.changed() }
+            }
+        }
+        .confirmationDialog(LiveTVText.string("livetv.settings.removeTitle", "Remove this account?"),
+                            isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }),
+                            titleVisibility: .visible) {
+            Button(LiveTVText.string("livetv.settings.remove", "Remove"), role: .destructive) {
+                if let account = confirmRemove { Task { await model.remove(account.id) } }
+            }
+        }
+        .fullScreenCover(item: $groupEditor) { editor in
+            LiveTVGroupListView(editor: editor) { groupEditor = nil; model.changed() }
+        }
+        .fullScreenCover(isPresented: $pinEntry) {
+            LiveTVPINView { pinEntry = false; model.changed() }
+        }
+    }
+
+    // MARK: Title and sections
+
+    private var title: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 18) {
+            Text(LiveTVText.settings).font(.liveTV(46, .bold)).tracking(-1)
+            Text(verbatim: "Xtream Codes").font(.liveTV(21)).foregroundStyle(LiveTVTokens.Color.white(0.6))
+        }
+    }
+
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(LiveTVSettingsModel.Section.allCases) { section in
+                Button {
+                    focus = .control(firstControl(of: section))
+                } label: {
+                    HStack(spacing: 18) {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(liveTVHex: Self.tint(section)))
+                            .frame(width: 48, height: 48)
+                            .overlay(Image(systemName: Self.icon(section)).font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(.white))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(Self.label(section)).font(.liveTV(24, .semibold))
+                            Text(model.subtitle(for: section)).font(.liveTV(16)).opacity(0.62).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 22)
+                    .frame(width: 500, height: 84)
+                }
+                .buttonStyle(LiveTVSettingsRowStyle(radius: 18, scale: 1.03, selected: model.section == section && !isSection))
+                .focused($focus, equals: .section(section))
+            }
+            Text(LiveTVText.string("livetv.settings.footer",
+                                   "Live TV only. Settings apply to every Xtream account; your Silo Server library is not affected."))
+                .font(.liveTV(16))
+                .lineSpacing(8)
+                .foregroundStyle(LiveTVTokens.Color.white(0.55))
+                .frame(width: 456, alignment: .leading)
+                .padding(.horizontal, 22)
+                .padding(.top, 26)
+        }
+        .focusSection()
+        .defaultFocus($focus, .section(model.section), priority: .userInitiated)
+    }
+
+    private var isSection: Bool {
+        if case .section = focus { return true }
+        return false
+    }
+
+    static func label(_ s: LiveTVSettingsModel.Section) -> String {
+        switch s {
+        case .accounts: return LiveTVText.string("livetv.settings.accounts", "Accounts")
+        case .guide: return LiveTVText.string("livetv.settings.tvGuide", "TV Guide")
+        case .channels: return LiveTVText.string("livetv.settings.channels", "Channels")
+        case .playback: return LiveTVText.string("livetv.settings.playback", "Playback")
+        case .parental: return LiveTVText.string("livetv.settings.parental", "Parental Controls")
+        }
+    }
+
+    static func tint(_ s: LiveTVSettingsModel.Section) -> String {
+        switch s {
+        case .accounts: return "#2f6bff"
+        case .guide: return "#7a4dff"
+        case .channels: return "#2d8a6a"
+        case .playback: return "#ff9f1c"
+        case .parental: return "#ff3b5c"
+        }
+    }
+
+    static func icon(_ s: LiveTVSettingsModel.Section) -> String {
+        switch s {
+        case .accounts: return "person"
+        case .guide: return "rectangle.split.3x1"
+        case .channels: return "list.bullet"
+        case .playback: return "play"
+        case .parental: return "lock"
+        }
+    }
+
+    // MARK: Detail
+
+    private var detail: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                if model.section == .accounts {
+                    ForEach(model.summaries) { accountCard($0).padding(.bottom, 16) }
+                    addAccountButton
+                }
+                VStack(alignment: .leading, spacing: 22) {
+                    ForEach(groups(for: model.section), id: \.title) { group in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(group.title).font(.liveTV(14, .bold)).tracking(1.8)
+                                .foregroundStyle(LiveTVTokens.Color.white(0.55))
+                                .padding(.leading, 24)
+                            VStack(spacing: 0) {
+                                ForEach(group.rows, id: \.id) { settingRow($0) }
+                            }
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(LiveTVTokens.Color.white(0.06)))
+                        }
+                    }
+                }
+                .padding(.top, model.section == .accounts ? 30 : 0)
+            }
+            .padding(.bottom, 120)
+            .padding(.horizontal, 4)
+        }
+        .scrollClipDisabled()
+        .focusSection()
+        .defaultFocus($focus, .control(firstControl(of: model.section)), priority: .userInitiated)
+        .id(model.section)
+    }
+
+    private func firstControl(of section: LiveTVSettingsModel.Section) -> String {
+        if section == .accounts, let first = model.summaries.first { return "refresh.\(first.id)" }
+        return groups(for: section).first?.rows.first?.id ?? "add"
+    }
+
+    // MARK: Account card
+
+    private func accountCard(_ s: LiveTVSettingsModel.AccountSummary) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                HStack(spacing: 18) {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(liveTVHex: "#2f6bff"), Color(liveTVHex: "#7a4dff")],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 64, height: 64)
+                        .overlay(Image(systemName: "tv").font(.system(size: 28, weight: .semibold)))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(s.account.name).font(.liveTV(28, .bold))
+                        Text(verbatim: "\(Self.hostAndPort(s.account.server)) · \(s.account.username)")
+                            .font(.liveTV(18)).foregroundStyle(LiveTVTokens.Color.white(0.62))
+                    }
+                }
+                Spacer()
+                statusBadge(s.status)
+            }
+            HStack(spacing: 12) {
+                fact(LiveTVText.string("livetv.settings.expires", "EXPIRES"),
+                     s.status.expiresAt.map { $0.formatted(.dateTime.day().month(.abbreviated).year().locale(AppLanguage.formattingLocale)) } ?? "–")
+                fact(LiveTVText.string("livetv.settings.connections", "CONNECTIONS"),
+                     LiveTVText.string("livetv.settings.inUse", "\(s.status.activeConnections ?? 0) of \(s.status.maxConnections ?? 1) in use"))
+                fact(LiveTVText.string("livetv.settings.channelsCaps", "CHANNELS"),
+                     LiveTVText.string("livetv.settings.liveGroups", "\(s.channelCount) live · \(s.groupCount - model.hiddenCount(s.id)) groups"))
+                fact(LiveTVText.string("livetv.settings.lastSync", "LAST SYNC"), Self.lastSync(s.status.lastChannelSync))
+            }
+            .padding(.top, 24)
+            HStack(spacing: 12) {
+                actionButton(model.refreshMessage ?? LiveTVText.string("livetv.settings.refreshNow", "Refresh Now"),
+                             icon: "arrow.clockwise", id: "refresh.\(s.id)") {
+                    Task { await model.refreshNow(s.id) }
+                }
+                actionButton(LiveTVText.string("livetv.settings.edit", "Edit Account"), id: "edit.\(s.id)") {
+                    onEditAccount(s.account)
+                }
+                actionButton(LiveTVText.string("livetv.settings.remove", "Remove"), id: "remove.\(s.id)",
+                             color: LiveTVTokens.Color.destructiveText) {
+                    confirmRemove = s.account
+                }
+            }
+            .padding(.top, 22)
+            if let error = s.status.lastError, s.status.backoffUntil != nil {
+                Label(LiveTVText.string("livetv.settings.lastError", "Last sync failed (\(error)). Paused until the next refresh."),
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.liveTV(17)).foregroundStyle(LiveTVTokens.Color.destructiveText)
+                    .padding(.top, 16)
+            }
+        }
+        .padding(.horizontal, 30)
+        .padding(.vertical, 28)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LiveTVTokens.Color.white(0.07)))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(LiveTVTokens.Color.white(0.08), lineWidth: 1))
+    }
+
+    private func statusBadge(_ status: LiveTVAccountStatus) -> some View {
+        let text = (status.status ?? "–").uppercased()
+        let active = status.status?.lowercased() == "active"
+        return HStack(spacing: 8) {
+            Circle().fill(active ? LiveTVTokens.Color.activeText : LiveTVTokens.Color.destructiveText).frame(width: 8, height: 8)
+            Text(text).font(.liveTV(16, .bold)).tracking(1)
+        }
+        .foregroundStyle(active ? LiveTVTokens.Color.activeText : LiveTVTokens.Color.destructiveText)
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+        .background(Capsule().fill((active ? LiveTVTokens.Color.success : LiveTVTokens.Color.live).opacity(0.18)))
+    }
+
+    private func fact(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.liveTV(13, .bold)).tracking(1.6).foregroundStyle(LiveTVTokens.Color.white(0.55))
+            Text(value).font(.liveTV(21, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.black.opacity(0.22)))
+    }
+
+    private func actionButton(_ title: String, icon: String? = nil, id: String, color: Color = .white,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                if let icon { Image(systemName: icon).font(.system(size: 20, weight: .bold)) }
+                Text(title).font(.liveTV(21, .semibold))
+            }
+            .padding(.horizontal, 26)
+            .frame(height: 56)
+        }
+        .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.12), foreground: color, focusedScale: 1.05))
+        .focused($focus, equals: .control(id))
+    }
+
+    private var addAccountButton: some View {
+        Button(action: onAddAccount) {
+            HStack(spacing: 10) {
+                Image(systemName: "plus").font(.system(size: 20, weight: .bold))
+                Text(LiveTVText.string("livetv.settings.addAccount", "Add Xtream Account")).font(.liveTV(21, .semibold))
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 64)
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(LiveTVTokens.Color.white(0.22), style: StrokeStyle(lineWidth: 2, dash: [6, 5])))
+        }
+        .buttonStyle(LiveTVFocusStyle(background: .clear, foreground: .white, focusedScale: 1.02, cornerRadius: 18))
+        .focused($focus, equals: .control("add"))
+    }
+
+    static func hostAndPort(_ server: String) -> String {
+        guard let url = URL(string: server), let host = url.host else { return server }
+        return url.port.map { "\(host):\($0)" } ?? host
+    }
+
+    static func lastSync(_ date: Date?) -> String {
+        guard let date else { return LiveTVText.string("livetv.settings.never", "Never") }
+        let time = LiveTVGuideFormat.clock(date)
+        if Calendar.current.isDateInToday(date) { return LiveTVText.string("livetv.settings.todayAt", "Today, \(time)") }
+        return date.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.formattingLocale)) + ", " + time
+    }
+
+    // MARK: Rows
+
+    struct Row {
+        enum Kind { case toggle(Bool, (Bool) -> Void), value(String, () -> Void) }
+        var id: String
+        var label: String
+        var sub: String?
+        var kind: Kind
+    }
+
+    struct SettingsGroup { var title: String; var rows: [Row] }
+
+    private func settingRow(_ row: Row) -> some View {
+        Button {
+            switch row.kind {
+            case .toggle(let on, let set): set(!on); model.changed()
+            case .value(_, let action): action()
+            }
+        } label: {
+            HStack(spacing: 24) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.label).font(.liveTV(22, .medium))
+                    if let sub = row.sub { Text(sub).font(.liveTV(16)).opacity(0.6) }
+                }
+                .padding(.vertical, 12)
+                Spacer(minLength: 12)
+                switch row.kind {
+                case .toggle(let on, _):
+                    LiveTVSwitch(isOn: on)
+                case .value(let value, _):
+                    HStack(spacing: 10) {
+                        Text(value).font(.liveTV(21)).lineLimit(1)
+                        Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold))
+                    }
+                    .opacity(0.72)
+                }
+            }
+            .padding(.horizontal, 24)
+            .frame(minHeight: 64)
+        }
+        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false))
+        .focused($focus, equals: .control(row.id))
+    }
+
+    // MARK: Groups per section
+
+    private func groups(for section: LiveTVSettingsModel.Section) -> [SettingsGroup] {
+        _ = model.revision
+        let s = model.settings
+        let t = { (k: StaticString, v: String.LocalizationValue) in LiveTVText.string(k, v) }
+        switch section {
+        case .accounts:
+            var rows = [
+                Row(id: "content", label: t("livetv.settings.content", "Content"),
+                    sub: t("livetv.settings.contentSub", "Movies and Series always come from Silo Server"),
+                    kind: .value(t("livetv.settings.liveOnly", "Live TV only"), {})),
+                Row(id: "autoSync", label: t("livetv.settings.syncOnLaunch", "Sync channels on launch"),
+                    kind: .toggle(s.syncOnLaunch) { s.syncOnLaunch = $0 }),
+                Row(id: "ua", label: t("livetv.settings.userAgent", "User agent"),
+                    kind: .value(s.userAgent) { choice = .userAgent(s) }),
+            ]
+            #if DEBUG
+            let requests = model.summaries.map(\.requestsLast24h).reduce(0, +)
+            rows.append(Row(id: "requests", label: t("livetv.settings.requests24h", "Requests in the last 24 h"),
+                            kind: .value("\(requests)", {})))
+            #endif
+            return [SettingsGroup(title: t("livetv.settings.connection", "CONNECTION"), rows: rows)]
+        case .guide:
+            let source: String
+            switch s.guideSource {
+            case .providerXMLTV: source = t("livetv.settings.providerXMLTV", "Provider (XMLTV)")
+            case .perChannel: source = t("livetv.settings.perChannel", "Provider (per channel)")
+            case .customURL: source = t("livetv.settings.custom", "Custom XMLTV")
+            }
+            let shiftHours = Double(s.epgTimeOffsetMinutes) / 60
+            let last = model.summaries.first?.status.lastEPGSync.map { LiveTVGuideFormat.clock($0) } ?? "–"
+            let channels = model.summaries.first?.channelCount ?? 0
+            return [
+                SettingsGroup(title: t("livetv.settings.source", "SOURCE"), rows: [
+                    Row(id: "src", label: t("livetv.settings.guideSource", "Guide source"), kind: .value(source) { choice = .guideSource(s) }),
+                    Row(id: "url", label: t("livetv.settings.customURL", "Custom XMLTV URL"),
+                        kind: .value(s.customXMLTVURL ?? t("livetv.settings.notSet", "Not set"), {})),
+                    Row(id: "shift", label: t("livetv.settings.timeShift", "Time shift"),
+                        sub: t("livetv.settings.timeShiftSub", "Use if listings look offset from the stream"),
+                        kind: .value(String(format: "%@%g h", shiftHours >= 0 ? "+" : "", shiftHours)) { choice = .timeShift(s) }),
+                ]),
+                SettingsGroup(title: t("livetv.settings.updates", "UPDATES"), rows: [
+                    Row(id: "every", label: t("livetv.settings.refreshGuide", "Refresh guide"),
+                        kind: .value(t("livetv.settings.everyHours", "Every \(s.epgRefreshHours) hours")) { choice = .refreshEvery(s) }),
+                    Row(id: "days", label: t("livetv.settings.daysToLoad", "Days to load"),
+                        kind: .value(t("livetv.settings.days", "\(s.epgFutureDays) days")) { choice = .days(s) }),
+                    Row(id: "now", label: t("livetv.settings.refreshGuideNow", "Refresh Guide Now"),
+                        kind: .value(model.refreshMessage ?? t("livetv.settings.lastChannels", "Last \(last) · \(channels) channels")) {
+                            if let id = model.summaries.first?.id { Task { await model.refreshNow(id) } }
+                        }),
+                ]),
+                SettingsGroup(title: t("livetv.settings.display", "DISPLAY"), rows: [
+                    Row(id: "badges", label: t("livetv.settings.catchUpBadges", "Show catch-up badges"),
+                        sub: t("livetv.settings.catchUpBadgesSub", "For channels with archive"),
+                        kind: .toggle(s.showCatchUpBadges) { s.showCatchUpBadges = $0 }),
+                ]),
+            ]
+        case .channels:
+            let summary = model.summaries.first
+            let total = summary?.groupCount ?? 0
+            let hidden = summary.map { model.hiddenCount($0.id) } ?? 0
+            let favourites = summary.map { model.favouriteCount($0.id) } ?? 0
+            return [
+                SettingsGroup(title: t("livetv.settings.organise", "ORGANISE"), rows: [
+                    Row(id: "groups", label: t("livetv.settings.visibleGroups", "Visible groups"),
+                        kind: .value(t("livetv.settings.ofGroups", "\(total - hidden) of \(total)")) {
+                            if let id = summary?.id { groupEditor = GroupEditor(accountID: id, kind: .visible) }
+                        }),
+                    Row(id: "order", label: t("livetv.settings.channelOrder", "Channel order"),
+                        kind: .value(Self.orderLabel(s.channelOrder)) { choice = .order(s) }),
+                    Row(id: "nums", label: t("livetv.settings.channelNumbers", "Channel numbers"),
+                        kind: .value(s.channelNumbering == .provider ? t("livetv.settings.provider", "Provider")
+                                     : t("livetv.settings.sequential", "Sequential")) { choice = .numbering(s) }),
+                    Row(id: "favs", label: t("livetv.settings.favourites", "Favourites"),
+                        kind: .value(t("livetv.settings.channelsCount", "\(favourites) channels"), {})),
+                ]),
+                SettingsGroup(title: t("livetv.settings.display", "DISPLAY"), rows: [
+                    Row(id: "logos", label: t("livetv.settings.logos", "Show channel logos"),
+                        kind: .toggle(s.showChannelLogos) { s.showChannelLogos = $0 }),
+                    Row(id: "hideEmpty", label: t("livetv.settings.hideEmpty", "Hide channels with no guide data"),
+                        kind: .toggle(s.hideChannelsWithoutGuide) { s.hideChannelsWithoutGuide = $0 }),
+                    Row(id: "lastCh", label: t("livetv.settings.lastChannel", "Open last watched channel"),
+                        sub: t("livetv.settings.lastChannelSub", "When you start Live TV"),
+                        kind: .toggle(s.openLastChannel) { s.openLastChannel = $0 }),
+                ]),
+            ]
+        case .playback:
+            let feature: [Row] = [
+                Row(id: "catchup", label: t("livetv.settings.catchUp", "Start Over & catch-up"),
+                    sub: t("livetv.settings.catchUpSub", "On channels that support it"),
+                    kind: .toggle(s.catchUpEnabled) { s.catchUpEnabled = $0 }),
+                Row(id: "hud", label: t("livetv.settings.hud", "Playback stats HUD"),
+                    sub: t("livetv.settings.hudSub", "Bitrate, buffer and stream info"),
+                    kind: .toggle(s.showStatsHUD) { s.showStatsHUD = $0 }),
+            ]
+            var picture: [Row] = [
+                Row(id: "deint", label: t("livetv.settings.deinterlacing", "Deinterlacing"),
+                    kind: .value(s.deinterlacing == .auto ? t("livetv.settings.auto", "Auto")
+                                 : t("livetv.settings.software", "Software")) { choice = .deinterlacing(s) }),
+                Row(id: "audio", label: t("livetv.settings.preferredAudio", "Preferred audio"),
+                    kind: .value(Self.languageName(s.preferredAudioLanguage)) { choice = .audioLanguage(s) }),
+            ]
+            // Shown only when the build can render TrueHD Atmos at all.
+            if AetherObjectAudioPolicy.isAvailable {
+                picture.append(Row(id: "truehd", label: t("livetv.settings.trueHD", "TrueHD Atmos"),
+                                   sub: t("livetv.settings.trueHDSub", "Heights for Dolby TrueHD when a channel carries it"),
+                                   kind: .toggle(s.trueHDAtmos) { s.trueHDAtmos = $0 }))
+            }
+            return [
+                SettingsGroup(title: t("livetv.settings.stream", "STREAM"), rows: [
+                    Row(id: "fmt", label: t("livetv.settings.streamFormat", "Stream format"),
+                        sub: t("livetv.settings.streamFormatSub", "MPEG-TS can start faster on some providers"),
+                        kind: .value(s.streamFormat == .hls ? "HLS (.m3u8)" : "MPEG-TS (.ts)") { choice = .format(s) }),
+                    Row(id: "buffer", label: t("livetv.settings.buffer", "Buffer size"),
+                        kind: .value(s.largeBuffer ? t("livetv.settings.large", "Large") : t("livetv.settings.normal", "Normal")) {
+                            choice = .buffer(s)
+                        }),
+                    Row(id: "netBuffer", label: t("livetv.settings.networkBuffer", "Network buffer"),
+                        sub: t("livetv.settings.networkBufferSub", "Plays a little behind live to ride out a slow connection"),
+                        kind: .value(Self.secondsLabel(s.networkBufferSeconds)) { choice = .networkBuffer(s) }),
+                    Row(id: "reconnect", label: t("livetv.settings.reconnect", "Auto-reconnect"),
+                        sub: t("livetv.settings.reconnectSub", "Retry if the stream drops"),
+                        kind: .toggle(s.autoReconnect) { s.autoReconnect = $0 }),
+                ]),
+                SettingsGroup(title: t("livetv.settings.pictureSound", "PICTURE & SOUND"), rows: picture),
+                SettingsGroup(title: t("livetv.settings.features", "FEATURES"), rows: feature),
+            ]
+        case .parental:
+            let locked = model.summaries.first.map { model.lockedCount($0.id) } ?? 0
+            return [
+                SettingsGroup(title: t("livetv.settings.restrictions", "RESTRICTIONS"), rows: [
+                    Row(id: "lockAdult", label: t("livetv.settings.lockAdult", "Lock adult groups"),
+                        sub: t("livetv.settings.lockAdultSub", "Requires PIN to view"),
+                        kind: .toggle(s.lockAdultGroups) { s.lockAdultGroups = $0 }),
+                    Row(id: "hideLocked", label: t("livetv.settings.hideLocked", "Hide locked channels in guide"),
+                        kind: .toggle(s.hideLockedGroups) { s.hideLockedGroups = $0 }),
+                    Row(id: "pin", label: t("livetv.settings.changePIN", "Change PIN"),
+                        kind: .value(!model.pinIsSet ? t("livetv.settings.notSet", "Not set")
+                                     : t("livetv.settings.set", "Set")) { pinEntry = true }),
+                ]),
+                SettingsGroup(title: t("livetv.settings.lockedGroups", "LOCKED GROUPS"), rows: [
+                    Row(id: "lgroups", label: t("livetv.settings.lockedGroupsRow", "Locked groups"),
+                        kind: .value(t("livetv.settings.groupsCount", "\(locked) groups")) {
+                            if let id = model.summaries.first?.id { groupEditor = GroupEditor(accountID: id, kind: .locked) }
+                        }),
+                ]),
+            ]
+        }
+    }
+
+    static func secondsLabel(_ seconds: Int) -> String {
+        seconds == 0 ? LiveTVText.string("livetv.settings.bufferOff", "0 seconds (off)")
+            : LiveTVText.string("livetv.settings.seconds", "\(seconds) seconds")
+    }
+
+    static func orderLabel(_ o: LiveTVSettings.ChannelOrder) -> String {
+        switch o {
+        case .provider: return LiveTVText.string("livetv.settings.provider", "Provider")
+        case .name: return LiveTVText.string("livetv.settings.byName", "Name")
+        case .number: return LiveTVText.string("livetv.settings.byNumber", "Number")
+        }
+    }
+
+    static func languageName(_ code: String?) -> String {
+        guard let code else { return LiveTVText.string("livetv.settings.streamDefault", "Stream default") }
+        return AppLanguage.formattingLocale.localizedString(forLanguageCode: code) ?? code
+    }
+}
+
+// MARK: - Choices
+
+/// A picker for a value row, shown as a confirmation dialog.
+struct LiveTVChoice {
+    struct Option { var label: String; var apply: () -> Void }
+    var title: String
+    var options: [Option]
+
+    static func userAgent(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.userAgent", "User agent"), options: [
+            "Silo/1.0", "VLC/3.0.20 LibVLC/3.0.20", "IPTVSmartersPlayer", "Mozilla/5.0",
+        ].map { ua in Option(label: ua) { s.userAgent = ua } })
+    }
+
+    static func guideSource(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.guideSource", "Guide source"), options: [
+            Option(label: LiveTVText.string("livetv.settings.providerXMLTV", "Provider (XMLTV)")) { s.guideSource = .providerXMLTV },
+            Option(label: LiveTVText.string("livetv.settings.perChannel", "Provider (per channel)")) { s.guideSource = .perChannel },
+        ])
+    }
+
+    static func timeShift(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.timeShift", "Time shift"), options: (-3...3).map { h in
+            Option(label: h == 0 ? "+0 h" : String(format: "%+d h", h)) { s.epgTimeOffsetMinutes = h * 60 }
+        })
+    }
+
+    static func refreshEvery(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.refreshGuide", "Refresh guide"), options: LiveTVSettings.epgRefreshChoices.map { h in
+            Option(label: LiveTVText.string("livetv.settings.everyHours", "Every \(h) hours")) { s.epgRefreshHours = h }
+        })
+    }
+
+    static func days(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.daysToLoad", "Days to load"), options: [1, 2, 3, 5, 7].map { d in
+            Option(label: LiveTVText.string("livetv.settings.days", "\(d) days")) { s.epgFutureDays = d }
+        })
+    }
+
+    static func order(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.channelOrder", "Channel order"),
+               options: LiveTVSettings.ChannelOrder.allCases.map { o in
+                   Option(label: LiveTVSettingsView.orderLabel(o)) { s.channelOrder = o }
+               })
+    }
+
+    static func numbering(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.channelNumbers", "Channel numbers"), options: [
+            Option(label: LiveTVText.string("livetv.settings.provider", "Provider")) { s.channelNumbering = .provider },
+            Option(label: LiveTVText.string("livetv.settings.sequential", "Sequential")) { s.channelNumbering = .sequential },
+        ])
+    }
+
+    static func format(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.streamFormat", "Stream format"), options: [
+            Option(label: "HLS (.m3u8)") { s.streamFormat = .hls },
+            Option(label: "MPEG-TS (.ts)") { s.streamFormat = .mpegTS },
+        ])
+    }
+
+    static func networkBuffer(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.networkBuffer", "Network buffer"),
+                     options: LiveTVSettings.networkBufferChoices.map { seconds in
+                         Option(label: LiveTVSettingsView.secondsLabel(seconds)) { s.networkBufferSeconds = seconds }
+                     })
+    }
+
+    static func buffer(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.buffer", "Buffer size"), options: [
+            Option(label: LiveTVText.string("livetv.settings.normal", "Normal")) { s.largeBuffer = false },
+            Option(label: LiveTVText.string("livetv.settings.large", "Large")) { s.largeBuffer = true },
+        ])
+    }
+
+    static func deinterlacing(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.deinterlacing", "Deinterlacing"), options: [
+            Option(label: LiveTVText.string("livetv.settings.auto", "Auto")) { s.deinterlacing = .auto },
+            Option(label: LiveTVText.string("livetv.settings.software", "Software")) { s.deinterlacing = .software },
+        ])
+    }
+
+    static func audioLanguage(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.preferredAudio", "Preferred audio"),
+               options: [Option(label: LiveTVSettingsView.languageName(nil)) { s.preferredAudioLanguage = nil }]
+                   + ["en", "de", "fr", "es", "it", "nl", "pt", "tr", "ar", "pl"].map { code in
+                       Option(label: LiveTVSettingsView.languageName(code)) { s.preferredAudioLanguage = code }
+                   })
+    }
+}
+
+// MARK: - Styles and small views
+
+/// Settings rows: transparent, white text; focused white with dark text,
+/// scaled and lifted (`.sec.on`, `.row.on`).
+struct LiveTVSettingsRowStyle: ButtonStyle {
+    var radius: CGFloat
+    var scale: CGFloat
+    var selected: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Body(configuration: configuration, radius: radius, scale: scale, selected: selected)
+    }
+
+    private struct Body: View {
+        let configuration: ButtonStyleConfiguration
+        let radius: CGFloat
+        let scale: CGFloat
+        let selected: Bool
+        @Environment(\.isFocused) private var isFocused
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : .white)
+                .background(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(isFocused ? Color.white : (selected ? LiveTVTokens.Color.white(0.1) : .clear)))
+                .scaleEffect(isFocused ? scale : 1)
+                .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 18, y: 16)
+                .zIndex(isFocused ? 2 : 0)
+                .animation(LiveTVTokens.ease(0.28), value: isFocused)
+        }
+    }
+}
+
+/// The 56×32 switch: green on, grey off, knob slides.
+struct LiveTVSwitch: View {
+    var isOn: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(isOn ? LiveTVTokens.Color.success : Color(red: 120 / 255, green: 120 / 255, blue: 128 / 255).opacity(0.45))
+            .frame(width: 56, height: 32)
+            .overlay(alignment: .leading) {
+                Circle().fill(.white)
+                    .frame(width: 26, height: 26)
+                    .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
+                    .padding(.leading, isOn ? 27 : 3)
+            }
+            .animation(LiveTVTokens.ease(0.28), value: isOn)
+            .accessibilityHidden(true)
+    }
+}
+#endif

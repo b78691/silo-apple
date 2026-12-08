@@ -7,6 +7,8 @@ import SwiftUI
 /// Checking the login is one `player_api.php` request; the first sync then
 /// makes at most three more.
 struct LiveTVAddAccountView: View {
+    /// Edit Account: the account to change. A blank password keeps the saved one.
+    var editing: LiveTVAccount? = nil
     var focusRequest: Int = 0
     var isTopMenuFocused: Bool = false
     var onTopMenuFocusRequest: (() -> Void)?
@@ -31,7 +33,8 @@ struct LiveTVAddAccountView: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 18) {
-                    Text(LiveTVText.string("livetv.add.title", "Add Xtream Account"))
+                    Text(editing == nil ? LiveTVText.string("livetv.add.title", "Add Xtream Account")
+                         : LiveTVText.string("livetv.edit.title", "Edit Account"))
                         .font(.liveTV(46, .bold)).tracking(-1)
                     Text(LiveTVText.string("livetv.add.subtitle", "Live TV only"))
                         .font(.liveTV(21)).foregroundStyle(LiveTVTokens.Color.white(0.6))
@@ -93,6 +96,12 @@ struct LiveTVAddAccountView: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
         .onExitCommand { onTopMenuFocusRequest?() }
+        .onAppear {
+            guard let editing, server.isEmpty else { return }
+            name = editing.name
+            server = editing.server
+            username = editing.username
+        }
         .task(id: focusRequest) {
             guard !isTopMenuFocused else { return }
             await Task.yield()
@@ -131,7 +140,9 @@ struct LiveTVAddAccountView: View {
 
     private func add() {
         error = nil
-        guard let credentials = XtreamCredentials(server: server, username: username, password: password) else {
+        let effectivePassword = password.isEmpty
+            ? (editing.flatMap { LiveTVKeychain.shared.password(for: $0.id) } ?? "") : password
+        guard let credentials = XtreamCredentials(server: server, username: username, password: effectivePassword) else {
             error = LiveTVText.string("livetv.add.invalid", "Enter a server URL, username and password.")
             return
         }
@@ -141,8 +152,19 @@ struct LiveTVAddAccountView: View {
             let probe = XtreamClient(accountID: "probe", credentials: credentials, retry: .none)
             do {
                 _ = try await probe.accountInfo()
-                let account = try LiveTVAccountStore.shared.add(name: name, credentials: credentials)
-                onAdded(account)
+                if var account = editing {
+                    account.name = name.isEmpty ? account.name : name
+                    account.server = credentials.server.absoluteString
+                    account.username = credentials.username
+                    try LiveTVAccountStore.shared.update(account, password: credentials.password)
+                    // New server or login: the cached lineup belongs to the old one.
+                    try? await LiveTVStore.shared.removeAccount(account.id)
+                    await LiveTVClientRegistry.shared.remove(accountID: account.id)
+                    onAdded(account)
+                } else {
+                    let account = try LiveTVAccountStore.shared.add(name: name, credentials: credentials)
+                    onAdded(account)
+                }
             } catch let failure as XtreamError {
                 error = LiveTVErrorText.message(for: failure)
             } catch {

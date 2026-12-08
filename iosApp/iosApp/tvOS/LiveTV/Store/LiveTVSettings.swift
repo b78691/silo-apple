@@ -94,6 +94,20 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(min(max(newValue, 0), 4 * 3600), forKey: Key.dvrWindowSeconds) }
     }
 
+    static let networkBufferChoices = [0, 3, 5, 10]
+
+    /// Seconds kept between the playhead and the live edge, as a cushion for
+    /// unsteady connections (AetherEngine `liveEdgeCushionSeconds`). 0 = off.
+    var networkBufferSeconds: Int {
+        get {
+            let value = int("livetv.networkBufferSeconds", default: 0)
+            return Self.networkBufferChoices.contains(value) ? value : 0
+        }
+        set {
+            defaults.set(Self.networkBufferChoices.contains(newValue) ? newValue : 0, forKey: "livetv.networkBufferSeconds")
+        }
+    }
+
     var largeBuffer: Bool {
         get { bool(Key.largeBuffer, default: false) }
         set { defaults.set(newValue, forKey: Key.largeBuffer) }
@@ -121,8 +135,72 @@ final class LiveTVSettings: @unchecked Sendable {
 
     /// Locked groups are hidden (true) or shown blurred behind a padlock.
     var hideLockedGroups: Bool {
-        get { bool(Key.hideLockedGroups, default: false) }
+        get { bool(Key.hideLockedGroups, default: true) }
         set { defaults.set(newValue, forKey: Key.hideLockedGroups) }
+    }
+
+    // MARK: Settings screen extras
+
+    enum ChannelOrder: String, CaseIterable { case provider, name, number }
+    enum ChannelNumbering: String, CaseIterable { case provider, sequential }
+    enum GuideSource: String, CaseIterable { case providerXMLTV, perChannel, customURL }
+    /// AetherEngine's choices: hardware (Metal) when available, or software.
+    enum Deinterlacing: String, CaseIterable { case auto, software }
+
+    var showCatchUpBadges: Bool {
+        get { bool("livetv.showCatchUpBadges", default: true) }
+        set { defaults.set(newValue, forKey: "livetv.showCatchUpBadges") }
+    }
+
+    var showChannelLogos: Bool {
+        get { bool("livetv.showChannelLogos", default: true) }
+        set { defaults.set(newValue, forKey: "livetv.showChannelLogos") }
+    }
+
+    var hideChannelsWithoutGuide: Bool {
+        get { bool("livetv.hideChannelsWithoutGuide", default: false) }
+        set { defaults.set(newValue, forKey: "livetv.hideChannelsWithoutGuide") }
+    }
+
+    var openLastChannel: Bool {
+        get { bool("livetv.openLastChannel", default: true) }
+        set { defaults.set(newValue, forKey: "livetv.openLastChannel") }
+    }
+
+    var catchUpEnabled: Bool {
+        get { bool("livetv.catchUpEnabled", default: true) }
+        set { defaults.set(newValue, forKey: "livetv.catchUpEnabled") }
+    }
+
+    var channelOrder: ChannelOrder {
+        get { defaults.string(forKey: "livetv.channelOrder").flatMap(ChannelOrder.init(rawValue:)) ?? .provider }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.channelOrder") }
+    }
+
+    var channelNumbering: ChannelNumbering {
+        get { defaults.string(forKey: "livetv.channelNumbering").flatMap(ChannelNumbering.init(rawValue:)) ?? .provider }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.channelNumbering") }
+    }
+
+    var guideSource: GuideSource {
+        get { defaults.string(forKey: "livetv.guideSource").flatMap(GuideSource.init(rawValue:)) ?? .providerXMLTV }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.guideSource") }
+    }
+
+    var customXMLTVURL: String? {
+        get { defaults.string(forKey: "livetv.customXMLTVURL").flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue, forKey: "livetv.customXMLTVURL") }
+    }
+
+    var deinterlacing: Deinterlacing {
+        get { defaults.string(forKey: "livetv.deinterlacing").flatMap(Deinterlacing.init(rawValue:)) ?? .auto }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.deinterlacing") }
+    }
+
+    /// ISO 639 code, or nil for the stream's default track.
+    var preferredAudioLanguage: String? {
+        get { defaults.string(forKey: "livetv.preferredAudioLanguage") }
+        set { defaults.set(newValue, forKey: "livetv.preferredAudioLanguage") }
     }
 
     private func int(_ key: String, default value: Int) -> Int {
