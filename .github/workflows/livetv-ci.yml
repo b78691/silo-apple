@@ -238,11 +238,16 @@ jobs:
         include:
           - runner: xcode-27
             xcode: /Applications/Xcode_27.1.app
+            swift_flags: ""
+          # Xcode 26.6 gives up on two long upstream expressions that Xcode 27
+          # type-checks; raise its solver limits (no source change).
           - runner: macos-26
             xcode: /Applications/Xcode_26.6.app
+            swift_flags: "-Xfrontend -solver-expression-time-threshold=1200 -Xfrontend -solver-memory-threshold=2000000000 -Xfrontend -solver-scope-threshold=10000000"
           # Intel image: separate capacity pool when Apple-silicon runners are full.
           - runner: macos-26-intel
             xcode: /Applications/Xcode_26.6.app
+            swift_flags: "-Xfrontend -solver-expression-time-threshold=1200 -Xfrontend -solver-memory-threshold=2000000000 -Xfrontend -solver-scope-threshold=10000000"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -292,7 +297,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY='' \
             CODE_SIGN_ENTITLEMENTS='' \
-            "OTHER_SWIFT_FLAGS=\$(inherited) -Xfrontend -solver-expression-time-threshold=1200" \
+            "OTHER_SWIFT_FLAGS=\$(inherited) ${{ matrix.swift_flags }}" \
             2>&1 | tee "$RESULTS_DIR/archive.log" | grep -E "error:|\*\* ARCHIVE" || true
           test -d "$RESULTS_DIR/SiloTV.xcarchive/Products/Applications/SiloTV.app"
 
