@@ -22,6 +22,7 @@ struct LiveTVGuideView: View {
     var onWatch: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void = { _, _, _ in }
 
     @FocusState private var focus: LiveTVGuideFocus?
+    @State private var showMore = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
 
@@ -89,13 +90,47 @@ struct LiveTVGuideView: View {
 
     // MARK: Hero
 
-    private var hero: some View {
+    private var heroView: LiveTVGuideHero {
         LiveTVGuideHero(model: model, focus: $focus) { channel, programme, fromStart in
             onWatch(channel, programme, fromStart)
         }
-        .padding(.horizontal, G.pageMargin)
-        .frame(width: 1920)
-        .padding(.top, G.heroTop)
+    }
+
+    private var hero: some View {
+        ZStack(alignment: .topLeading) {
+            heroView
+                .padding(.horizontal, G.pageMargin)
+                .frame(width: 1920)
+                .padding(.top, G.heroTop)
+            // Watch Live, Start Over, ★, ⋯ as a full-width focus section, so
+            // Up from any toolbar button (even those under the preview tile)
+            // lands on them.
+            heroView.actionsRow { showMore = true }
+                .padding(.horizontal, G.pageMargin)
+                .frame(width: 1920, height: 64, alignment: .leading)
+                .contentShape(Rectangle())
+                .focusSection()
+                .padding(.top, G.heroTop + G.heroHeight - 64)
+        }
+        .confirmationDialog(LiveTVText.more, isPresented: $showMore) {
+            if let channel = model.heroChannel {
+                Button(model.isFavourite(channel)
+                       ? LiveTVText.string("livetv.more.unfavourite", "Remove from Favourites")
+                       : LiveTVText.string("livetv.more.favourite", "Add to Favourites")) {
+                    model.toggleFavourite(channel)
+                }
+            }
+            Button(LiveTVText.jumpToNow) { Task { await model.jumpToNow() } }
+            if !isOverlay {
+                Button(LiveTVText.string("livetv.more.refresh", "Refresh Channels & Guide")) {
+                    Task {
+                        _ = await LiveTVSyncService.shared.refreshNow(accountID: model.source.accountID)
+                        await model.load(preferredCategoryID: model.selectedCategoryID)
+                    }
+                }
+                Button(LiveTVText.settings) { onOpenSettings() }
+            }
+        }
     }
 
     // MARK: Toolbar

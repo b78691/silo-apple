@@ -65,7 +65,8 @@ struct LiveTVGuideHero: View {
                 .padding(.top, 16)
 
             Spacer(minLength: 0)
-            actions(channel: channel, programme: programme)
+            // The action row is drawn by LiveTVGuideView as a full-width layer.
+            Color.clear.frame(height: 64)
         }
     }
 
@@ -106,7 +107,7 @@ struct LiveTVGuideHero: View {
     }
 
     @ViewBuilder
-    private func actions(channel: LiveTVChannel?, programme: LiveTVProgramme?) -> some View {
+    func actions(channel: LiveTVChannel?, programme: LiveTVProgramme?, onMore: @escaping () -> Void) -> some View {
         let status = self.status ?? .live
         HStack(spacing: 14) {
             Button {
@@ -145,14 +146,20 @@ struct LiveTVGuideHero: View {
             .focused(focus, equals: .hero("favourite"))
             .accessibilityLabel(LiveTVText.favouriteChannel)
 
-            Button {} label: {
+            Button(action: onMore) {
                 LiveTVRoundIcon(systemImage: "ellipsis")
             }
             .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.12), foreground: .white))
             .focused(focus, equals: .hero("more"))
             .accessibilityLabel(LiveTVText.more)
+            Spacer(minLength: 0)
         }
-        .focusSection()
+    }
+
+    /// The action row on its own, for the guide to place as a full-width
+    /// focus section (see `LiveTVGuideView.heroActions`).
+    func actionsRow(onMore: @escaping () -> Void) -> some View {
+        actions(channel: model.heroChannel, programme: model.heroProgramme, onMore: onMore)
     }
 
     // MARK: Preview tile
