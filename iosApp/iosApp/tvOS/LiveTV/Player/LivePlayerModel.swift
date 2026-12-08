@@ -216,11 +216,13 @@ final class LivePlayerModel {
         return options
     }
 
-    private func loadCurrent() {
+    /// Opens the current channel. A reconnect keeps its retry count, so the
+    /// 2 s, 8 s, 30 s backoff still ends; anything else starts afresh.
+    private func loadCurrent(isReconnect: Bool = false) {
         guard let engine else { return }
         loadTask?.cancel()
         phase = .starting
-        reconnectAttempt = 0
+        if !isReconnect { reconnectAttempt = 0 }
         let channel = self.channel
         loadTask = Task { [weak self] in
             guard let self else { return }
@@ -311,7 +313,7 @@ final class LivePlayerModel {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
             guard let self, !Task.isCancelled else { return }
-            if !engine.retryLiveSourceRecovery() { self.loadCurrent() }
+            if !engine.retryLiveSourceRecovery() { self.loadCurrent(isReconnect: true) }
         }
     }
 

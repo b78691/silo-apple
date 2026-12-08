@@ -171,12 +171,18 @@ struct LiveTVAddAccountView: View {
             do {
                 _ = try await probe.accountInfo()
                 if var account = editing {
+                    let loginChanged = account.server != credentials.server.absoluteString
+                        || account.username != credentials.username
                     account.name = name.isEmpty ? account.name : name
                     account.server = credentials.server.absoluteString
                     account.username = credentials.username
                     try LiveTVAccountStore.shared.update(account, password: credentials.password)
-                    // New server or login: the cached lineup belongs to the old one.
-                    try? await LiveTVStore.shared.removeAccount(account.id)
+                    if loginChanged {
+                        // New server or login: the cached lineup belongs to the old one.
+                        await LiveTVSyncService.shared.cancel(accountID: account.id)
+                        try? await LiveTVStore.shared.removeAccount(account.id)
+                    }
+                    // The next request uses the new details.
                     await LiveTVClientRegistry.shared.remove(accountID: account.id)
                     onAdded(account)
                 } else {
