@@ -71,7 +71,13 @@ jobs:
         working-directory: iosApp
         run: |
           mkdir -p "$RESULTS_DIR"
-          status=0
+          # Ad-hoc signed, not CODE_SIGNING_ALLOWED=NO: an unsigned app has no
+          # keychain entitlements, so every keychain-backed test fails with
+          # errSecMissingEntitlement (-34018). The simulator accepts ad-hoc
+          # signatures with the app's own entitlements and no team.
+          # Per-test time limits turn a hung test into a failure instead of
+          # a stalled job.
+          set -o pipefail
           xcodebuild test \
             -project Silo.xcodeproj \
             -scheme SiloTV \
@@ -81,12 +87,16 @@ jobs:
             -clonedSourcePackagesDirPath "$PACKAGES_DIR" \
             -onlyUsePackageVersionsFromResolvedFile \
             -resultBundlePath "$RESULTS_DIR/SiloTV.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 300 \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
             COMPILER_INDEX_STORE_ENABLE=NO \
-            > "$RESULTS_DIR/SiloTV-xcodebuild.log" 2>&1 || status=$?
-          grep -E "error:|\*\* (BUILD|TEST)|Executed [0-9]+ test" "$RESULTS_DIR/SiloTV-xcodebuild.log" | sort -u | tail -80 || true
-          echo "xcodebuild exit status: $status"
-          exit "$status"
+            2>&1 | tee "$RESULTS_DIR/SiloTV-xcodebuild.log" \
+            | grep --line-buffered -E "error:|\*\* (BUILD|TEST)|Test Suite '.*' (passed|failed)|Test Case .* failed|Executed [0-9]+ test|Restarting after unexpected exit"
 
       - name: Test summary
         if: always()
