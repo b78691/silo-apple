@@ -1,12 +1,17 @@
 #if os(tvOS)
 import SwiftUI
 
-/// The Live TV tab's page: the guide for the first account, Live TV
-/// Settings, or the Add Xtream Account form when there is no account yet.
+/// The Live TV tab's page: the active account's guide, Live TV Settings, or
+/// the Add Xtream Account form when there is no account yet.
 ///
-/// Syncs run in the background (`LiveTVSyncService`); the guide re-reads the
-/// cache when `LiveTVSyncMonitor` says the lineup or the guide changed, so a
-/// sync never blocks the screen and never resets where the user is.
+/// Syncs run in the background (`LiveTVSyncService`, one account at a
+/// time); the guide re-reads the cache when `LiveTVSyncMonitor` says the
+/// lineup or the guide changed, so a sync never blocks the screen and never
+/// resets where the user is.
+///
+/// With several accounts the guide shows one at a time (the switcher in its
+/// toolbar). The active account's guide and the one before it stay loaded,
+/// so switching back and forth between two providers is instant.
 struct LiveTVRootView: View {
     var focusRequest: Int = 0
     var isTopMenuFocused: Bool = false
@@ -15,7 +20,10 @@ struct LiveTVRootView: View {
     enum Screen: Equatable { case guide, settings, addAccount, editAccount(LiveTVAccount) }
 
     @State private var accounts = LiveTVAccountStore.shared.accounts
-    @State private var model: LiveTVGuideModel?
+    @State private var activeID = LiveTVAccountStore.shared.activeAccount?.id
+    /// Loaded guides by account: the active one and the one before it.
+    @State private var models: [String: LiveTVGuideModel] = [:]
+    @State private var recentModelIDs: [String] = []
     @State private var isOpening = false
     @State private var playback: LiveTVPlaybackRequest?
     @State private var screen: Screen = .guide
@@ -23,6 +31,8 @@ struct LiveTVRootView: View {
     /// Bumped to hand focus back into the guide after leaving Settings.
     @State private var guideFocus = 0
     private let monitor = LiveTVSyncMonitor.shared
+
+    private var model: LiveTVGuideModel? { activeID.flatMap { models[$0] } }
 
     var body: some View {
         Group {
@@ -33,7 +43,11 @@ struct LiveTVRootView: View {
                     onBack: { returnToGuide() },
                     onAddAccount: { screen = .addAccount },
                     onEditAccount: { screen = .editAccount($0) },
-                    onAccountRemoved: { accountRemoved() }
+                    onAccountRemoved: { accountRemoved() },
+                    onShowAccount: { id in
+                        switchAccount(to: id)
+                        returnToGuide()
+                    }
                 )
             case .addAccount, .editAccount:
                 LiveTVAddAccountView(
@@ -41,15 +55,21 @@ struct LiveTVRootView: View {
                     focusRequest: focusRequest,
                     isTopMenuFocused: isTopMenuFocused,
                     onTopMenuFocusRequest: { screen = accounts.isEmpty ? .guide : .settings },
-                    onAdded: { _ in accountsChanged() }
+                    onAdded: { accountAdded($0) }
                 )
             case .guide:
                 guide
             }
         }
-        .task { await open() }
-        .onChange(of: monitor.lineupRevision(model?.source.accountID)) { _, _ in reloadGuide() }
-        .onChange(of: monitor.guideRevision(model?.source.accountID)) { _, _ in reloadGuide() }
+        .task {
+            settingsModel.activeAccountID = activeID
+            await open()
+        }
+        .onChange(of: activeID) { _, id in settingsModel.activeAccountID = id }
+        .onChange(of: monitor.lineupRevision(activeID)) { _, _ in reloadGuide() }
+        .onChange(of: monitor.guideRevision(activeID)) { _, _ in reloadGuide() }
+        // Back from the player: Recent has a new first channel.
+        .onChange(of: playback == nil) { _, closed in if closed { reloadGuide() } }
     }
 
     @ViewBuilder
@@ -61,11 +81,16 @@ struct LiveTVRootView: View {
                 isTopMenuFocused: isTopMenuFocused,
                 onTopMenuFocusRequest: onTopMenuFocusRequest,
                 onOpenSettings: { screen = .settings },
+                accounts: accounts,
+                onSwitchAccount: { switchAccount(to: $0) },
                 onWatch: { channel, programme, fromStart in
                     playback = LiveTVPlaybackRequest.make(channel: channel, programme: programme,
                                                           fromStart: fromStart, lineup: model.channels)
                 }
             )
+            // One guide per account: a switch gives the guide a fresh view
+            // (focus state and all) for the other account's model.
+            .id(model.source.accountID)
             .fullScreenCover(item: $playback) { request in
                 LivePlayerScreen(request: request, guideModel: model) { playback = nil }
             }
@@ -74,7 +99,7 @@ struct LiveTVRootView: View {
                 focusRequest: focusRequest,
                 isTopMenuFocused: isTopMenuFocused,
                 onTopMenuFocusRequest: onTopMenuFocusRequest,
-                onAdded: { _ in accountsChanged() }
+                onAdded: { accountAdded($0) }
             )
         } else {
             LiveTVTokens.backgroundGradient
@@ -97,11 +122,34 @@ struct LiveTVRootView: View {
         Task { await model.reload() }
     }
 
-    /// An account was added or edited: show its guide.
-    private func accountsChanged() {
+    // MARK: Accounts
+
+    /// The guide's account switcher, or Settings' "Show in Guide".
+    private func switchAccount(to id: String) {
+        guard id != activeID, accounts.contains(where: { $0.id == id }) else { return }
+        LiveTVAccountStore.shared.setActiveAccount(id)
+        activeID = id
+        guideFocus += 1
+        if let cached = models[id] {
+            // Instant: the cached guide shows at once, then catches up with
+            // any sync that finished while it was in the background.
+            noteUsed(id)
+            Task { await cached.reload() }
+            startSync(accountID: id)
+        } else {
+            Task { await open() }
+        }
+    }
+
+    /// An account was added (it becomes the one shown) or edited (its cached
+    /// guide may belong to the old login).
+    private func accountAdded(_ account: LiveTVAccount) {
         accounts = LiveTVAccountStore.shared.accounts
-        model = nil
+        models[account.id] = nil
+        LiveTVAccountStore.shared.setActiveAccount(account.id)
+        activeID = account.id
         screen = .guide
+        guideFocus += 1
         settingsModel.loadAccounts()
         Task { await open() }
     }
@@ -109,7 +157,11 @@ struct LiveTVRootView: View {
     /// Settings removed an account. Stay in Settings unless none is left.
     private func accountRemoved() {
         accounts = LiveTVAccountStore.shared.accounts
-        if model?.source.accountID != accounts.first?.id { model = nil }
+        let ids = Set(accounts.map(\.id))
+        models = models.filter { ids.contains($0.key) }
+        recentModelIDs.removeAll { !ids.contains($0) }
+        if let activeID, ids.contains(activeID) { return }
+        activeID = LiveTVAccountStore.shared.activeAccount?.id
         if accounts.isEmpty {
             screen = .guide
         } else {
@@ -117,21 +169,30 @@ struct LiveTVRootView: View {
         }
     }
 
-    /// Loads the first account's guide from the cache. One load at a time;
-    /// if the account list changed meanwhile, the new first account loads.
+    /// Keeps the guides of the two most recently shown accounts loaded and
+    /// lets the others go (each holds its rows' listings in memory).
+    private func noteUsed(_ id: String) {
+        recentModelIDs.removeAll { $0 == id }
+        recentModelIDs.insert(id, at: 0)
+        for stale in recentModelIDs.dropFirst(2) { models[stale] = nil }
+        recentModelIDs = Array(recentModelIDs.prefix(2))
+    }
+
+    /// Loads the active account's guide from the cache. One load at a time;
+    /// if the active account changed meanwhile, that one loads next.
     private func open() async {
         guard !isOpening else { return }
         isOpening = true
         defer { isOpening = false }
-        while model == nil, let account = accounts.first {
-            let guide = LiveTVGuideModel(source: LiveTVStoreGuideSource(accountID: account.id))
+        while let id = activeID, models[id] == nil, accounts.contains(where: { $0.id == id }) {
+            let guide = LiveTVGuideModel(source: LiveTVStoreGuideSource(accountID: id))
             await guide.load()
-            if Task.isCancelled || model != nil { return }
-            if accounts.first?.id == account.id {
-                model = guide
-                startSync(accountID: account.id)
-                await openLastChannel(accountID: account.id, guide: guide)
-            }
+            if Task.isCancelled { return }
+            guard activeID == id, models[id] == nil else { continue }
+            models[id] = guide
+            noteUsed(id)
+            startSync(accountID: id)
+            await openLastChannel(accountID: id, guide: guide)
         }
     }
 

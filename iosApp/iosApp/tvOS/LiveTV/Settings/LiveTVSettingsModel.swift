@@ -26,6 +26,13 @@ final class LiveTVSettingsModel {
     }
 
     var section: Section = .accounts
+    /// The account the guide shows; the per-account rows (groups, order,
+    /// locks, Refresh Guide Now) act on it.
+    var activeAccountID: String?
+
+    var activeSummary: AccountSummary? {
+        summaries.first { $0.id == activeAccountID } ?? summaries.first
+    }
     private(set) var summaries: [AccountSummary] = []
     /// The outcome of the last Refresh Now, per account, shown for a while.
     private(set) var refreshMessages: [String: String] = [:]
@@ -163,16 +170,16 @@ final class LiveTVSettingsModel {
         switch section {
         case .accounts:
             let n = summaries.count
-            let active = summaries.first?.status.status ?? (demo ? "Active" : nil)
+            let active = activeSummary?.status.status ?? (demo ? "Active" : nil)
             let providers = n == 1 ? LiveTVText.string("livetv.settings.oneProvider", "1 provider")
                 : LiveTVText.string("livetv.settings.providers", "\(n) providers")
             return [providers, active].compactMap { $0 }.joined(separator: " · ")
         case .guide:
-            let updated = summaries.first?.status.lastEPGSync.map { LiveTVGuideFormat.clock($0) } ?? (demo ? "07:02" : nil)
+            let updated = activeSummary?.status.lastEPGSync.map { LiveTVGuideFormat.clock($0) } ?? (demo ? "07:02" : nil)
             return LiveTVText.string("livetv.settings.guideSub", "Provider EPG") + (updated.map { " · " + LiveTVText.string("livetv.settings.updated", "updated \($0)") } ?? "")
         case .channels:
-            let total = summaries.first?.groupCount ?? 0
-            let hidden = summaries.first.map { hiddenCount($0.id) } ?? 0
+            let total = activeSummary?.groupCount ?? 0
+            let hidden = activeSummary.map { hiddenCount($0.id) } ?? 0
             return LiveTVText.string("livetv.settings.groupsShown", "\(max(total - hidden, 0)) of \(total) groups shown")
         case .playback:
             let format = settings.streamFormat == .hls ? "HLS" : "MPEG-TS"

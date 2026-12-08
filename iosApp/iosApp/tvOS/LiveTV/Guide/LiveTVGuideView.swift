@@ -19,10 +19,14 @@ struct LiveTVGuideView: View {
     var isTopMenuFocused: Bool = false
     var onTopMenuFocusRequest: (() -> Void)?
     var onOpenSettings: () -> Void = {}
+    /// Every account: with two or more, the toolbar offers a switcher.
+    var accounts: [LiveTVAccount] = []
+    var onSwitchAccount: ((String) -> Void)?
     var onWatch: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void = { _, _, _ in }
 
     @FocusState private var focus: LiveTVGuideFocus?
     @State private var showMore = false
+    @State private var showAccounts = false
     /// A locked group waiting for the parental PIN.
     @State private var pinCategory: LiveTVGuideCategory?
     private let monitor = LiveTVSyncMonitor.shared
@@ -175,6 +179,10 @@ struct LiveTVGuideView: View {
                 syncStatus(activity)
             }
 
+            if showsAccountSwitcher {
+                accountSwitcher
+            }
+
             Button {
                 Task { await model.jumpToNow() }
             } label: {
@@ -255,6 +263,39 @@ struct LiveTVGuideView: View {
             .padding(.leading, G.pageMargin)
             .padding(.top, G.toolbarTop)
             .zIndex(9)
+    }
+
+    // MARK: Account switcher
+
+    private var showsAccountSwitcher: Bool { !isOverlay && accounts.count > 1 && onSwitchAccount != nil }
+
+    private var currentAccountName: String {
+        accounts.first { $0.id == model.source.accountID }?.name ?? ""
+    }
+
+    /// The account the guide shows; Select lists the others.
+    private var accountSwitcher: some View {
+        Button { showAccounts = true } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "person.2.fill").font(.system(size: 18, weight: .semibold))
+                Text(currentAccountName).font(.liveTV(21, .semibold)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 14, weight: .bold)).opacity(0.7)
+            }
+            .padding(.horizontal, 22)
+            .frame(height: G.toolbarHeight)
+        }
+        .buttonStyle(LiveTVFocusStyle(foreground: .white))
+        .focused($focus, equals: .toolbar("account"))
+        .accessibilityLabel(Text(LiveTVText.string("livetv.guide.switchAccount", "Switch account")))
+        .accessibilityValue(Text(currentAccountName))
+        .confirmationDialog(LiveTVText.string("livetv.guide.switchAccount", "Switch account"),
+                            isPresented: $showAccounts, titleVisibility: .visible) {
+            ForEach(accounts) { account in
+                Button(account.id == model.source.accountID ? "✓ " + account.name : account.name) {
+                    onSwitchAccount?(account.id)
+                }
+            }
+        }
     }
 
     /// "Updating channels…" / "Loading TV guide · 40%" while a sync runs.

@@ -5,6 +5,8 @@ import Foundation
 struct LiveTVGuideCategory: Identifiable, Hashable, Sendable {
     enum Kind: Hashable, Sendable {
         case favourites
+        /// Channels watched lately, newest first (shown once there is one).
+        case recent
         case all
         case provider(String)
     }
@@ -17,6 +19,7 @@ struct LiveTVGuideCategory: Identifiable, Hashable, Sendable {
     var id: String {
         switch kind {
         case .favourites: return "★favourites"
+        case .recent: return "★recent"
         case .all: return "★all"
         case .provider(let id): return id
         }
@@ -59,26 +62,28 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
             id: \.id
         )
         let hidden = accounts.hiddenCategories(accountID)
-        var locked = accounts.lockedCategories(accountID)
-        if settings.lockAdultGroups {
-            for category in provider where Self.looksAdult(category.name) { locked.insert(category.id) }
-        }
+        let locked = lockedCategoryIDs(provider)
         var counts = Dictionary(provider.map { ($0.id, $0.channelCount) }, uniquingKeysWith: { first, _ in first })
         var total = (try? await store.channelCount(accountID: accountID)) ?? 0
-        var favourites = accounts.favourites(accountID).count
-        if settings.hideChannelsWithoutGuide {
-            // Count only what the rows will show.
-            let all = (try? await store.allChannels(accountID: accountID)) ?? []
-            let shown = await withGuide(all)
-            counts = Dictionary(grouping: shown, by: { $0.categoryID ?? "" }).mapValues(\.count)
-            total = shown.count
-            let shownIDs = Set(shown.map(\.streamID))
-            favourites = accounts.favourites(accountID).filter { shownIDs.contains($0) }.count
+        if settings.hideChannelsWithoutGuide || !locked.isEmpty || settings.lockAdultGroups {
+            // Count only what the rows will show: without listings hidden,
+            // and locked channels kept out of All Channels.
+            var all = (try? await store.allChannels(accountID: accountID)) ?? []
+            if settings.hideChannelsWithoutGuide {
+                all = await withGuide(all)
+                counts = Dictionary(grouping: all, by: { $0.categoryID ?? "" }).mapValues(\.count)
+            }
+            total = all.filter { !isLocked($0, locked) }.count
         }
+        let favourites = await channels(streamIDs: accounts.favourites(accountID), locked: locked).count
+        let recent = await channels(streamIDs: accounts.recentChannels(accountID), locked: locked).count
         var result = [
             LiveTVGuideCategory(kind: .favourites, name: LiveTVText.favourites, count: favourites, isLocked: false),
-            LiveTVGuideCategory(kind: .all, name: LiveTVText.allChannels, count: total, isLocked: false),
         ]
+        if recent > 0 {
+            result.append(LiveTVGuideCategory(kind: .recent, name: LiveTVText.recent, count: recent, isLocked: false))
+        }
+        result.append(LiveTVGuideCategory(kind: .all, name: LiveTVText.allChannels, count: total, isLocked: false))
         for category in provider where !hidden.contains(category.id) {
             let isLocked = locked.contains(category.id)
             if isLocked && settings.hideLockedGroups { continue }
@@ -89,20 +94,52 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
     }
 
     /// A group's rows, with the Channels settings applied: hide channels
-    /// without listings, sort, and number.
+    /// without listings, sort, and number. Favourites, Recent and All
+    /// Channels leave out channels of locked groups (and adult channels
+    /// while adult groups are locked), so a lock can't be walked around.
     func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel] {
         guard !category.isLocked else { return [] }
         var list: [LiveTVChannel]
+        var order = settings.channelOrder
         switch category.kind {
         case .favourites:
-            list = (try? await store.channels(accountID: accountID, streamIDs: accounts.favourites(accountID))) ?? []
+            list = await channels(streamIDs: accounts.favourites(accountID), locked: lockedCategoryIDs())
+        case .recent:
+            list = await channels(streamIDs: accounts.recentChannels(accountID), locked: lockedCategoryIDs())
+            order = .provider // newest first, whatever the sort setting
         case .all:
-            list = (try? await store.allChannels(accountID: accountID)) ?? []
+            let locked = await lockedCategoryIDs()
+            list = ((try? await store.allChannels(accountID: accountID)) ?? []).filter { !isLocked($0, locked) }
         case .provider(let id):
             list = (try? await store.channels(accountID: accountID, categoryID: id)) ?? []
         }
         if settings.hideChannelsWithoutGuide { list = await withGuide(list) }
-        return Self.arranged(list, order: settings.channelOrder, numbering: settings.channelNumbering)
+        return Self.arranged(list, order: order, numbering: settings.channelNumbering)
+    }
+
+    private func channels(streamIDs: [Int], locked: Set<String>) async -> [LiveTVChannel] {
+        guard !streamIDs.isEmpty else { return [] }
+        let list = (try? await store.channels(accountID: accountID, streamIDs: streamIDs)) ?? []
+        return list.filter { !isLocked($0, locked) }
+    }
+
+    /// Locked groups: the user's, plus adult groups by name while that lock is on.
+    private func lockedCategoryIDs(_ provider: [LiveTVCategory]) -> Set<String> {
+        var locked = accounts.lockedCategories(accountID)
+        if settings.lockAdultGroups {
+            for category in provider where Self.looksAdult(category.name) { locked.insert(category.id) }
+        }
+        return locked
+    }
+
+    private func lockedCategoryIDs() async -> Set<String> {
+        guard settings.lockAdultGroups else { return accounts.lockedCategories(accountID) }
+        return lockedCategoryIDs((try? await store.categories(accountID: accountID)) ?? [])
+    }
+
+    private func isLocked(_ channel: LiveTVChannel, _ locked: Set<String>) -> Bool {
+        if settings.lockAdultGroups && channel.isAdult { return true }
+        return channel.categoryID.map(locked.contains) ?? false
     }
 
     /// Sorts by the Channel order setting ("Provider" keeps the provider's

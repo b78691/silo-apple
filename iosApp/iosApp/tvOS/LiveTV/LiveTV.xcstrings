@@ -430,6 +430,17 @@
         }
       }
     },
+    "livetv.guide.recent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent"
+          }
+        }
+      }
+    },
     "livetv.guide.settings" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -437,6 +448,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Live TV Settings"
+          }
+        }
+      }
+    },
+    "livetv.guide.switchAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch account"
           }
         }
       }
@@ -1310,6 +1332,28 @@
         }
       }
     },
+    "livetv.player.previous" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous channel"
+          }
+        }
+      }
+    },
+    "livetv.player.showControls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show playback controls"
+          }
+        }
+      }
+    },
     "livetv.player.swipe" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1794,6 +1838,17 @@
         }
       }
     },
+    "livetv.settings.inGuide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IN GUIDE"
+          }
+        }
+      }
+    },
     "livetv.settings.justNow" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2234,6 +2289,17 @@
         }
       }
     },
+    "livetv.settings.showInGuide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Guide"
+          }
+        }
+      }
+    },
     "livetv.settings.software" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2461,6 +2527,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Downloading TV guide…"
+          }
+        }
+      }
+    },
+    "livetv.sync.queued" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for another account…"
           }
         }
       }

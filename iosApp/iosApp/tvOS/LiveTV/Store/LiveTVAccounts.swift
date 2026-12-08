@@ -26,7 +26,13 @@ final class LiveTVAccountStore: @unchecked Sendable {
         static func lockedCategories(_ id: String) -> String { "livetv.lockedCategories.\(id)" }
         static func hiddenCategories(_ id: String) -> String { "livetv.hiddenCategories.\(id)" }
         static func categoryOrder(_ id: String) -> String { "livetv.categoryOrder.\(id)" }
+        static func recentChannels(_ id: String) -> String { "livetv.recentChannels.\(id)" }
+        static func lastCategory(_ id: String) -> String { "livetv.lastCategory.\(id)" }
+        static let activeAccount = "livetv.activeAccount"
     }
+
+    /// Channels kept in Recent, newest first.
+    static let recentCapacity = 20
 
     init(settings: LiveTVSettings = .shared, keychain: LiveTVKeychain = .shared) {
         defaults = settings.defaults
@@ -39,6 +45,29 @@ final class LiveTVAccountStore: @unchecked Sendable {
               let accounts = try? JSONDecoder().decode([LiveTVAccount].self, from: data)
         else { return [] }
         return accounts
+    }
+
+    /// The account the guide shows: the one picked last, else the first.
+    var activeAccount: LiveTVAccount? {
+        let list = accounts
+        let id = defaults.string(forKey: Key.activeAccount)
+        return list.first { $0.id == id } ?? list.first
+    }
+
+    func setActiveAccount(_ accountID: String) {
+        defaults.set(accountID, forKey: Key.activeAccount)
+    }
+
+    /// An account already added for this server and username, if any (the
+    /// same login twice would share one provider connection limit and sync
+    /// everything twice).
+    func existingAccount(for credentials: XtreamCredentials, excluding id: String? = nil) -> LiveTVAccount? {
+        // Both sides are normalised: `server` is stored as the credentials' URL.
+        accounts.first { account in
+            account.id != id
+                && account.server.lowercased() == credentials.server.absoluteString.lowercased()
+                && account.username == credentials.username
+        }
     }
 
     func credentials(for account: LiveTVAccount) -> XtreamCredentials? {
@@ -74,7 +103,35 @@ final class LiveTVAccountStore: @unchecked Sendable {
         defaults.removeObject(forKey: Key.lockedCategories(accountID))
         defaults.removeObject(forKey: Key.hiddenCategories(accountID))
         defaults.removeObject(forKey: Key.categoryOrder(accountID))
+        defaults.removeObject(forKey: Key.recentChannels(accountID))
+        defaults.removeObject(forKey: Key.lastCategory(accountID))
         defaults.removeObject(forKey: LiveTVSettings.lastChannelKey(accountID))
+        if defaults.string(forKey: Key.activeAccount) == accountID {
+            defaults.removeObject(forKey: Key.activeAccount)
+        }
+    }
+
+    // MARK: Recent channels and the last group
+
+    /// Channels watched on the account, newest first.
+    func recentChannels(_ accountID: String) -> [Int] {
+        defaults.array(forKey: Key.recentChannels(accountID)) as? [Int] ?? []
+    }
+
+    /// Puts a channel at the front of Recent (once, capped).
+    func noteWatched(_ streamID: Int, accountID: String) {
+        var list = recentChannels(accountID).filter { $0 != streamID }
+        list.insert(streamID, at: 0)
+        defaults.set(Array(list.prefix(Self.recentCapacity)), forKey: Key.recentChannels(accountID))
+    }
+
+    /// The group the guide showed last on the account.
+    func lastCategory(_ accountID: String) -> String? {
+        defaults.string(forKey: Key.lastCategory(accountID))
+    }
+
+    func setLastCategory(_ categoryID: String, accountID: String) {
+        defaults.set(categoryID, forKey: Key.lastCategory(accountID))
     }
 
     // MARK: Favourites, locked and hidden groups

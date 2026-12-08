@@ -135,10 +135,10 @@ final class LiveTVTestWorld {
     }
 
     @discardableResult
-    func addAccount() throws -> LiveTVAccount {
-        let credentials = XtreamCredentials(server: "http://line.provider.tv:8080", username: "silo_user",
+    func addAccount(username: String = "silo_user", name: String = "Home Provider") throws -> LiveTVAccount {
+        let credentials = XtreamCredentials(server: "http://line.provider.tv:8080", username: username,
                                             password: "p@ss+word")!
-        return try accounts.add(name: "Home Provider", credentials: credentials, now: now)
+        return try accounts.add(name: name, credentials: credentials, now: now)
     }
 
     /// A healthy provider with `channels` channels across `categories` groups

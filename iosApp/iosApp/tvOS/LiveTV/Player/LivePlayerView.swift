@@ -2,6 +2,7 @@
 import AetherEngine
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// The live player (designs 03 and 04): video, the channel badge and clock,
 /// the programme scrubber and the transport row. Up/Down swipes or clicks
@@ -12,7 +13,9 @@ struct LivePlayerView: View {
     var guideModel: LiveTVGuideModel? = nil
     var onClose: () -> Void
 
-    enum Control: Hashable { case back, playPause, forward, live, guide, channels, menu, close }
+    /// `catcher` is the invisible full-screen focus owner while the controls
+    /// are hidden.
+    enum Control: Hashable { case catcher, back, playPause, forward, live, previous, guide, channels, menu, close }
     enum Overlay: Equatable { case guide, channels, menu }
     @FocusState private var focus: Control?
     @State private var hideTask: Task<Void, Never>?
@@ -20,15 +23,16 @@ struct LivePlayerView: View {
     @State private var guideFocusToken = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var showMenu: Bool { overlay == .menu }
-
     var body: some View {
         ZStack(alignment: .topLeading) {
             video
+            hiddenControlsCatcher
             scrim.opacity(model.controlsVisible && overlay == nil ? 1 : 0)
             topBar.opacity((model.controlsVisible || model.statsVisible) && overlay == nil ? 1 : 0)
-            bottom.opacity(model.controlsVisible && overlay == nil ? 1 : 0)
-                .disabled(overlay != nil)
+            // Hidden controls are switched off as well as faded, so focus
+            // can't stay on an invisible button.
+            bottom.opacity(controlsShown ? 1 : 0)
+                .disabled(!controlsShown)
             overlayLayer
             if model.statsVisible && overlay != .guide && overlay != .channels {
                 LiveStatsHUD(model: model)
@@ -37,23 +41,13 @@ struct LivePlayerView: View {
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
                     .transition(.opacity)
             }
-            if !model.controlsVisible && overlay == nil {
-                // A focus owner while the controls are hidden: any click shows them.
-                Color.clear
-                    .contentShape(Rectangle())
-                    .focusable()
-                    .focusEffectDisabled()
-                    .onMoveCommand { direction in
-                        switch direction {
-                        case .up: model.zap(-1)
-                        case .down: model.zap(1)
-                        default: showControls()
-                        }
-                    }
-                    .onTapGesture { showControls() }
-            }
-            LiveTVSwipeCatcher(isActive: !model.controlsVisible && overlay == nil) { up in model.zap(up ? -1 : 1) }
-                .frame(width: 0, height: 0)
+            LiveTVRemoteTouchCatcher(
+                swipesActive: !model.controlsVisible && overlay == nil,
+                restActive: overlay == nil,
+                onSwipe: { up in model.zap(up ? -1 : 1) },
+                onRest: { fingerRested() }
+            )
+            .frame(width: 0, height: 0)
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .background(Color.black)
@@ -71,8 +65,59 @@ struct LivePlayerView: View {
             focus = .playPause
             scheduleHide()
         }
-        .onDisappear { model.stop() }
+        .onDisappear {
+            hideTask?.cancel()
+            model.stop()
+        }
         .onChange(of: focus) { _, _ in scheduleHide() }
+        .onChange(of: model.controlsVisible) { _, visible in
+            // Hiding (timer, Menu) hands focus to the catcher, so the next
+            // click or touch reaches it; showing puts it on Play/Pause.
+            moveFocus(to: visible ? .playPause : .catcher)
+        }
+        .onChange(of: model.phase) { _, phase in
+            // Paused, the controls stay; playing again, the countdown restarts.
+            if phase == .playing, model.controlsVisible { scheduleHide() }
+        }
+    }
+
+    private var controlsShown: Bool { model.controlsVisible && overlay == nil }
+
+    /// While the controls are hidden this full-screen layer holds focus:
+    /// a click or Left/Right shows the controls, Up/Down changes channel.
+    /// Always in the hierarchy (switched off while the controls show), so
+    /// focus can be handed to it in the same update that hides them.
+    private var hiddenControlsCatcher: some View {
+        Color.clear
+            .frame(width: 1920, height: 1080)
+            .contentShape(Rectangle())
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focus, equals: .catcher)
+            .onMoveCommand { direction in
+                switch direction {
+                case .up: model.zap(-1)
+                case .down: model.zap(1)
+                default: showControls()
+                }
+            }
+            .onTapGesture { showControls() }
+            .disabled(model.controlsVisible || overlay != nil)
+            .accessibilityLabel(Text(LiveTVText.string("livetv.player.showControls", "Show playback controls")))
+    }
+
+    /// A finger resting on the remote's touch surface: brings the controls
+    /// back, or keeps them up while they show.
+    private func fingerRested() {
+        if model.controlsVisible { scheduleHide() } else { showControls() }
+    }
+
+    /// Focus moves after the update that enables its target has landed.
+    private func moveFocus(to target: Control) {
+        Task { @MainActor in
+            await Task.yield()
+            focus = target
+        }
     }
 
     // MARK: Overlays
@@ -128,7 +173,7 @@ struct LivePlayerView: View {
     private func closeOverlay() {
         overlay = nil
         model.controlsVisible = true
-        focus = .playPause
+        moveFocus(to: .playPause)
         scheduleHide()
     }
 
@@ -295,6 +340,13 @@ struct LivePlayerView: View {
             }
             Spacer()
             HStack(spacing: 12) {
+                // Back to the channel watched before (Recent's previous entry).
+                roundButton("arrow.uturn.backward", .previous,
+                            label: previousLabel) {
+                    model.playPrevious()
+                }
+                .opacity(model.previousChannel == nil ? 0.35 : 1)
+                .disabled(model.previousChannel == nil)
                 pillButton("rectangle.split.3x1", LiveTVText.string("livetv.player.guide", "Guide"), .guide) { open(.guide) }
                 pillButton("list.bullet", LiveTVText.string("livetv.player.channels", "Channels"), .channels) { open(.channels) }
                 pillButton("slider.horizontal.3", LiveTVText.string("livetv.player.menu", "Playback Menu"), .menu) {
@@ -304,6 +356,13 @@ struct LivePlayerView: View {
             }
         }
         .focusSection()
+    }
+
+    private var previousLabel: String {
+        guard let previous = model.previousChannel else {
+            return LiveTVText.string("livetv.player.previous", "Previous channel")
+        }
+        return LiveTVText.string("livetv.player.previousTo", "Previous channel: \(previous.name)")
     }
 
     private var liveButton: some View {
@@ -347,17 +406,26 @@ struct LivePlayerView: View {
     }
 
     private func showControls() {
-        model.controlsVisible = true
-        focus = .playPause
+        if model.controlsVisible {
+            focus = .playPause
+        } else {
+            model.controlsVisible = true // focus follows in onChange
+        }
         scheduleHide()
     }
 
+    /// Seconds without a press or touch before the controls go away.
+    static let hideDelay: UInt64 = 5
+
+    /// (Re)starts the countdown. Every press, focus move and touch calls it,
+    /// so the controls go only once the remote has been left alone. They stay
+    /// while paused or while an overlay is open.
     private func scheduleHide() {
         hideTask?.cancel()
         hideTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            try? await Task.sleep(nanoseconds: Self.hideDelay * 1_000_000_000)
             // Demo mode (no engine) keeps the controls up for screenshots.
-            guard !Task.isCancelled, !showMenu, model.phase == .playing, model.engine != nil else { return }
+            guard !Task.isCancelled, overlay == nil, model.phase != .paused, model.engine != nil else { return }
             model.controlsVisible = false
         }
     }
@@ -467,24 +535,36 @@ struct LiveTVDemoVideoBackdrop: View {
     }
 }
 
-/// Up/Down swipes on the Siri Remote's touch surface. A swipe that finds no
-/// focus target never reaches `onMoveCommand`, so the player listens on the
-/// window while its controls are hidden.
-struct LiveTVSwipeCatcher: UIViewRepresentable {
-    var isActive: Bool
+/// The Siri Remote's touch surface, read on the window (a touch that finds
+/// no focus target never reaches SwiftUI): a finger resting on it, and
+/// Up/Down swipes.
+///
+/// A swipe starts with a touch too, so a rest counts only once the finger
+/// has stayed put for `restDelay`, or lifted again without travelling (a
+/// light tap); a finger that travels is a swipe and never shows the controls.
+struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
+    /// Up/Down swipes change channel (only while the controls are hidden).
+    var swipesActive: Bool
+    /// A resting finger reports (while no overlay is open).
+    var restActive: Bool
     var onSwipe: (_ up: Bool) -> Void
+    var onRest: () -> Void
 
     func makeUIView(context: Context) -> CatcherView { CatcherView() }
 
     func updateUIView(_ view: CatcherView, context: Context) {
-        view.isActive = isActive
+        view.swipesActive = swipesActive
+        view.restActive = restActive
         view.onSwipe = onSwipe
+        view.onRest = onRest
     }
 
     final class CatcherView: UIView {
-        var isActive = false
+        var swipesActive = false
+        var restActive = false
         var onSwipe: ((Bool) -> Void)?
-        private var recognizers: [UISwipeGestureRecognizer] = []
+        var onRest: (() -> Void)?
+        private var recognizers: [UIGestureRecognizer] = []
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -492,18 +572,95 @@ struct LiveTVSwipeCatcher: UIViewRepresentable {
             recognizers = []
             guard let window else { return }
             for direction in [UISwipeGestureRecognizer.Direction.up, .down] {
-                let r = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
-                r.direction = direction
-                r.cancelsTouchesInView = false
-                window.addGestureRecognizer(r)
-                recognizers.append(r)
+                let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
+                swipe.direction = direction
+                swipe.cancelsTouchesInView = false
+                window.addGestureRecognizer(swipe)
+                recognizers.append(swipe)
             }
+            let rest = LiveTVRestingTouchRecognizer()
+            rest.onRest = { [weak self] in
+                guard let self, self.restActive else { return }
+                self.onRest?()
+            }
+            window.addGestureRecognizer(rest)
+            recognizers.append(rest)
         }
 
         @objc private func swiped(_ r: UISwipeGestureRecognizer) {
-            guard isActive else { return }
+            guard swipesActive else { return }
             onSwipe?(r.direction == .up)
         }
+    }
+}
+
+/// Reports a finger that touches the remote's surface and stays put (or
+/// lifts without travelling). It never recognizes, so it takes no touch away
+/// from focus movement, clicks or the swipe recognizers.
+final class LiveTVRestingTouchRecognizer: UIGestureRecognizer {
+    var onRest: (() -> Void)?
+    /// How long a still finger takes to count as resting.
+    static let restDelay: TimeInterval = 0.25
+    /// Travel (in the touch surface's points) beyond which a touch is a swipe.
+    static let swipeTravel: CGFloat = 40
+
+    private var start: CGPoint?
+    private var travelled = false
+    private var reported = false
+    private var timer: Timer?
+
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let touch = touches.first else { return }
+        start = touch.location(in: nil)
+        travelled = false
+        reported = false
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: Self.restDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.report() }
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let touch = touches.first, let start, !travelled else { return }
+        let point = touch.location(in: nil)
+        if hypot(point.x - start.x, point.y - start.y) > Self.swipeTravel {
+            travelled = true
+            timer?.invalidate()
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        timer?.invalidate()
+        if !travelled { report() }
+        state = .failed
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        timer?.invalidate()
+        state = .failed
+    }
+
+    override func reset() {
+        super.reset()
+        timer?.invalidate()
+        timer = nil
+        start = nil
+        travelled = false
+        reported = false
+    }
+
+    private func report() {
+        guard !reported, !travelled else { return }
+        reported = true
+        onRest?()
     }
 }
 #endif

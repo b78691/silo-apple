@@ -23,6 +23,7 @@ enum LiveTVText {
     static func channelCount(_ n: Int) -> String { string("livetv.guide.channelCount", "\(n) channels") }
     static var favourites: String { string("livetv.guide.favourites", "Favourites") }
     static var allChannels: String { string("livetv.guide.allChannels", "All Channels") }
+    static var recent: String { string("livetv.guide.recent", "Recent") }
     static var settings: String { string("livetv.guide.settings", "Live TV Settings") }
     static var jumpToNow: String { string("livetv.guide.jumpToNow", "Jump to Now") }
     static var today: String { string("livetv.guide.today", "Today") }

@@ -87,7 +87,10 @@ final class LiveTVGuideModel {
     func load(preferredCategoryID: String? = nil) async {
         isLoading = true
         categories = withUnlocks(await source.categories())
-        let preferred = preferredCategoryID ?? LiveTVSettings.shared.defaults.string(forKey: "livetv.lastCategory")
+        // Per account (two providers share no group ids); the older shared key
+        // is read once so an upgrade keeps the group.
+        let preferred = preferredCategoryID ?? LiveTVAccountStore.shared.lastCategory(source.accountID)
+            ?? LiveTVSettings.shared.defaults.string(forKey: "livetv.lastCategory")
         let initial = categories.first { $0.id == preferred && !$0.isLocked }
             ?? categories.first { if case .provider = $0.kind { return !$0.isLocked && $0.count > 0 } else { return false } }
             ?? categories.first { $0.kind == .all }
@@ -98,7 +101,7 @@ final class LiveTVGuideModel {
     func select(_ category: LiveTVGuideCategory?) async {
         guard let category, !category.isLocked else { return }
         selectedCategoryID = category.id
-        LiveTVSettings.shared.defaults.set(category.id, forKey: "livetv.lastCategory")
+        LiveTVAccountStore.shared.setLastCategory(category.id, accountID: source.accountID)
         let loaded = await source.channels(in: category)
         // A later selection may have replaced this one while it loaded.
         guard selectedCategoryID == category.id else { return }

@@ -11,6 +11,8 @@ struct LiveTVSettingsView: View {
     var onAddAccount: () -> Void = {}
     var onEditAccount: (LiveTVAccount) -> Void = { _ in }
     var onAccountRemoved: () -> Void = {}
+    /// Makes another account the one the guide shows.
+    var onShowAccount: (String) -> Void = { _ in }
     /// Demo screenshots: the control to focus in the detail pane.
     var demoFocus: String?
 
@@ -252,6 +254,9 @@ struct LiveTVSettingsView: View {
                     }
                 }
                 Spacer()
+                if model.summaries.count > 1, s.id == model.activeSummary?.id {
+                    inGuideBadge.padding(.trailing, 10)
+                }
                 statusBadge(s.status)
             }
             HStack(spacing: 12) {
@@ -268,6 +273,12 @@ struct LiveTVSettingsView: View {
                 actionButton(refreshStatus(s.id) ?? LiveTVText.string("livetv.settings.refreshNow", "Refresh Now"),
                              icon: isBusy(s.id) ? "hourglass" : "arrow.clockwise", id: "refresh.\(s.id)") {
                     Task { await model.refreshNow(s.id) }
+                }
+                if model.summaries.count > 1, s.id != model.activeSummary?.id {
+                    actionButton(LiveTVText.string("livetv.settings.showInGuide", "Show in Guide"),
+                                 icon: "rectangle.split.3x1", id: "show.\(s.id)") {
+                        onShowAccount(s.id)
+                    }
                 }
                 actionButton(LiveTVText.string("livetv.settings.edit", "Edit Account"), id: "edit.\(s.id)") {
                     onEditAccount(s.account)
@@ -289,6 +300,16 @@ struct LiveTVSettingsView: View {
         .padding(.vertical, 28)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LiveTVTokens.Color.white(0.07)))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(LiveTVTokens.Color.white(0.08), lineWidth: 1))
+    }
+
+    /// Marks the account the guide shows when there are several.
+    private var inGuideBadge: some View {
+        Text(LiveTVText.string("livetv.settings.inGuide", "IN GUIDE"))
+            .font(.liveTV(16, .bold)).tracking(1)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(Capsule().fill(Color(liveTVHex: "#2f6bff").opacity(0.45)))
     }
 
     private func statusBadge(_ status: LiveTVAccountStatus) -> some View {
@@ -462,9 +483,9 @@ struct LiveTVSettingsView: View {
             return [SettingsGroup(title: t("livetv.settings.connection", "CONNECTION"), rows: rows)]
         case .guide:
             let shiftHours = Double(s.epgTimeOffsetMinutes) / 60
-            let accountID = model.summaries.first?.id
-            let last = model.summaries.first?.status.lastEPGSync.map { LiveTVGuideFormat.clock($0) } ?? "–"
-            let channels = model.summaries.first?.channelCount ?? 0
+            let accountID = model.activeSummary?.id
+            let last = model.activeSummary?.status.lastEPGSync.map { LiveTVGuideFormat.clock($0) } ?? "–"
+            let channels = model.activeSummary?.channelCount ?? 0
             return [
                 SettingsGroup(title: t("livetv.settings.source", "SOURCE"), rows: [
                     // The guide always comes from the provider's XMLTV feed.
@@ -491,7 +512,7 @@ struct LiveTVSettingsView: View {
                 ]),
             ]
         case .channels:
-            let summary = model.summaries.first
+            let summary = model.activeSummary
             let total = summary?.groupCount ?? 0
             let hidden = summary.map { model.hiddenCount($0.id) } ?? 0
             let favourites = summary.map { model.favouriteCount($0.id) } ?? 0
@@ -570,7 +591,7 @@ struct LiveTVSettingsView: View {
                 SettingsGroup(title: t("livetv.settings.features", "FEATURES"), rows: feature),
             ]
         case .parental:
-            let locked = model.summaries.first.map { model.lockedCount($0.id) } ?? 0
+            let locked = model.activeSummary.map { model.lockedCount($0.id) } ?? 0
             return [
                 SettingsGroup(title: t("livetv.settings.restrictions", "RESTRICTIONS"), rows: [
                     Row(id: "lockAdult", label: t("livetv.settings.lockAdult", "Lock adult groups"),
@@ -585,7 +606,7 @@ struct LiveTVSettingsView: View {
                 SettingsGroup(title: t("livetv.settings.lockedGroups", "LOCKED GROUPS"), rows: [
                     Row(id: "lgroups", label: t("livetv.settings.lockedGroupsRow", "Locked groups"),
                         kind: .value(t("livetv.settings.groupsCount", "\(locked) groups")) {
-                            if let id = model.summaries.first?.id { groupEditor = GroupEditor(accountID: id, kind: .locked) }
+                            if let id = model.activeSummary?.id { groupEditor = GroupEditor(accountID: id, kind: .locked) }
                         }),
                 ]),
             ]

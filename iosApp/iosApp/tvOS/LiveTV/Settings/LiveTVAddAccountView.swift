@@ -164,6 +164,12 @@ struct LiveTVAddAccountView: View {
             error = LiveTVText.string("livetv.add.invalid", "Enter a server URL, username and password.")
             return
         }
+        // The same login twice would share one connection limit and sync
+        // everything twice; say so before any request is made.
+        if let existing = LiveTVAccountStore.shared.existingAccount(for: credentials, excluding: editing?.id) {
+            error = LiveTVText.string("livetv.add.duplicate", "This login is already added as \(existing.name).")
+            return
+        }
         isChecking = true
         Task { @MainActor in
             defer { isChecking = false }

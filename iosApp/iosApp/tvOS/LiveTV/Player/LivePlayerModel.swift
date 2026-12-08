@@ -38,6 +38,8 @@ final class LivePlayerModel {
     private(set) var channel: LiveTVChannel
     private(set) var lineup: [LiveTVChannel]
     private(set) var mode: LiveTVPlaybackRequest.Mode
+    /// The channel watched before this one (Previous Channel), from Recent.
+    private(set) var previousChannel: LiveTVChannel?
     private(set) var programme: LiveTVProgramme?
     private(set) var upNext: LiveTVProgramme?
     private(set) var phase: Phase = .starting
@@ -116,6 +118,7 @@ final class LivePlayerModel {
             }
         }
         Task { await loadListings() }
+        Task { await loadPreviousChannel() }
         guard engine != nil else { return }
         loadCurrent()
     }
@@ -253,6 +256,8 @@ final class LivePlayerModel {
                 self.samples = []
                 if case .live = self.mode {
                     self.settings.setLastChannel(channel.streamID, accountID: channel.accountID)
+                    LiveTVAccountStore.shared.noteWatched(channel.streamID, accountID: channel.accountID)
+                    await self.loadPreviousChannel()
                 }
             } catch is CancellationError {
             } catch {
@@ -448,10 +453,33 @@ final class LivePlayerModel {
         behindLive = 0
         catchUpPosition = 0
         Task { await loadListings() }
+        Task { await loadPreviousChannel() }
         loadCurrent()
     }
 
     /// Up/Down: the next or previous channel in the current category.
+    /// Previous Channel: back to the channel watched before this one (and,
+    /// pressed again, forward to this one).
+    func playPrevious() {
+        guard let previous = previousChannel else { return }
+        let lineup = self.lineup.contains { $0.streamID == previous.streamID } ? self.lineup : []
+        switchTo(previous, lineup: lineup)
+    }
+
+    /// The most recent channel in Recent other than the one playing.
+    func loadPreviousChannel() async {
+        let current = channel
+        guard let id = LiveTVAccountStore.shared.recentChannels(current.accountID).first(where: { $0 != current.streamID })
+        else {
+            previousChannel = nil
+            return
+        }
+        let found = (try? await LiveTVStore.shared.channels(accountID: current.accountID, streamIDs: [id]))?.first
+        // Another channel may have started meanwhile; its own load sets this.
+        guard channel.streamID == current.streamID else { return }
+        previousChannel = found
+    }
+
     func zap(_ delta: Int) {
         guard !lineup.isEmpty, let index = lineup.firstIndex(where: { $0.streamID == channel.streamID }) else { return }
         let next = (index + delta + lineup.count) % lineup.count

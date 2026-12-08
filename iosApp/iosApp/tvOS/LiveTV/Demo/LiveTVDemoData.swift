@@ -115,6 +115,7 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
         switch category.kind {
         case .favourites: list = Self.channels.filter { favourites.contains($0.number) }
         case .all: list = Self.channels
+        case .recent: list = []
         case .provider(let id):
             guard let group = Self.groups.first(where: { $0.id == id }), !group.locked else { return [] }
             if let numbers = group.numbers { list = Self.channels.filter { numbers.contains($0.number) } }

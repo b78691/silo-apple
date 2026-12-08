@@ -142,12 +142,47 @@ actor LiveTVSyncService {
         }
         let task = Task(priority: .utility) { [weak self] () -> LiveTVSyncOutcome in
             guard let self else { return .cancelled }
-            return await self.perform(accountID: accountID, manual: manual)
+            await self.acquireSyncSlot(accountID: accountID)
+            var outcome = LiveTVSyncOutcome.cancelled
+            if !Task.isCancelled {
+                outcome = await self.perform(accountID: accountID, manual: manual)
+            } else {
+                LiveTVSyncMonitor.post(.activity(nil), accountID: accountID)
+            }
+            await self.releaseSyncSlot()
+            return outcome
         }
         running[accountID] = task
         let outcome = await task.value
         running[accountID] = nil
         return outcome
+    }
+
+    // MARK: One sync at a time
+
+    // Accounts sync one after another, never side by side: two large
+    // channel lists and guides at once would double the memory, the disk
+    // writes and the CPU, which is what makes adding a second provider while
+    // the first is still syncing lag. A second account waits its turn.
+    private var syncSlotBusy = false
+    private var slotWaiters: [CheckedContinuation<Void, Never>] = []
+
+    private func acquireSyncSlot(accountID: String) async {
+        guard syncSlotBusy else {
+            syncSlotBusy = true
+            return
+        }
+        LiveTVSyncMonitor.post(.activity(.queued), accountID: accountID)
+        // `releaseSyncSlot` hands the slot straight over: it stays busy.
+        await withCheckedContinuation { slotWaiters.append($0) }
+    }
+
+    private func releaseSyncSlot() {
+        if slotWaiters.isEmpty {
+            syncSlotBusy = false
+        } else {
+            slotWaiters.removeFirst().resume()
+        }
     }
 
     private func perform(accountID: String, manual: Bool) async -> LiveTVSyncOutcome {

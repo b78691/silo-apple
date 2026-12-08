@@ -60,6 +60,8 @@ struct LiveTVCategoriesSidebar: View {
             HStack(spacing: 14) {
                 if category.kind == .favourites {
                     Image(systemName: "star.fill").font(.system(size: 18))
+                } else if category.kind == .recent {
+                    Image(systemName: "clock.arrow.circlepath").font(.system(size: 18))
                 }
                 Text(category.name)
                     .font(.liveTV(22, isSelected ? .semibold : .medium))

@@ -4,6 +4,8 @@ import Observation
 
 /// What a running sync is doing, for the guide's and Settings' status line.
 enum LiveTVSyncActivity: Equatable, Sendable {
+    /// Waiting for another account's sync to finish (accounts take turns).
+    case queued
     /// Account, categories and the channel list.
     case channels
     /// Waiting for the XMLTV file.
@@ -13,6 +15,8 @@ enum LiveTVSyncActivity: Equatable, Sendable {
 
     var text: String {
         switch self {
+        case .queued:
+            return LiveTVText.string("livetv.sync.queued", "Waiting for another account…")
         case .channels:
             return LiveTVText.string("livetv.sync.channels", "Updating channels…")
         case .guideDownload:
