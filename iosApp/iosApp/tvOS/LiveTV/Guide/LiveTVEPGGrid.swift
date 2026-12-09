@@ -16,8 +16,8 @@ struct LiveTVEPGGrid: View {
     var isActive: Bool
     /// Width of the whole grid (channel column + track).
     var width: CGFloat
-    /// The menu that pressing and holding Select on a channel or programme
-    /// opens (Add to Favourites, Remind me, …).
+    /// The menu that pressing and holding Select on a channel cell opens
+    /// (programmes: the guide's own dialog, see `LiveTVSelectHoldCatcher`).
     var actions: (LiveTVChannel, LiveTVProgramme?) -> AnyView = { _, _ in AnyView(EmptyView()) }
     var onPlay: (LiveTVChannel, LiveTVProgramme?) -> Void
 
@@ -221,8 +221,7 @@ struct LiveTVEPGGrid: View {
         }
         .buttonStyle(LiveTVCellStyle(status: status, anchor: cell.startsBeforeWindow ? .leading : .center,
                                      genreFill: LiveTVTheme.shared.genreFill(p.genre, status: status)))
-        // Press and hold Select: Add to Favourites, Remind me, …
-        .contextMenu { actions(channel, p) }
+        // Press and hold Select: the guide opens the menu (LiveTVSelectHoldCatcher).
         .focused(focus, equals: .cell(id))
         .accessibilityLabel(Text(verbatim: "\(channel.name), \(p.title), \(LiveTVGuideFormat.range(p.start, p.stop))"))
     }
@@ -242,7 +241,6 @@ struct LiveTVEPGGrid: View {
             .frame(width: max(trackWidth + scroll - 8, 200), height: G.rowHeight, alignment: .topLeading)
         }
         .buttonStyle(LiveTVCellStyle(status: .upcoming))
-        .contextMenu { actions(channel, nil) }
         .focused(focus, equals: .cell(id))
     }
 }

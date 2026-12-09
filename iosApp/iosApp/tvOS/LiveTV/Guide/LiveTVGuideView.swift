@@ -42,6 +42,26 @@ struct LiveTVGuideView: View {
     @State private var newGroupChannel: LiveTVChannel?
     /// A locked group waiting for the parental PIN.
     @State private var pinCategory: LiveTVGuideCategory?
+    /// The programme Select was held on: its menu is open.
+    @State private var held: HeldProgramme?
+    /// A short confirmation at the bottom ("Added to Favourites").
+    @State private var notice: String?
+    @State private var noticeTask: Task<Void, Never>?
+
+    private func showNotice(_ text: String) {
+        noticeTask?.cancel()
+        notice = text
+        noticeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard !Task.isCancelled else { return }
+            notice = nil
+        }
+    }
+
+    struct HeldProgramme {
+        var channel: LiveTVChannel
+        var programme: LiveTVProgramme?
+    }
     private let monitor = LiveTVSyncMonitor.shared
     /// The preview tile's live picture (not in the player's overlay, which
     /// has the real picture behind it).
@@ -61,6 +81,25 @@ struct LiveTVGuideView: View {
         return model.heroChannel
     }
 
+    /// Holding Select opens the programme's menu: only with a programme
+    /// focused and nothing else open over the guide.
+    private var holdOpensMenu: Bool {
+        guard case .cell = focus, !isCovered, !isTopMenuFocused, scenePhase == .active, held == nil, !showMore,
+              !showSearch, catchUpChannel == nil, renameChannel == nil, groupChannel == nil,
+              newGroupChannel == nil, pinCategory == nil
+        else { return false }
+        return true
+    }
+
+    /// The menu for the focused programme (or the empty row's channel).
+    private func openHeldMenu() {
+        guard case .cell(let id) = focus,
+              let channel = model.channels.first(where: { $0.streamID == id.streamID })
+        else { return }
+        let programme = model.programmes(for: channel).first { $0.start == id.start }
+        held = HeldProgramme(channel: channel, programme: programme)
+    }
+
     private var previewKey: String {
         previewChannel.map { "\($0.accountID)#\($0.streamID)" } ?? ""
     }
@@ -74,7 +113,24 @@ struct LiveTVGuideView: View {
             grid
             emptyState
             fades
+            if let notice {
+                Label(notice, systemImage: "star.fill")
+                    .font(.liveTV(22, .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 28)
+                    .frame(height: 64)
+                    .background(Capsule().fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.9)))
+                    .shadow(color: .black.opacity(0.4), radius: 16, y: 10)
+                    .padding(.bottom, 70)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+            LiveTVSelectHoldCatcher(isActive: holdOpensMenu, onHold: openHeldMenu)
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
         }
+        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: notice)
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
         .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.sidebarDuration), value: model.mode)
@@ -122,6 +178,12 @@ struct LiveTVGuideView: View {
                 newGroupChannel = nil
                 if let name, !name.isEmpty { Task { await model.addToNewGroup(channel, named: name) } }
             }
+        }
+        // Select held on a programme (see `LiveTVSelectHoldCatcher`).
+        .confirmationDialog(held.map { LiveTVChannelStyle.displayName($0.channel.name) } ?? "",
+                            isPresented: Binding(get: { held != nil }, set: { if !$0 { held = nil } }),
+                            titleVisibility: .visible, presenting: held) { target in
+            channelActions(target.channel, target.programme)
         }
         .confirmationDialog(LiveTVText.string("livetv.more.addToGroup", "Add to a group…"),
                             isPresented: Binding(get: { groupChannel != nil }, set: { if !$0 { groupChannel = nil } }),
@@ -223,7 +285,11 @@ struct LiveTVGuideView: View {
         Button(model.isFavourite(channel)
                ? LiveTVText.string("livetv.more.unfavourite", "Remove from Favourites")
                : LiveTVText.string("livetv.more.favourite", "Add to Favourites")) {
+            // Read when pressed, not when the menu was built.
+            let adding = !model.isFavourite(channel)
             model.toggleFavourite(channel)
+            showNotice(adding ? LiveTVText.string("livetv.player.favouriteAdded", "Added to Favourites")
+                       : LiveTVText.string("livetv.player.favouriteRemoved", "Removed from Favourites"))
         }
         if !isOverlay, let onMultiview {
             Button(LiveTVText.string("livetv.more.multiview", "Add to Multiview")) { onMultiview(channel) }
