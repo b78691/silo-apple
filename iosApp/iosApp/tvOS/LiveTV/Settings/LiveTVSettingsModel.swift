@@ -173,6 +173,38 @@ final class LiveTVSettingsModel {
         revision += 1
     }
 
+    // MARK: Backup
+
+    /// "Restored 14:05" (this launch filled the app from the copy), else
+    /// "Saved 9 Dec 14:05", or "Not saved yet".
+    var backupStatus: String {
+        _ = revision
+        if demo { return LiveTVText.string("livetv.backup.saved", "Saved \(Self.backupTime(Date()))") }
+        let backup = LiveTVBackup.shared
+        if let restored = backup.restoredAt {
+            return LiveTVText.string("livetv.backup.restored", "Restored \(Self.backupTime(restored))")
+        }
+        guard let saved = backup.savedAt else {
+            return LiveTVText.string("livetv.backup.none", "Not saved yet")
+        }
+        return LiveTVText.string("livetv.backup.saved", "Saved \(Self.backupTime(saved))")
+    }
+
+    /// Writes the copy now (it is also written a moment after every change).
+    func backUpNow() {
+        guard !demo else { return }
+        LiveTVBackup.shared.saveNow()
+        changed()
+    }
+
+    /// The time today, else the day and the time (24-hour).
+    static func backupTime(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let time = LiveTVGuideFormat.clock(date, calendar: calendar)
+        guard !calendar.isDate(date, inSameDayAs: now) else { return time }
+        let day = date.formatted(.dateTime.day().month(.abbreviated))
+        return "\(day) \(time)"
+    }
+
     // MARK: Counts (demo mode returns the design's numbers)
 
     var isDemo: Bool { demo }

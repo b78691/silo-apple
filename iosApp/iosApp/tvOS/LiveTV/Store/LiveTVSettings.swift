@@ -5,7 +5,14 @@ import Foundation
 /// prefixed `livetv.`, so nothing here can touch Silo's own settings.
 final class LiveTVSettings: @unchecked Sendable {
     static let suiteName = "org.silo.livetv"
-    static let shared = LiveTVSettings()
+    /// Everything in Live TV reads its choices through this, so a fresh
+    /// install is filled from the Keychain copy before the first read, and
+    /// every change after is copied there (`LiveTVBackup`).
+    static let shared: LiveTVSettings = {
+        let settings = LiveTVSettings()
+        LiveTVBackup.shared.attach(settings.defaults)
+        return settings
+    }()
 
     let defaults: UserDefaults
 

@@ -221,6 +221,17 @@
         }
       }
     },
+    "livetv.backup.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved yet"
+          }
+        }
+      }
+    },
     "livetv.badge.catchUp" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2197,6 +2208,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto"
+          }
+        }
+      }
+    },
+    "livetv.settings.backup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BACKUP"
+          }
+        }
+      }
+    },
+    "livetv.settings.backupRow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy on this Apple TV"
+          }
+        }
+      }
+    },
+    "livetv.settings.backupSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brings your accounts, favourites and group changes back after the app is reinstalled"
           }
         }
       }

@@ -505,7 +505,14 @@ struct LiveTVSettingsView: View {
             rows.append(Row(id: "requests", label: t("livetv.settings.requests24h", "Requests in the last 24 h"),
                             kind: .info("\(requests)")))
             #endif
-            return [SettingsGroup(title: t("livetv.settings.connection", "CONNECTION"), rows: rows)]
+            return [
+                SettingsGroup(title: t("livetv.settings.connection", "CONNECTION"), rows: rows),
+                SettingsGroup(title: t("livetv.settings.backup", "BACKUP"), rows: [
+                    Row(id: "backup", label: t("livetv.settings.backupRow", "Copy on this Apple TV"),
+                        sub: t("livetv.settings.backupSub", "Brings your accounts, favourites and group changes back after the app is reinstalled"),
+                        kind: .value(model.backupStatus) { model.backUpNow() }),
+                ]),
+            ]
         case .guide:
             let shiftHours = Double(s.epgTimeOffsetMinutes) / 60
             let accountID = model.activeSummary?.id
