@@ -177,7 +177,7 @@ struct LiveTVGuideView: View {
     // MARK: Hero
 
     private var heroView: LiveTVGuideHero {
-        LiveTVGuideHero(model: model, focus: $focus, preview: isOverlay ? nil : preview) { channel, programme, fromStart in
+        LiveTVGuideHero(model: model, focus: $focus, livePreview: isOverlay ? nil : preview) { channel, programme, fromStart in
             onWatch(channel, programme, fromStart)
         }
     }

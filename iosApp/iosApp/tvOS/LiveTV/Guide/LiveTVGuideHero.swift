@@ -8,7 +8,7 @@ struct LiveTVGuideHero: View {
     @Bindable var model: LiveTVGuideModel
     var focus: FocusState<LiveTVGuideFocus?>.Binding
     /// The live picture for the tile (nil: artwork only).
-    var preview: LiveTVGuidePreview? = nil
+    var livePreview: LiveTVGuidePreview? = nil
     var onWatch: (LiveTVChannel, LiveTVProgramme?, Bool) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -223,12 +223,8 @@ struct LiveTVGuideHero: View {
 
             // Mounted while the preview has an engine; shown once the
             // channel under focus has its first frame.
-            if let preview, let engine = preview.engine {
-                AetherPlayerSurface(engine: engine)
-                    .frame(width: G.previewSize.width, height: G.previewSize.height)
-                    .opacity(channel != nil && preview.playingStreamID == channel?.streamID ? 1 : 0)
-                    .animation(LiveTVTokens.crossfade, value: preview.playingStreamID)
-                    .allowsHitTesting(false)
+            if let livePreview {
+                LiveTVGuidePreviewPicture(preview: livePreview, streamID: channel?.streamID)
             }
 
             HStack {
@@ -286,7 +282,25 @@ struct LiveTVGuideHero: View {
     }
 }
 
-/// The time now, 24-hour, in the guide's toolbar. Redraws on the minute by
+/// The preview tile's live picture: mounted while the preview has an
+/// engine, shown once the channel under focus has its first frame.
+struct LiveTVGuidePreviewPicture: View {
+    let preview: LiveTVGuidePreview
+    let streamID: Int?
+
+    var body: some View {
+        if let engine = preview.engine {
+            let showing = streamID != nil && preview.playingStreamID == streamID
+            AetherPlayerSurface(engine: engine)
+                .frame(width: LiveTVTokens.Guide.previewSize.width, height: LiveTVTokens.Guide.previewSize.height)
+                .opacity(showing ? 1 : 0)
+                .animation(LiveTVTokens.crossfade, value: showing)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// The time now, 24-hour, at the top of the guide. Redraws on the minute by
 /// itself, so the guide around it isn't redrawn for it.
 struct LiveTVGuideClock: View {
     var body: some View {
