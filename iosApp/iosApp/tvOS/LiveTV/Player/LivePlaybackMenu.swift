@@ -8,8 +8,10 @@ import SwiftUI
 struct LivePlaybackMenu: View {
     @Bindable var model: LivePlayerModel
     var onClose: () -> Void
+    /// "Go to channel number": the player opens its number pad.
+    var onNumberPad: () -> Void = {}
 
-    enum Item: Hashable { case audio(Int), subtitle(Int?), stats, restart }
+    enum Item: Hashable { case audio(Int), subtitle(Int?), stats, restart, numberPad, sleep(Int) }
     @FocusState private var focus: Item?
     /// Re-read engine state after a pick (the engine isn't observed here).
     @State private var revision = 0
@@ -30,7 +32,7 @@ struct LivePlaybackMenu: View {
                         ForEach(tracks, id: \.id) { track in
                             row(Self.audioLabel(track), detail: track.language?.uppercased(),
                                 checked: model.engine?.activeAudioTrackIndex == track.id, item: .audio(track.id)) {
-                                model.engine?.selectAudioTrack(index: track.id)
+                                model.pickAudio(track)
                                 revision += 1
                             }
                         }
@@ -39,13 +41,13 @@ struct LivePlaybackMenu: View {
                         let active = model.engine?.activeSubtitleTrackIndex
                         row(LiveTVText.string("livetv.menu.off", "Off"), detail: nil, checked: active == nil,
                             item: .subtitle(nil)) {
-                            model.engine?.clearSubtitle()
+                            model.pickSubtitle(nil)
                             revision += 1
                         }
                         ForEach(model.engine?.subtitleTracks ?? [], id: \.id) { track in
                             row(track.name.isEmpty ? (track.language ?? "Track \(track.id)") : track.name,
                                 detail: track.language?.uppercased(), checked: active == track.id, item: .subtitle(track.id)) {
-                                model.engine?.selectSubtitleTrack(index: track.id)
+                                model.pickSubtitle(track)
                                 revision += 1
                             }
                         }
@@ -64,6 +66,26 @@ struct LivePlaybackMenu: View {
                         }
                         .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false))
                         .focused($focus, equals: .stats)
+                    }
+                    section(LiveTVText.string("livetv.menu.channel", "CHANNEL")) {
+                        row(LiveTVText.string("livetv.menu.number", "Go to channel number"), detail: nil, checked: false,
+                            item: .numberPad, systemImage: "number") {
+                            onNumberPad()
+                        }
+                    }
+                    section(LiveTVText.string("livetv.menu.sleep", "SLEEP TIMER")) {
+                        // 0 = off, -1 = end of the programme on now.
+                        ForEach([0, 30, 60, 90, -1], id: \.self) { minutes in
+                            row(Self.sleepLabel(minutes, programmeEnd: model.programme?.stop), detail: nil,
+                                checked: model.sleepChoice == minutes, item: .sleep(minutes)) {
+                                switch minutes {
+                                case 0: model.setSleepTimer(minutes: nil)
+                                case -1: model.setSleepTimer(minutes: nil, atProgrammeEnd: true)
+                                default: model.setSleepTimer(minutes: minutes)
+                                }
+                            }
+                            .disabled(minutes == -1 && model.programme == nil)
+                        }
                     }
                     section(LiveTVText.string("livetv.menu.stream", "STREAM")) {
                         row(LiveTVText.string("livetv.menu.restart", "Restart stream"), detail: nil, checked: false,
@@ -125,6 +147,16 @@ struct LivePlaybackMenu: View {
 
     private func emptyRow(_ text: String) -> some View {
         Text(text).font(.liveTV(20)).opacity(0.55).padding(.horizontal, 22).frame(height: 48)
+    }
+
+    static func sleepLabel(_ minutes: Int, programmeEnd: Date?) -> String {
+        switch minutes {
+        case 0: return LiveTVText.string("livetv.sleep.off", "Off")
+        case -1:
+            guard let end = programmeEnd else { return LiveTVText.string("livetv.sleep.endOfProgramme", "End of programme") }
+            return LiveTVText.string("livetv.sleep.endAt", "End of programme (\(LiveTVGuideFormat.clock(end)))")
+        default: return LiveTVText.string("livetv.sleep.minutes", "\(minutes) minutes")
+        }
     }
 
     /// "English · AAC Stereo", "Dolby Digital+ 5.1", "TrueHD Atmos".

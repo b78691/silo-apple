@@ -86,8 +86,10 @@ actor XtreamClient {
 
     /// Downloads the XMLTV guide to a file, never into memory. Sends the
     /// previous validators so an unchanged guide costs a `304` and no body.
-    func downloadXMLTV(etag: String?, lastModified: String?) async throws -> XMLTVDownload {
-        var request = makeRequest(.xmltv)
+    /// `external`: a guide address the user set instead of the provider's
+    /// (no credentials are added to it).
+    func downloadXMLTV(etag: String?, lastModified: String?, from external: URL? = nil) async throws -> XMLTVDownload {
+        var request = external.map { makeRequest(url: $0) } ?? makeRequest(.xmltv)
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
         if let lastModified { request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since") }
         let (file, response) = try await perform(request, endpoint: .xmltv) { request in
@@ -123,7 +125,11 @@ actor XtreamClient {
     // MARK: - Plumbing
 
     private func makeRequest(_ endpoint: XtreamEndpoint) -> URLRequest {
-        var request = URLRequest(url: endpoint.url(for: credentials))
+        makeRequest(url: endpoint.url(for: credentials))
+    }
+
+    private func makeRequest(url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue(userAgent(), forHTTPHeaderField: "User-Agent")
         // URLSession decompresses gzip transparently; say so explicitly.

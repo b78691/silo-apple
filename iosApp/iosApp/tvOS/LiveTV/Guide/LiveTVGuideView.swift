@@ -27,6 +27,15 @@ struct LiveTVGuideView: View {
     @FocusState private var focus: LiveTVGuideFocus?
     @State private var showMore = false
     @State private var showAccounts = false
+    @State private var showFilter = false
+    @State private var showSearch = false
+    /// Played once the cover that chose it (Search, Catch-up) has closed:
+    /// presenting the player while another cover is still going away fails.
+    @State private var pendingWatch: (channel: LiveTVChannel, programme: LiveTVProgramme?, fromStart: Bool)?
+    @State private var catchUpChannel: LiveTVChannel?
+    @State private var renameChannel: LiveTVChannel?
+    @State private var groupChannel: LiveTVChannel?
+    @State private var newGroupChannel: LiveTVChannel?
     /// A locked group waiting for the parental PIN.
     @State private var pinCategory: LiveTVGuideCategory?
     private let monitor = LiveTVSyncMonitor.shared
@@ -59,6 +68,44 @@ struct LiveTVGuideView: View {
                 pinCategory = nil
                 if unlocked { Task { await model.unlock(category) } }
             }
+        }
+        .fullScreenCover(isPresented: $showSearch, onDismiss: playPending) {
+            LiveTVSearchView(source: model.source, onPlay: { channel, programme, fromStart in
+                pendingWatch = (channel, programme, fromStart)
+                showSearch = false
+            }, onClose: { showSearch = false })
+        }
+        .fullScreenCover(item: $catchUpChannel, onDismiss: playPending) { channel in
+            LiveTVCatchUpView(channel: channel, source: model.source, onPlay: { programme in
+                pendingWatch = (channel, programme, true)
+                catchUpChannel = nil
+            }, onClose: { catchUpChannel = nil })
+        }
+        .fullScreenCover(item: $renameChannel) { channel in
+            LiveTVTextEntryView(
+                title: LiveTVText.string("livetv.rename.title", "Rename channel"),
+                prompt: LiveTVChannelStyle.displayName(channel.name),
+                initial: channel.name,
+                note: LiveTVText.string("livetv.rename.note", "Leave it empty to use the provider's name.")
+            ) { name in
+                renameChannel = nil
+                if let name { Task { await model.rename(channel, to: name) } }
+            }
+        }
+        .fullScreenCover(item: $newGroupChannel) { channel in
+            LiveTVTextEntryView(title: LiveTVText.string("livetv.group.newTitle", "New group"),
+                                prompt: LiveTVText.string("livetv.group.namePrompt", "Football, Kids, News…")) { name in
+                newGroupChannel = nil
+                if let name, !name.isEmpty { Task { await model.addToNewGroup(channel, named: name) } }
+            }
+        }
+        .confirmationDialog(LiveTVText.string("livetv.more.addToGroup", "Add to a group…"),
+                            isPresented: Binding(get: { groupChannel != nil }, set: { if !$0 { groupChannel = nil } }),
+                            titleVisibility: .visible, presenting: groupChannel) { channel in
+            ForEach(model.customGroups()) { group in
+                Button(group.name) { Task { await model.add(channel, toGroup: group.id) } }
+            }
+            Button(LiveTVText.string("livetv.group.new", "New group…")) { newGroupChannel = channel }
         }
         .onExitCommand {
             if isGrid {
@@ -136,6 +183,16 @@ struct LiveTVGuideView: View {
                 }
             }
             Button(LiveTVText.jumpToNow) { Task { await model.jumpToNow() } }
+            if let channel = model.heroChannel, channel.hasArchive, LiveTVSettings.shared.catchUpEnabled, !isOverlay {
+                Button(LiveTVText.string("livetv.more.catchUp", "Catch-up on this channel")) { catchUpChannel = channel }
+            }
+            if let channel = model.heroChannel, !isOverlay {
+                Button(LiveTVText.string("livetv.more.addToGroup", "Add to a group…")) { groupChannel = channel }
+                Button(LiveTVText.string("livetv.more.rename", "Rename channel")) { renameChannel = channel }
+                Button(LiveTVText.string("livetv.more.hide", "Hide channel"), role: .destructive) {
+                    Task { await model.hide(channel) }
+                }
+            }
             if !isOverlay {
                 Button(LiveTVText.string("livetv.more.refresh", "Refresh Channels & Guide")) {
                     // Runs in the background; the toolbar shows its progress and
@@ -178,11 +235,27 @@ struct LiveTVGuideView: View {
             if let activity = monitor.activity(model.source.accountID) {
                 syncStatus(activity)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else if let notice = model.accountNotice {
+                noticePill(notice)
+                    .transition(.opacity)
             }
 
             if showsAccountSwitcher {
                 accountSwitcher
             }
+
+            if !isOverlay {
+                Button { showSearch = true } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 22, weight: .semibold))
+                        .frame(width: G.toolbarHeight, height: G.toolbarHeight)
+                }
+                .buttonStyle(LiveTVFocusStyle(foreground: .white))
+                .focused($focus, equals: .toolbar("search"))
+                .accessibilityLabel(Text(LiveTVText.string("livetv.guide.search", "Search")))
+            }
+
+            filterButton
 
             Button {
                 Task { await model.jumpToNow() }
@@ -265,6 +338,45 @@ struct LiveTVGuideView: View {
             .padding(.leading, G.pageMargin)
             .padding(.top, G.toolbarTop)
             .zIndex(9)
+    }
+
+    private func playPending() {
+        guard let pending = pendingWatch else { return }
+        pendingWatch = nil
+        onWatch(pending.channel, pending.programme, pending.fromStart)
+    }
+
+    // MARK: Toolbar extras
+
+    /// Expiry warning for the account (amber; red once expired).
+    private func noticePill(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.liveTV(19, .semibold))
+            .foregroundStyle(text == LiveTVText.string("livetv.notice.expired", "Account expired")
+                             ? LiveTVTokens.Color.destructiveText : LiveTVTokens.Color.warning)
+            .padding(.horizontal, 18)
+            .frame(height: G.toolbarHeight)
+            .background(Capsule().fill(LiveTVTokens.Color.white(0.07)))
+    }
+
+    /// The On now filter: all channels, or those airing a genre now.
+    private var filterButton: some View {
+        Button { showFilter = true } label: {
+            LiveTVPillLabel(systemImage: model.genreFilter == nil
+                            ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill",
+                            title: model.genreFilter.map(LiveTVGenreStyle.name) ?? LiveTVText.string("livetv.filter.all", "All"))
+        }
+        .buttonStyle(LiveTVFocusStyle())
+        .focused($focus, equals: .toolbar("filter"))
+        .confirmationDialog(LiveTVText.string("livetv.filter.title", "On now"), isPresented: $showFilter,
+                            titleVisibility: .visible) {
+            Button(LiveTVText.string("livetv.filter.allChannels", "All channels")) {
+                Task { await model.setGenreFilter(nil) }
+            }
+            ForEach(LiveTVGenreStyle.filterable, id: \.self) { genre in
+                Button(LiveTVGenreStyle.name(genre)) { Task { await model.setGenreFilter(genre) } }
+            }
+        }
     }
 
     // MARK: Account switcher

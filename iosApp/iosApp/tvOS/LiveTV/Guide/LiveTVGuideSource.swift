@@ -7,6 +7,8 @@ struct LiveTVGuideCategory: Identifiable, Hashable, Sendable {
         case favourites
         /// Channels watched lately, newest first (shown once there is one).
         case recent
+        /// A group the user made (`LiveTVCustomGroup.id`).
+        case custom(String)
         case all
         case provider(String)
     }
@@ -20,6 +22,7 @@ struct LiveTVGuideCategory: Identifiable, Hashable, Sendable {
         switch kind {
         case .favourites: return "★favourites"
         case .recent: return "★recent"
+        case .custom(let id): return "★group:\(id)"
         case .all: return "★all"
         case .provider(let id): return id
         }
@@ -39,6 +42,31 @@ protocol LiveTVGuideSource: AnyObject, Sendable {
     /// The video and audio format last seen on the channel, e.g. ("1080P",
     /// "AAC STEREO"), as reported by the player. Nil until it has played.
     func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?)
+    /// Search: channels by name or number, programmes by title.
+    func searchChannels(_ text: String, limit: Int) async -> [LiveTVChannel]
+    func searchProgrammes(_ text: String, now: Date, limit: Int) async -> [(LiveTVChannel, LiveTVProgramme)]
+    /// The player's number pad.
+    func channel(number: Int) async -> LiveTVChannel?
+    /// Guide keys airing a programme of `genre` at `now` (On now filters).
+    func keysAiring(genre: LiveTVGenre, at now: Date) async -> Set<String>
+    /// The account's last known status (expiry for the toolbar notice).
+    func accountStatus() async -> LiveTVAccountStatus?
+    /// Asks the provider for one channel's listings (Fill in missing guide);
+    /// true when new listings were stored.
+    func fillListings(for channel: LiveTVChannel) async -> Bool
+    /// Programmes still in the channel's catch-up archive, newest last.
+    func archiveListings(for channel: LiveTVChannel, now: Date) async -> [LiveTVProgramme]
+}
+
+/// Demo and preview sources have nothing to search.
+extension LiveTVGuideSource {
+    func searchChannels(_ text: String, limit: Int) async -> [LiveTVChannel] { [] }
+    func searchProgrammes(_ text: String, now: Date, limit: Int) async -> [(LiveTVChannel, LiveTVProgramme)] { [] }
+    func channel(number: Int) async -> LiveTVChannel? { nil }
+    func keysAiring(genre: LiveTVGenre, at now: Date) async -> Set<String> { [] }
+    func accountStatus() async -> LiveTVAccountStatus? { nil }
+    func fillListings(for channel: LiveTVChannel) async -> Bool { false }
+    func archiveListings(for channel: LiveTVChannel, now: Date) async -> [LiveTVProgramme] { [] }
 }
 
 final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
@@ -62,17 +90,17 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
             id: \.id
         )
         let hidden = accounts.hiddenCategories(accountID)
+        let hiddenChannels = accounts.hiddenChannels(accountID)
         let locked = lockedCategoryIDs(provider)
         var counts = Dictionary(provider.map { ($0.id, $0.channelCount) }, uniquingKeysWith: { first, _ in first })
         var total = (try? await store.channelCount(accountID: accountID)) ?? 0
-        if settings.hideChannelsWithoutGuide || !locked.isEmpty || settings.lockAdultGroups {
-            // Count only what the rows will show: without listings hidden,
-            // and locked channels kept out of All Channels.
-            var all = (try? await store.allChannels(accountID: accountID)) ?? []
-            if settings.hideChannelsWithoutGuide {
-                all = await withGuide(all)
-                counts = Dictionary(grouping: all, by: { $0.categoryID ?? "" }).mapValues(\.count)
-            }
+        if settings.hideChannelsWithoutGuide || !locked.isEmpty || settings.lockAdultGroups || !hiddenChannels.isEmpty {
+            // Count only what the rows will show: hidden channels and those
+            // without listings left out, locked ones kept out of All Channels.
+            var all = ((try? await store.allChannels(accountID: accountID)) ?? [])
+                .filter { !hiddenChannels.contains($0.streamID) }
+            if settings.hideChannelsWithoutGuide { all = await withGuide(all) }
+            counts = Dictionary(grouping: all, by: { $0.categoryID ?? "" }).mapValues(\.count)
             total = all.filter { !isLocked($0, locked) }.count
         }
         let favourites = await channels(streamIDs: accounts.favourites(accountID), locked: locked).count
@@ -82,6 +110,10 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         ]
         if recent > 0 {
             result.append(LiveTVGuideCategory(kind: .recent, name: LiveTVText.recent, count: recent, isLocked: false))
+        }
+        for group in accounts.customGroups(accountID) {
+            let count = await channels(streamIDs: group.streamIDs, locked: locked).count
+            result.append(LiveTVGuideCategory(kind: .custom(group.id), name: group.name, count: count, isLocked: false))
         }
         result.append(LiveTVGuideCategory(kind: .all, name: LiveTVText.allChannels, count: total, isLocked: false))
         for category in provider where !hidden.contains(category.id) {
@@ -93,10 +125,12 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         return result
     }
 
-    /// A group's rows, with the Channels settings applied: hide channels
-    /// without listings, sort, and number. Favourites, Recent and All
-    /// Channels leave out channels of locked groups (and adult channels
-    /// while adult groups are locked), so a lock can't be walked around.
+    /// A group's rows, with the Channels settings and the user's edits
+    /// applied: hidden channels and (optionally) those without listings
+    /// left out, the user's names, the sort and the numbering. Favourites,
+    /// Recent, the user's groups and All Channels leave out channels of
+    /// locked groups (and adult channels while adult groups are locked), so
+    /// a lock can't be walked around.
     func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel] {
         guard !category.isLocked else { return [] }
         var list: [LiveTVChannel]
@@ -107,20 +141,106 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         case .recent:
             list = await channels(streamIDs: accounts.recentChannels(accountID), locked: lockedCategoryIDs())
             order = .provider // newest first, whatever the sort setting
+        case .custom(let id):
+            let members = accounts.customGroups(accountID).first { $0.id == id }?.streamIDs ?? []
+            list = await channels(streamIDs: members, locked: lockedCategoryIDs())
+            order = .provider // the user's own order
         case .all:
             let locked = await lockedCategoryIDs()
             list = ((try? await store.allChannels(accountID: accountID)) ?? []).filter { !isLocked($0, locked) }
         case .provider(let id):
             list = (try? await store.channels(accountID: accountID, categoryID: id)) ?? []
         }
+        let hiddenChannels = accounts.hiddenChannels(accountID)
+        if !hiddenChannels.isEmpty { list.removeAll { hiddenChannels.contains($0.streamID) } }
         if settings.hideChannelsWithoutGuide { list = await withGuide(list) }
-        return Self.arranged(list, order: order, numbering: settings.channelNumbering)
+        return Self.arranged(renamed(list), order: order, numbering: settings.channelNumbering)
     }
 
+    /// Channels by id in that order, locked and hidden ones left out.
     private func channels(streamIDs: [Int], locked: Set<String>) async -> [LiveTVChannel] {
         guard !streamIDs.isEmpty else { return [] }
+        let hiddenChannels = accounts.hiddenChannels(accountID)
         let list = (try? await store.channels(accountID: accountID, streamIDs: streamIDs)) ?? []
-        return list.filter { !isLocked($0, locked) }
+        return list.filter { !isLocked($0, locked) && !hiddenChannels.contains($0.streamID) }
+    }
+
+    /// The user's names in place of the provider's.
+    private func renamed(_ list: [LiveTVChannel]) -> [LiveTVChannel] {
+        let names = accounts.channelNames(accountID)
+        guard !names.isEmpty else { return list }
+        return list.map { channel in
+            var channel = channel
+            if let name = names[channel.streamID] { channel.name = name }
+            return channel
+        }
+    }
+
+    /// Channels whose name matches `text` (the user's names included),
+    /// locked and hidden ones left out. For Search.
+    func searchChannels(_ text: String, limit: Int = 40) async -> [LiveTVChannel] {
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        let locked = await lockedCategoryIDs()
+        let hiddenChannels = accounts.hiddenChannels(accountID)
+        let all = renamed((try? await store.allChannels(accountID: accountID)) ?? [])
+        var result: [LiveTVChannel] = []
+        for channel in all where !isLocked(channel, locked) && !hiddenChannels.contains(channel.streamID) {
+            if channel.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                || String(channel.number) == query {
+                result.append(channel)
+                if result.count >= limit { break }
+            }
+        }
+        return result
+    }
+
+    /// Programmes whose title matches `text` that are airing, coming up, or
+    /// can still be replayed, with their channels. For Search.
+    func searchProgrammes(_ text: String, now: Date, limit: Int = 60) async -> [(LiveTVChannel, LiveTVProgramme)] {
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.count >= 2 else { return [] }
+        let locked = await lockedCategoryIDs()
+        let hiddenChannels = accounts.hiddenChannels(accountID)
+        let since = now.addingTimeInterval(-TimeInterval(settings.epgPastDays) * 86_400)
+        let found = (try? await store.searchProgrammes(accountID: accountID, title: query, from: since, now: now,
+                                                       limit: limit * 2)) ?? []
+        let names = accounts.channelNames(accountID)
+        var result: [(LiveTVChannel, LiveTVProgramme)] = []
+        for (channel, programme) in found where !isLocked(channel, locked) && !hiddenChannels.contains(channel.streamID) {
+            var channel = channel
+            if let name = names[channel.streamID] { channel.name = name }
+            result.append((channel, programme))
+            if result.count >= limit { break }
+        }
+        return result
+    }
+
+    func keysAiring(genre: LiveTVGenre, at now: Date) async -> Set<String> {
+        (try? await store.keysAiring(accountID: accountID, genre: genre, at: now)) ?? []
+    }
+
+    func accountStatus() async -> LiveTVAccountStatus? {
+        try? await store.status(for: accountID)
+    }
+
+    func fillListings(for channel: LiveTVChannel) async -> Bool {
+        await LiveTVGuideFallback.shared.channelFocused(channel)
+    }
+
+    func archiveListings(for channel: LiveTVChannel, now: Date) async -> [LiveTVProgramme] {
+        await LiveTVArchiveListings.shared.listings(for: channel, now: now, store: store, accounts: accounts,
+                                                    settings: settings)
+    }
+
+    /// A channel by the number shown in the guide (provider numbering), for
+    /// the player's number pad.
+    func channel(number: Int) async -> LiveTVChannel? {
+        let locked = await lockedCategoryIDs()
+        let hiddenChannels = accounts.hiddenChannels(accountID)
+        let all = (try? await store.allChannels(accountID: accountID)) ?? []
+        return renamed(all.filter { $0.number == number && !isLocked($0, locked) && !hiddenChannels.contains($0.streamID) })
+            .first
     }
 
     /// Locked groups: the user's, plus adult groups by name while that lock is on.

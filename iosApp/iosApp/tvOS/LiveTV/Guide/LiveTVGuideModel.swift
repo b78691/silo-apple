@@ -99,13 +99,14 @@ final class LiveTVGuideModel {
             ?? categories.first { $0.kind == .all }
         await select(initial)
         isLoading = false
+        await refreshNotice()
     }
 
     func select(_ category: LiveTVGuideCategory?) async {
         guard let category, !category.isLocked else { return }
         selectedCategoryID = category.id
         LiveTVAccountStore.shared.setLastCategory(category.id, accountID: source.accountID)
-        let loaded = await source.channels(in: category)
+        let loaded = await filtered(await source.channels(in: category))
         // A later selection may have replaced this one while it loaded.
         guard selectedCategoryID == category.id else { return }
         setChannels(loaded)
@@ -131,7 +132,7 @@ final class LiveTVGuideModel {
             return
         }
         let origin = layout.origin
-        let loaded = await source.channels(in: current)
+        let loaded = await filtered(await source.channels(in: current))
         var seen = Set<String>()
         let rows = loaded.enumerated().filter { index, channel in
             (index < 12 || requestedKeys.contains(channel.guideKey)) && seen.insert(channel.guideKey).inserted
@@ -157,6 +158,7 @@ final class LiveTVGuideModel {
         loadOrder = loadOrder.filter { fresh[$0] != nil } + rows.map(\.guideKey).filter { !known.contains($0) }
         trimListings()
         refreshHero()
+        await refreshNotice()
     }
 
     private func setChannels(_ list: [LiveTVChannel]) {
@@ -317,6 +319,7 @@ final class LiveTVGuideModel {
             heroProgramme = programmes(for: channel).first { $0.start == id.start }
                 ?? programmes(for: channel).first { $0.start <= id.start && id.start < $0.stop }
             scrollToShow(heroProgramme)
+            fillMissingListings(for: channel)
         case .channel:
             // Left from the first column: the sidebar comes back.
             mode = .sidebar
@@ -373,6 +376,99 @@ final class LiveTVGuideModel {
     func isFavourite(_ channel: LiveTVChannel) -> Bool {
         _ = favouriteRevision
         return source.isFavourite(channel)
+    }
+
+    // MARK: On now filter
+
+    /// "On now" filter: only channels airing a programme of this genre.
+    private(set) var genreFilter: LiveTVGenre?
+
+    func setGenreFilter(_ genre: LiveTVGenre?) async {
+        guard genre != genreFilter else { return }
+        genreFilter = genre
+        await select(selectedCategory)
+    }
+
+    private func filtered(_ list: [LiveTVChannel]) async -> [LiveTVChannel] {
+        guard let genre = genreFilter else { return list }
+        let keys = await source.keysAiring(genre: genre, at: clock())
+        return list.filter { keys.contains($0.guideKey) }
+    }
+
+    // MARK: Account notice
+
+    /// A warning about the account, shown in the toolbar: it expires within
+    /// a week, or has expired.
+    private(set) var accountNotice: String?
+
+    private func refreshNotice() async {
+        guard let expires = await source.accountStatus()?.expiresAt else {
+            accountNotice = nil
+            return
+        }
+        accountNotice = Self.expiryNotice(expires: expires, now: clock())
+    }
+
+    static func expiryNotice(expires: Date, now: Date, calendar: Calendar = .current) -> String? {
+        if expires <= now { return LiveTVText.string("livetv.notice.expired", "Account expired") }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
+                                           to: calendar.startOfDay(for: expires)).day ?? 0
+        switch days {
+        case ...0: return LiveTVText.string("livetv.notice.today", "Account expires today")
+        case 1: return LiveTVText.string("livetv.notice.tomorrow", "Account expires tomorrow")
+        case 2...7: return LiveTVText.string("livetv.notice.days", "Account expires in \(days) days")
+        default: return nil
+        }
+    }
+
+    // MARK: Missing listings
+
+    @ObservationIgnored private var fillTask: Task<Void, Never>?
+
+    /// "Fill in missing guide": resting on a row with no listings asks the
+    /// provider for that one channel (debounced and cached by
+    /// `LiveTVGuideFallback`), then redraws the row and keeps focus on it.
+    private func fillMissingListings(for channel: LiveTVChannel) {
+        fillTask?.cancel()
+        guard LiveTVSettings.shared.fillMissingGuide, isLoaded(channel), programmes(for: channel).isEmpty else { return }
+        fillTask = Task { [weak self] in
+            guard let self, await self.source.fillListings(for: channel), !Task.isCancelled else { return }
+            self.requestedKeys.remove(channel.guideKey)
+            await self.loadRows([channel])
+            if self.heroChannel?.streamID == channel.streamID {
+                self.heroProgramme = self.liveProgramme(on: channel)
+                self.requestFocus(.cell(self.entryCell(on: channel)))
+            }
+        }
+    }
+
+    // MARK: Channel edits
+
+    func customGroups() -> [LiveTVCustomGroup] {
+        LiveTVAccountStore.shared.customGroups(source.accountID)
+    }
+
+    /// Hides a channel everywhere (Settings › Channels › Hidden channels
+    /// brings it back).
+    func hide(_ channel: LiveTVChannel) async {
+        LiveTVAccountStore.shared.setChannelHidden(channel.streamID, true, accountID: source.accountID)
+        await reload()
+    }
+
+    /// Renames a channel; an empty name restores the provider's.
+    func rename(_ channel: LiveTVChannel, to name: String) async {
+        LiveTVAccountStore.shared.setChannelName(name, streamID: channel.streamID, accountID: source.accountID)
+        await reload()
+    }
+
+    func add(_ channel: LiveTVChannel, toGroup groupID: String) async {
+        LiveTVAccountStore.shared.setChannel(channel.streamID, inGroup: groupID, true, accountID: source.accountID)
+        await reload()
+    }
+
+    func addToNewGroup(_ channel: LiveTVChannel, named name: String) async {
+        let group = LiveTVAccountStore.shared.addCustomGroup(named: name, accountID: source.accountID)
+        await add(channel, toGroup: group.id)
     }
 
     func toggleFavourite(_ channel: LiveTVChannel) {

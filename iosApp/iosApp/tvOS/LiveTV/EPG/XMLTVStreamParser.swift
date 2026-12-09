@@ -9,6 +9,8 @@ struct XMLTVProgrammeRecord: Equatable, Sendable {
     var title: String
     var subtitle: String?
     var description: String?
+    /// The first `<category>` (genre), if any.
+    var category: String? = nil
 }
 
 /// A streaming XMLTV reader: bytes go in a chunk at a time, `<channel>` and
@@ -54,6 +56,7 @@ final class XMLTVStreamParser {
     private static let titleTag = Tag("title")
     private static let subtitleTag = Tag("sub-title")
     private static let descTag = Tag("desc")
+    private static let categoryTag = Tag("category")
     private static let displayNameTag = Tag("display-name")
     private static let idKey = Array("id".utf8)
     private static let channelKey = Array("channel".utf8)
@@ -225,7 +228,8 @@ final class XMLTVStreamParser {
             stop: stop,
             title: title,
             subtitle: childText(Self.subtitleTag, in: body, limit: 300),
-            description: childText(Self.descTag, in: body, limit: maxDescriptionLength)
+            description: childText(Self.descTag, in: body, limit: maxDescriptionLength),
+            category: childText(Self.categoryTag, in: body, limit: 80)
         )
     }
 

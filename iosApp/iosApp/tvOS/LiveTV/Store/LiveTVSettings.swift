@@ -170,9 +170,30 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "livetv.hideChannelsWithoutGuide") }
     }
 
-    var openLastChannel: Bool {
-        get { bool("livetv.openLastChannel", default: false) }
-        set { defaults.set(newValue, forKey: "livetv.openLastChannel") }
+    /// What Live TV shows when the app starts it.
+    enum Startup: String, CaseIterable {
+        /// The guide at the group shown last.
+        case guide
+        /// The guide at Favourites.
+        case favourites
+        /// The channel watched last, playing.
+        case lastChannel
+    }
+
+    var startup: Startup {
+        get {
+            if let raw = defaults.string(forKey: "livetv.startup"), let value = Startup(rawValue: raw) { return value }
+            // The earlier "Open last watched channel" switch.
+            return bool("livetv.openLastChannel", default: false) ? .lastChannel : .guide
+        }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.startup") }
+    }
+
+    /// Resting on a channel with no listings asks the provider for that
+    /// channel's (one request each, at most once per refresh interval).
+    var fillMissingGuide: Bool {
+        get { bool("livetv.fillMissingGuide", default: false) }
+        set { defaults.set(newValue, forKey: "livetv.fillMissingGuide") }
     }
 
     var catchUpEnabled: Bool {

@@ -126,15 +126,29 @@ struct LiveTVGuideHero: View {
         // An ended programme plays from its start when the archive has it;
         // otherwise (and for upcoming ones) the button plays the channel live.
         let playsFromStart = status == .past && catchUp
+        // An upcoming programme: the button sets a reminder instead.
+        let reminds = status == .upcoming && channel != nil && programme != nil
+        let reminded = reminds && channel.flatMap { c in programme.map { p in
+            LiveTVReminders.shared.isSet(accountID: c.accountID, streamID: c.streamID, start: p.start)
+        } } == true
         HStack(spacing: 14) {
             Button {
-                if let channel { onWatch(channel, programme, playsFromStart) }
+                guard let channel else { return }
+                if reminds, let programme {
+                    LiveTVReminders.shared.toggle(channel: channel, programme: programme)
+                } else {
+                    onWatch(channel, programme, playsFromStart)
+                }
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "play.fill")
+                    Image(systemName: reminds ? (reminded ? "bell.fill" : "bell") : "play.fill")
                         .font(.system(size: 20, weight: .bold))
-                    Text(playsFromStart ? LiveTVText.playFromStart : LiveTVText.watchLive)
+                    Text(reminds
+                         ? (reminded ? LiveTVText.string("livetv.action.reminderSet", "Reminder Set")
+                            : LiveTVText.string("livetv.action.remindMe", "Remind Me"))
+                         : (playsFromStart ? LiveTVText.playFromStart : LiveTVText.watchLive))
                         .font(.liveTV(24, .semibold))
+                        .contentTransition(.opacity)
                 }
                 .padding(.horizontal, 34)
                 .frame(height: 64)

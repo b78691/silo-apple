@@ -16,11 +16,14 @@ struct LivePlayerView: View {
     /// `catcher` is the invisible full-screen focus owner while the controls
     /// are hidden.
     enum Control: Hashable { case catcher, back, playPause, forward, live, previous, guide, channels, menu, close }
-    enum Overlay: Equatable { case guide, channels, menu }
+    enum Overlay: Equatable { case guide, channels, menu, numberPad }
     @FocusState private var focus: Control?
     @State private var hideTask: Task<Void, Never>?
     @State private var overlay: Overlay?
     @State private var guideFocusToken = 0
+    /// The now/next banner shown after a zap while the controls are hidden.
+    @State private var bannerVisible = false
+    @State private var bannerTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -33,9 +36,34 @@ struct LivePlayerView: View {
             // can't stay on an invisible button.
             bottom.opacity(controlsShown ? 1 : 0)
                 .disabled(!controlsShown)
+            if bannerVisible && !model.controlsVisible && overlay == nil {
+                LiveTVZapBanner(model: model)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 80)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
+            if model.healthWarning && overlay == nil {
+                healthNotice
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    .padding(.top, 64)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if let flashMessage {
+                Text(flashMessage)
+                    .font(.liveTV(22, .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 28)
+                    .frame(height: 64)
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    .padding(.top, 150)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
             overlayLayer
             if model.statsVisible && overlay != .guide && overlay != .channels {
-                LiveStatsHUD(model: model)
+                LiveStatsHUD(model: model, onClose: { model.statsVisible = false })
                     .padding(.top, 72)
                     .padding(.trailing, 72)
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
@@ -54,9 +82,14 @@ struct LivePlayerView: View {
         .ignoresSafeArea()
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: model.controlsVisible)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: overlay)
+        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: bannerVisible)
+        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: model.healthWarning)
+        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: model.statsVisible)
         .onExitCommand {
             if overlay != nil { closeOverlay() }
             else if model.controlsVisible { model.controlsVisible = false }
+            // The stats panel goes before the player does.
+            else if model.statsVisible { model.statsVisible = false }
             else { onClose() }
         }
         .onPlayPauseCommand { model.togglePlayPause(); showControls() }
@@ -67,7 +100,25 @@ struct LivePlayerView: View {
         }
         .onDisappear {
             hideTask?.cancel()
+            bannerTask?.cancel()
             model.stop()
+        }
+        // The sleep timer ran out.
+        .onChange(of: model.sleepTriggered) { _, triggered in if triggered { onClose() } }
+        // A reminded programme starting while something else plays.
+        .alert(LiveTVText.string("livetv.reminder.title", "Starting now"),
+               isPresented: Binding(get: { LiveTVReminders.shared.due != nil && overlay == nil },
+                                    set: { if !$0 { LiveTVReminders.shared.dismissDue() } }),
+               presenting: LiveTVReminders.shared.due) { reminder in
+            Button(LiveTVText.string("livetv.reminder.watch", "Watch")) { watch(reminder) }
+            Button(LiveTVText.string("livetv.reminder.dismiss", "Dismiss"), role: .cancel) {}
+        } message: { reminder in
+            Text(verbatim: "\(reminder.title) · \(reminder.channelName)")
+        }
+        // A zap with the controls hidden: what's on, for a few seconds.
+        .onChange(of: model.channel.streamID) { _, _ in
+            guard !model.controlsVisible else { return }
+            showBanner()
         }
         .onChange(of: focus) { _, _ in scheduleHide() }
         .onChange(of: model.controlsVisible) { _, visible in
@@ -143,11 +194,24 @@ struct LivePlayerView: View {
                 .transition(.opacity)
             }
         case .menu:
-            LivePlaybackMenu(model: model) { closeOverlay() }
+            LivePlaybackMenu(model: model, onClose: { closeOverlay() }, onNumberPad: { open(.numberPad) })
                 .padding(.top, 72)
                 .padding(.trailing, 72)
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
+        case .numberPad:
+            LiveTVNumberPad { number in
+                closeOverlay()
+                Task {
+                    if !(await model.tune(number: number)) {
+                        flash(LiveTVText.string("livetv.player.noChannel", "There is no channel \(number)."))
+                    }
+                }
+            } onCancel: {
+                closeOverlay()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.scale(scale: 0.94).combined(with: .opacity))
         case nil:
             EmptyView()
         }
@@ -156,7 +220,7 @@ struct LivePlayerView: View {
     private func open(_ next: Overlay) {
         hideTask?.cancel()
         overlay = next
-        guard let guideModel, next != .menu else { return }
+        guard let guideModel, next == .guide || next == .channels else { return }
         if next == .guide, let id = model.programme.map({ LiveTVGuideCellID(streamID: model.channel.streamID, start: $0.start) }),
            guideModel.channels.contains(where: { $0.streamID == model.channel.streamID }) {
             // Guide: the playing programme, in the grid.
@@ -220,6 +284,12 @@ struct LivePlayerView: View {
                 VStack(alignment: .trailing, spacing: 8) {
                     Text(verbatim: LiveTVGuideFormat.clock(model.now))
                         .font(.liveTV(30, .semibold).monospacedDigit())
+                    if let sleepAt = model.sleepAt {
+                        Label(LiveTVText.string("livetv.player.sleepAt", "Stops at \(LiveTVGuideFormat.clock(sleepAt))"),
+                              systemImage: "moon.zzz.fill")
+                            .font(.liveTV(18, .semibold))
+                            .foregroundStyle(LiveTVTokens.Color.white(0.75))
+                    }
                     HStack(spacing: 8) {
                         Image(systemName: "chevron.up")
                         Image(systemName: "chevron.down")
@@ -403,6 +473,89 @@ struct LivePlayerView: View {
         }
         .buttonStyle(LivePlayerControlStyle())
         .focused($focus, equals: id)
+    }
+
+    /// "Watch" on a reminder: tune to its channel here.
+    private func watch(_ reminder: LiveTVReminder) {
+        LiveTVReminders.shared.dismissDue()
+        Task {
+            guard let channel = (try? await LiveTVStore.shared.channels(
+                accountID: reminder.accountID, streamIDs: [reminder.streamID]))?.first else { return }
+            let lineup = model.lineup.contains { $0.streamID == channel.streamID } ? model.lineup : []
+            model.switchTo(channel, lineup: lineup)
+        }
+    }
+
+    // MARK: Banner, notices
+
+    /// Shows the now/next banner for a few seconds (restarted by each zap).
+    private func showBanner() {
+        bannerTask?.cancel()
+        bannerVisible = true
+        bannerTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled else { return }
+            bannerVisible = false
+        }
+    }
+
+    /// A short message at the top (a channel number that doesn't exist).
+    @State private var flashMessage: String?
+    @State private var flashTask: Task<Void, Never>?
+
+    private func flash(_ message: String) {
+        flashTask?.cancel()
+        flashMessage = message
+        flashTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled else { return }
+            flashMessage = nil
+        }
+    }
+
+    /// The stream keeps buffering: two one-press fixes, or dismiss. While
+    /// the controls are hidden it only says so (any press shows the controls,
+    /// and with them these buttons).
+    private var healthNotice: some View {
+        HStack(spacing: 18) {
+            Image(systemName: "wifi.exclamationmark").font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(LiveTVTokens.Color.warning)
+            Text(LiveTVText.string("livetv.health.title", "This channel keeps buffering"))
+                .font(.liveTV(22, .semibold))
+            if model.controlsVisible {
+                Button {
+                    model.switchFormat()
+                } label: {
+                    Text(model.otherFormat == .mpegTS
+                         ? LiveTVText.string("livetv.health.toTS", "Try MPEG-TS")
+                         : LiveTVText.string("livetv.health.toHLS", "Try HLS"))
+                        .font(.liveTV(20, .semibold)).padding(.horizontal, 20).frame(height: 48)
+                }
+                .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white))
+                if !LiveTVSettings.shared.largeBuffer {
+                    Button {
+                        model.useLargerBuffer()
+                    } label: {
+                        Text(LiveTVText.string("livetv.health.buffer", "Larger buffer"))
+                            .font(.liveTV(20, .semibold)).padding(.horizontal, 20).frame(height: 48)
+                    }
+                    .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white))
+                }
+                Button {
+                    model.dismissHealthWarning()
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).frame(width: 48, height: 48)
+                }
+                .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white))
+                .accessibilityLabel(Text(LiveTVText.string("livetv.health.dismiss", "Dismiss")))
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 26)
+        .frame(height: 76)
+        .background(Capsule().fill(.ultraThinMaterial))
+        .overlay(Capsule().strokeBorder(LiveTVTokens.Color.white(0.12), lineWidth: 1))
+        .focusSection()
     }
 
     private func showControls() {

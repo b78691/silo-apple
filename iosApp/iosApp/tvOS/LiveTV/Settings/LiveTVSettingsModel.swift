@@ -132,9 +132,37 @@ final class LiveTVSettingsModel {
         }
     }
 
+    /// Saves the account's own guide address (empty goes back to the
+    /// provider's) and fetches the guide from it now: the old guide's
+    /// validators are dropped so the next sync downloads in full.
+    func setCustomGuide(_ text: String, accountID: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var url: URL?
+        if !trimmed.isEmpty {
+            let full = trimmed.contains("://") ? trimmed : "http://" + trimmed
+            guard let parsed = URL(string: full), let scheme = parsed.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https", parsed.host?.isEmpty == false
+            else {
+                setMessage(LiveTVText.string("livetv.customGuide.invalid", "That isn't a web address."), for: accountID)
+                return
+            }
+            url = parsed
+        }
+        guard url != accounts.customGuideURL(accountID) else { return }
+        accounts.setCustomGuideURL(url, accountID: accountID)
+        try? await store.updateStatus(accountID) { s in
+            s.epgETag = nil
+            s.epgLastModified = nil
+            s.lastEPGSync = nil
+        }
+        changed()
+        Task { await LiveTVSyncService.shared.syncIfNeeded(accountID: accountID) }
+    }
+
     func remove(_ accountID: String) async {
         await LiveTVSyncService.shared.cancel(accountID: accountID)
         accounts.remove(accountID)
+        LiveTVReminders.shared.removeAccount(accountID)
         loadAccounts()
         try? await store.removeAccount(accountID)
         await LiveTVClientRegistry.shared.remove(accountID: accountID)

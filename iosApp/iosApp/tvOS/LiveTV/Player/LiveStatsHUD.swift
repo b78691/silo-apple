@@ -8,6 +8,10 @@ import SwiftUI
 struct LiveStatsHUD: View {
     @Bindable var model: LivePlayerModel
     @State private var pulse = false
+    /// Compact: the numbers only, a small panel in the corner.
+    @State private var compact = false
+    /// Close (the header shows Close and Compact when given).
+    var onClose: (() -> Void)? = nil
 
     private static let dash = "–"
 
@@ -16,17 +20,19 @@ struct LiveStatsHUD: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             bitrate(stats).padding(.top, 22)
-            chart(stats).frame(height: 110).padding(.top, 12)
-            HStack {
-                Text(LiveTVText.string("livetv.hud.ago", "60s ago"))
-                Spacer()
-                Text(LiveTVText.string("livetv.hud.scale", "Scale 0–10 Mbps · dashed = average"))
-                Spacer()
-                Text(LiveTVText.string("livetv.hud.now", "Now"))
+            if !compact {
+                chart(stats).frame(height: 110).padding(.top, 12)
+                HStack {
+                    Text(LiveTVText.string("livetv.hud.ago", "60s ago"))
+                    Spacer()
+                    Text(LiveTVText.string("livetv.hud.scale", "Scale 0–10 Mbps · dashed = average"))
+                    Spacer()
+                    Text(LiveTVText.string("livetv.hud.now", "Now"))
+                }
+                .font(.liveTV(14))
+                .foregroundStyle(LiveTVTokens.Color.white(0.5))
+                .padding(.top, 6)
             }
-            .font(.liveTV(14))
-            .foregroundStyle(LiveTVTokens.Color.white(0.5))
-            .padding(.top, 6)
 
             HStack(spacing: 12) {
                 tile(LiveTVText.string("livetv.hud.buffer", "BUFFER"),
@@ -45,42 +51,44 @@ struct LiveStatsHUD: View {
             }
             .padding(.top, 22)
 
-            HStack(alignment: .top, spacing: 36) {
-                VStack(alignment: .leading, spacing: 0) {
-                    caption(LiveTVText.string("livetv.hud.video", "VIDEO")).padding(.bottom, 8)
-                    row(LiveTVText.string("livetv.hud.codec", "Codec"), stats.videoCodec)
-                    row(LiveTVText.string("livetv.hud.resolution", "Resolution"), stats.resolution)
-                    row(LiveTVText.string("livetv.hud.frameRate", "Frame rate"), stats.frameRate)
-                    row(LiveTVText.string("livetv.hud.colour", "Colour"), stats.colour)
-                    row(LiveTVText.string("livetv.hud.decoder", "Decoder"), stats.decoder)
-                    caption(LiveTVText.string("livetv.hud.audio", "AUDIO")).padding(.top, 18).padding(.bottom, 8)
-                    row(LiveTVText.string("livetv.hud.codec", "Codec"), stats.audioCodec)
-                    row(LiveTVText.string("livetv.hud.channels", "Channels"), stats.audioChannels)
-                    row(LiveTVText.string("livetv.hud.sampleRate", "Sample rate"), stats.sampleRate)
-                    row(LiveTVText.string("livetv.hud.audioBitrate", "Bitrate"), stats.audioBitrate)
-                    if let output = stats.audioOutput {
-                        row(LiveTVText.string("livetv.hud.output", "Output"), output)
+            if !compact {
+                HStack(alignment: .top, spacing: 36) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        caption(LiveTVText.string("livetv.hud.video", "VIDEO")).padding(.bottom, 8)
+                        row(LiveTVText.string("livetv.hud.codec", "Codec"), stats.videoCodec)
+                        row(LiveTVText.string("livetv.hud.resolution", "Resolution"), stats.resolution)
+                        row(LiveTVText.string("livetv.hud.frameRate", "Frame rate"), stats.frameRate)
+                        row(LiveTVText.string("livetv.hud.colour", "Colour"), stats.colour)
+                        row(LiveTVText.string("livetv.hud.decoder", "Decoder"), stats.decoder)
+                        caption(LiveTVText.string("livetv.hud.audio", "AUDIO")).padding(.top, 18).padding(.bottom, 8)
+                        row(LiveTVText.string("livetv.hud.codec", "Codec"), stats.audioCodec)
+                        row(LiveTVText.string("livetv.hud.channels", "Channels"), stats.audioChannels)
+                        row(LiveTVText.string("livetv.hud.sampleRate", "Sample rate"), stats.sampleRate)
+                        row(LiveTVText.string("livetv.hud.audioBitrate", "Bitrate"), stats.audioBitrate)
+                        if let output = stats.audioOutput {
+                            row(LiveTVText.string("livetv.hud.output", "Output"), output)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        caption(LiveTVText.string("livetv.hud.stream", "STREAM")).padding(.bottom, 8)
+                        row(LiveTVText.string("livetv.hud.protocol", "Protocol"), stats.protocolName)
+                        row(LiveTVText.string("livetv.hud.container", "Container"), stats.container)
+                        row(LiveTVText.string("livetv.hud.segment", "Segment"), stats.segment)
+                        row(LiveTVText.string("livetv.hud.throughput", "Throughput"), stats.throughput)
+                        row(LiveTVText.string("livetv.hud.segments", "Segments"), Self.dash)
+                        row(LiveTVText.string("livetv.hud.errors", "Errors"),
+                            LiveTVText.string("livetv.hud.errorsValue", "\(stats.errors) · \(model.reconnects) reconnects"))
+                        caption(LiveTVText.string("livetv.hud.source", "SOURCE")).padding(.top, 18).padding(.bottom, 8)
+                        row(LiveTVText.string("livetv.hud.provider", "Provider"), "Xtream Codes")
+                        row(LiveTVText.string("livetv.hud.streamID", "Stream ID"), "\(model.channel.streamID)")
+                        row(LiveTVText.string("livetv.hud.uptime", "Uptime"), Self.hms(model.now.timeIntervalSince(model.startedAt)))
                     }
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    caption(LiveTVText.string("livetv.hud.stream", "STREAM")).padding(.bottom, 8)
-                    row(LiveTVText.string("livetv.hud.protocol", "Protocol"), stats.protocolName)
-                    row(LiveTVText.string("livetv.hud.container", "Container"), stats.container)
-                    row(LiveTVText.string("livetv.hud.segment", "Segment"), stats.segment)
-                    row(LiveTVText.string("livetv.hud.throughput", "Throughput"), stats.throughput)
-                    row(LiveTVText.string("livetv.hud.segments", "Segments"), Self.dash)
-                    row(LiveTVText.string("livetv.hud.errors", "Errors"),
-                        LiveTVText.string("livetv.hud.errorsValue", "\(stats.errors) · \(model.reconnects) reconnects"))
-                    caption(LiveTVText.string("livetv.hud.source", "SOURCE")).padding(.top, 18).padding(.bottom, 8)
-                    row(LiveTVText.string("livetv.hud.provider", "Provider"), "Xtream Codes")
-                    row(LiveTVText.string("livetv.hud.streamID", "Stream ID"), "\(model.channel.streamID)")
-                    row(LiveTVText.string("livetv.hud.uptime", "Uptime"), Self.hms(model.now.timeIntervalSince(model.startedAt)))
-                }
+                .padding(.top, 24)
             }
-            .padding(.top, 24)
         }
         .padding(30)
-        .frame(width: 760)
+        .frame(width: compact ? 560 : 760)
         .background {
             // CSS: rgba(16,19,24,.74) + blur 40 + saturate 1.4. The system
             // material is the closest native blur; the tint sets the colour.
@@ -115,11 +123,32 @@ struct LiveStatsHUD: View {
                 }
             }
             Spacer()
-            Text(LiveTVText.string("livetv.hud.updates", "Updates every second"))
-                .font(.liveTV(15))
-                .foregroundStyle(LiveTVTokens.Color.white(0.55))
+            if let onClose {
+                // Compact: just the numbers, a small panel in the corner.
+                hudButton(compact ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
+                          label: compact ? LiveTVText.string("livetv.hud.expand", "Show all stats")
+                                         : LiveTVText.string("livetv.hud.compact", "Compact stats")) {
+                    withAnimation(LiveTVTokens.ease(0.35)) { compact.toggle() }
+                }
+                hudButton("xmark", label: LiveTVText.string("livetv.hud.close", "Close stats"), action: onClose)
+            } else {
+                Text(LiveTVText.string("livetv.hud.updates", "Updates every second"))
+                    .font(.liveTV(15))
+                    .foregroundStyle(LiveTVTokens.Color.white(0.55))
+            }
         }
-        .frame(height: 28)
+        .frame(height: 44)
+        .focusSection()
+    }
+
+    private func hudButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .bold))
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.12), foreground: .white))
+        .accessibilityLabel(Text(label))
     }
 
     private func bitrate(_ s: LiveStatsSnapshot) -> some View {

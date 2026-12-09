@@ -31,6 +31,7 @@ struct LiveTVRootView: View {
     /// Bumped to hand focus back into the guide after leaving Settings.
     @State private var guideFocus = 0
     private let monitor = LiveTVSyncMonitor.shared
+    private let reminders = LiveTVReminders.shared
 
     private var model: LiveTVGuideModel? { activeID.flatMap { models[$0] } }
 
@@ -63,6 +64,7 @@ struct LiveTVRootView: View {
         }
         .task {
             settingsModel.activeAccountID = activeID
+            reminders.startClock()
             await open()
         }
         .onChange(of: activeID) { _, id in settingsModel.activeAccountID = id }
@@ -70,6 +72,14 @@ struct LiveTVRootView: View {
         .onChange(of: monitor.guideRevision(activeID)) { _, _ in reloadGuide() }
         // Back from the player: Recent has a new first channel.
         .onChange(of: playback == nil) { _, closed in if closed { reloadGuide() } }
+        // A reminded programme starting (the player shows its own while it plays).
+        .alert(LiveTVText.string("livetv.reminder.title", "Starting now"), isPresented: reminderShown,
+               presenting: reminders.due) { reminder in
+            Button(LiveTVText.string("livetv.reminder.watch", "Watch")) { watch(reminder) }
+            Button(LiveTVText.string("livetv.reminder.dismiss", "Dismiss"), role: .cancel) {}
+        } message: { reminder in
+            Text(verbatim: "\(reminder.title) · \(reminder.channelName)")
+        }
     }
 
     @ViewBuilder
@@ -107,6 +117,26 @@ struct LiveTVRootView: View {
                 .overlay { ProgressView().tint(.white) }
                 .tvPageFocusOwner(focusRequest: focusRequest, isTopMenuFocused: isTopMenuFocused,
                                   accessibilityLabel: LiveTVText.loading, onMoveUp: onTopMenuFocusRequest)
+        }
+    }
+
+    private var reminderShown: Binding<Bool> {
+        Binding(
+            get: { reminders.due != nil && playback == nil && screen == .guide },
+            set: { if !$0 { reminders.dismissDue() } }
+        )
+    }
+
+    /// "Watch" on a reminder: its account (switching if needed), its channel, live.
+    private func watch(_ reminder: LiveTVReminder) {
+        reminders.dismissDue()
+        if reminder.accountID != activeID { switchAccount(to: reminder.accountID) }
+        Task {
+            guard let channel = (try? await LiveTVStore.shared.channels(
+                accountID: reminder.accountID, streamIDs: [reminder.streamID]))?.first else { return }
+            let current = model?.channels ?? []
+            let lineup = current.contains { $0.streamID == channel.streamID } ? current : [channel]
+            playback = LiveTVPlaybackRequest.make(channel: channel, programme: nil, fromStart: false, lineup: lineup)
         }
     }
 
@@ -179,28 +209,28 @@ struct LiveTVRootView: View {
     }
 
     /// Loads the active account's guide from the cache. One load at a time;
-    /// if the active account changed meanwhile, that one loads next.
+    /// if the active account changed meanwhile, that one loads next. The
+    /// first load of the app's run follows "When Live TV opens".
     private func open() async {
         guard !isOpening else { return }
         isOpening = true
         defer { isOpening = false }
         while let id = activeID, models[id] == nil, accounts.contains(where: { $0.id == id }) {
+            let startup: LiveTVSettings.Startup? = LiveTVSession.startupApplied ? nil : LiveTVSettings.shared.startup
+            LiveTVSession.startupApplied = true
             let guide = LiveTVGuideModel(source: LiveTVStoreGuideSource(accountID: id))
-            await guide.load()
+            await guide.load(preferredCategoryID: startup == .favourites ? "★favourites" : nil)
             if Task.isCancelled { return }
             guard activeID == id, models[id] == nil else { continue }
             models[id] = guide
             noteUsed(id)
             startSync(accountID: id)
-            await openLastChannel(accountID: id, guide: guide)
+            if startup == .lastChannel { await openLastChannel(accountID: id, guide: guide) }
         }
     }
 
-    /// "Open last watched channel": once per app launch, the first time the
-    /// guide opens.
+    /// "When Live TV opens: Last channel": plays it, once per app launch.
     private func openLastChannel(accountID: String, guide: LiveTVGuideModel) async {
-        guard !LiveTVSession.openedLastChannel, LiveTVSettings.shared.openLastChannel else { return }
-        LiveTVSession.openedLastChannel = true
         guard let streamID = LiveTVSettings.shared.lastChannel(accountID: accountID),
               let channel = (try? await LiveTVStore.shared.channels(accountID: accountID, streamIDs: [streamID]))?.first,
               playback == nil, screen == .guide
@@ -223,6 +253,7 @@ struct LiveTVRootView: View {
 /// Live TV state that lasts for the app's run, not the tab's.
 @MainActor
 enum LiveTVSession {
-    static var openedLastChannel = false
+    /// "When Live TV opens" has been applied this run.
+    static var startupApplied = false
 }
 #endif

@@ -69,6 +69,24 @@ final class LivePlayerModel {
     @ObservationIgnored private var lease: LiveTVConnectionBudget.Lease?
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectAttempt = 0
+
+    // Format fallback: the other container, tried once when a channel fails.
+    @ObservationIgnored private var formatOverride: XtreamLiveFormat?
+    @ObservationIgnored private var triedOtherFormat = false
+    // Per-channel subtitle choice, applied once its tracks are known.
+    @ObservationIgnored private var subtitlePrefApplied = false
+    // Rebuffers in the last `healthWindow` seconds.
+    @ObservationIgnored private var rebuffers: [Date] = []
+
+    /// The stream keeps rebuffering: the player offers a fix.
+    private(set) var healthWarning = false
+    static let healthWindow: TimeInterval = 90
+    static let healthRebuffers = 3
+
+    /// Sleep timer: playback stops at this time.
+    private(set) var sleepAt: Date?
+    /// The sleep timer ran out: the view closes the player.
+    private(set) var sleepTriggered = false
     private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Player")
 
     /// `engine == nil` is demo mode (screenshots): state is set directly.
@@ -151,6 +169,11 @@ final class LivePlayerModel {
         }
         if samples.count > 60 { samples.removeFirst(samples.count - 60) }
         if let programme, playheadTime >= programme.stop { Task { await loadListings() } }
+        if let sleepAt, now >= sleepAt {
+            self.sleepAt = nil
+            sleepChoice = 0
+            sleepTriggered = true
+        }
     }
 
     /// The programme under the playhead and the one after, from the cache.
@@ -171,7 +194,7 @@ final class LivePlayerModel {
         else { return nil }
         switch mode {
         case .live:
-            return XtreamEndpoint.liveStream(streamID: channel.streamID, format: settings.streamFormat)
+            return XtreamEndpoint.liveStream(streamID: channel.streamID, format: currentFormat)
                 .url(for: credentials)
         case .catchUp(let p):
             return XtreamEndpoint.timeshift(
@@ -209,7 +232,7 @@ final class LivePlayerModel {
             liveBlockingReload: nil,
             liveJoinProfile: settings.largeBuffer ? .standard : .fastZap,
             liveEdgeCushionSeconds: isLive && settings.networkBufferSeconds > 0 ? Double(settings.networkBufferSeconds) : nil,
-            preferredAudioLanguages: settings.preferredAudioLanguage.map { [$0] } ?? [],
+            preferredAudioLanguages: audioLanguagePreference(),
             autoplay: true,
             deinterlaceMode: settings.deinterlacing == .software ? .software : AetherLoadSpec.defaultDeinterlaceMode,
             deinterlaceFieldRate: AetherLoadSpec.defaultDeinterlaceFieldRate
@@ -262,7 +285,8 @@ final class LivePlayerModel {
             } catch is CancellationError {
             } catch {
                 Self.logger.error("Live load failed: \(String(describing: error), privacy: .public)")
-                self.phase = .failed(LiveTVText.string("livetv.player.failed", "This channel can't be played right now."))
+                if self.tryOtherFormat() { return }
+                self.phase = .failed(await self.failureMessage())
             }
         }
     }
@@ -287,6 +311,11 @@ final class LivePlayerModel {
         engine.$videoFormat.combineLatest(engine.$sourceVideoHeight, engine.$audioTracks, engine.$activeAudioTrackIndex)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.rememberFormat() }
+            .store(in: &cancellables)
+        // The channel's remembered subtitles, once the stream lists them.
+        engine.$subtitleTracks
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] tracks in self?.applySubtitlePreference(tracks) }
             .store(in: &cancellables)
         // The rate of an HLS channel is known only once AVPlayer has parsed it.
         engine.$sourceVideoFrameRate
@@ -318,11 +347,15 @@ final class LivePlayerModel {
             self.phase = .playing
             reconnectAttempt = 0
             matchFrameRate()
+            rememberWorkingFormat()
         case .paused: self.phase = .paused
-        case .seeking, .rebuffering: self.phase = .buffering
+        case .seeking, .rebuffering:
+            if self.phase == .playing { noteRebuffer() }
+            self.phase = .buffering
         case .stalled(let reconnecting): self.phase = reconnecting ? .reconnecting : .buffering
         case .ended: self.phase = .paused
-        case .error(let message): self.phase = .failed(message)
+        case .error(let message):
+            if !tryOtherFormat() { self.phase = .failed(message) }
         }
     }
 
@@ -439,6 +472,9 @@ final class LivePlayerModel {
     /// Reopens the current channel (Playback Menu › Restart Stream).
     func restart() {
         guard engine != nil else { return }
+        // A fresh start may try the other format again if this one fails.
+        formatOverride = nil
+        triedOtherFormat = false
         Task { await loadListings() }
         loadCurrent()
     }
@@ -452,6 +488,7 @@ final class LivePlayerModel {
         upNext = nil
         behindLive = 0
         catchUpPosition = 0
+        resetChannelState()
         Task { await loadListings() }
         Task { await loadPreviousChannel() }
         loadCurrent()
@@ -484,6 +521,177 @@ final class LivePlayerModel {
         guard !lineup.isEmpty, let index = lineup.firstIndex(where: { $0.streamID == channel.streamID }) else { return }
         let next = (index + delta + lineup.count) % lineup.count
         switchTo(lineup[next], lineup: lineup)
+    }
+
+    // MARK: Format fallback
+
+    /// The container this load asks for: the one that worked last on the
+    /// channel, or the other one while trying it, else the setting's.
+    private var currentFormat: XtreamLiveFormat {
+        if let formatOverride { return formatOverride }
+        if let remembered = channelPrefs.format.flatMap(XtreamLiveFormat.init(rawValue:)) { return remembered }
+        return settings.streamFormat
+    }
+
+    /// A live channel that failed in one container is tried once in the
+    /// other before the error shows. True when that retry started.
+    private func tryOtherFormat() -> Bool {
+        guard engine != nil, case .live = mode, !triedOtherFormat else { return false }
+        triedOtherFormat = true
+        formatOverride = currentFormat == .hls ? .mpegTS : .hls
+        Self.logger.info("Live channel failed; trying the other stream format")
+        loadCurrent(isReconnect: true)
+        return true
+    }
+
+    /// The fallback played: remember it for the channel, so it opens in that
+    /// format straight away next time.
+    private func rememberWorkingFormat() {
+        guard let formatOverride else { return }
+        LiveTVChannelPrefs.shared.update(accountID: channel.accountID, streamID: channel.streamID) {
+            $0.format = formatOverride == settings.streamFormat ? nil : formatOverride.rawValue
+        }
+    }
+
+    /// The error to show once both formats failed: the provider's connection
+    /// limit when that is what stopped it (one account request, only here).
+    private func failureMessage() async -> String {
+        let generic = LiveTVText.string("livetv.player.failed", "This channel can't be played right now.")
+        guard let account = LiveTVAccountStore.shared.accounts.first(where: { $0.id == channel.accountID }),
+              let credentials = LiveTVAccountStore.shared.credentials(for: account)
+        else { return generic }
+        let client = await LiveTVClientRegistry.shared.client(accountID: account.id, credentials: credentials)
+        guard let info = try? await client.accountInfo(),
+              let active = info.userInfo.activeConnections, let max = info.userInfo.maxConnections,
+              max > 0, active >= max
+        else { return generic }
+        return LiveTVText.string("livetv.player.connectionLimit",
+                                 "Your provider allows \(max) stream(s) at once and all are in use. Stop another device and try again.")
+    }
+
+    // MARK: Stream health
+
+    private func noteRebuffer() {
+        let at = clock()
+        rebuffers.append(at)
+        rebuffers.removeAll { at.timeIntervalSince($0) > Self.healthWindow }
+        if rebuffers.count >= Self.healthRebuffers { healthWarning = true }
+    }
+
+    /// The format other than the one playing (the health fix offers it).
+    var otherFormat: XtreamLiveFormat { currentFormat == .hls ? .mpegTS : .hls }
+
+    /// Health fix: play this channel in the other container from now on.
+    func switchFormat() {
+        let next = otherFormat
+        LiveTVChannelPrefs.shared.update(accountID: channel.accountID, streamID: channel.streamID) {
+            $0.format = next == settings.streamFormat ? nil : next.rawValue
+        }
+        formatOverride = nil
+        healthWarning = false
+        rebuffers = []
+        restart()
+    }
+
+    /// Health fix: the larger buffer (Settings › Playback › Buffer size).
+    func useLargerBuffer() {
+        settings.largeBuffer = true
+        healthWarning = false
+        rebuffers = []
+        restart()
+    }
+
+    func dismissHealthWarning() {
+        healthWarning = false
+        rebuffers = []
+    }
+
+    /// A new channel starts with a clean slate.
+    private func resetChannelState() {
+        formatOverride = nil
+        triedOtherFormat = false
+        subtitlePrefApplied = false
+        healthWarning = false
+        rebuffers = []
+    }
+
+    // MARK: Audio and subtitles per channel
+
+    private var channelPrefs: LiveTVChannelPrefs.Entry {
+        LiveTVChannelPrefs.shared.entry(accountID: channel.accountID, streamID: channel.streamID)
+    }
+
+    /// The channel's remembered audio language first, then the setting's.
+    private func audioLanguagePreference() -> [String] {
+        var languages: [String] = []
+        if let remembered = channelPrefs.audioLanguage { languages.append(remembered) }
+        if let preferred = settings.preferredAudioLanguage, !languages.contains(preferred) { languages.append(preferred) }
+        return languages
+    }
+
+    /// Playback Menu: an audio track, remembered for the channel.
+    func pickAudio(_ track: TrackInfo) {
+        engine?.selectAudioTrack(index: track.id)
+        guard let language = track.language, !language.isEmpty else { return }
+        LiveTVChannelPrefs.shared.update(accountID: channel.accountID, streamID: channel.streamID) {
+            $0.audioLanguage = language
+        }
+    }
+
+    /// Playback Menu: a subtitle track (nil = off), remembered for the channel.
+    func pickSubtitle(_ track: TrackInfo?) {
+        if let track { engine?.selectSubtitleTrack(index: track.id) } else { engine?.clearSubtitle() }
+        let value = track.map { $0.language ?? "" } ?? LiveTVChannelPrefs.subtitlesOff
+        LiveTVChannelPrefs.shared.update(accountID: channel.accountID, streamID: channel.streamID) {
+            $0.subtitleLanguage = value.isEmpty ? nil : value
+        }
+    }
+
+    /// Turns on the channel's remembered subtitles once the stream lists them.
+    private func applySubtitlePreference(_ tracks: [TrackInfo]) {
+        guard !subtitlePrefApplied, let engine, !tracks.isEmpty,
+              let language = channelPrefs.subtitleLanguage, language != LiveTVChannelPrefs.subtitlesOff
+        else { return }
+        subtitlePrefApplied = true
+        if let track = tracks.first(where: { $0.language?.lowercased() == language.lowercased() }) {
+            engine.selectSubtitleTrack(index: track.id)
+        }
+    }
+
+    // MARK: Sleep timer
+
+    /// Stops playback after `minutes`, or at the end of the programme on
+    /// now (`atProgrammeEnd`); nil minutes turns the timer off.
+    func setSleepTimer(minutes: Int?, atProgrammeEnd: Bool = false) {
+        if atProgrammeEnd, let programme {
+            sleepAt = programme.stop
+            sleepChoice = -1
+        } else if let minutes {
+            sleepAt = clock().addingTimeInterval(TimeInterval(minutes) * 60)
+            sleepChoice = minutes
+        } else {
+            sleepAt = nil
+            sleepChoice = 0
+        }
+    }
+
+    /// The Playback Menu's ticked sleep choice: 0 off, -1 end of programme,
+    /// else minutes.
+    private(set) var sleepChoice = 0
+
+    // MARK: Number pad
+
+    /// Tunes to the channel with this number: the one in the current lineup
+    /// first (the numbers the guide shows), else any channel of the account.
+    /// False when there is none.
+    func tune(number: Int) async -> Bool {
+        if let match = lineup.first(where: { $0.number == number }) {
+            if match.streamID != channel.streamID { switchTo(match, lineup: lineup) }
+            return true
+        }
+        guard let found = await guide?.channel(number: number) else { return false }
+        switchTo(found, lineup: [])
+        return true
     }
 
     // MARK: Demo

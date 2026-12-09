@@ -29,6 +29,10 @@ final class LiveTVAccountStore: @unchecked Sendable {
         static func recentChannels(_ id: String) -> String { "livetv.recentChannels.\(id)" }
         static func lastCategory(_ id: String) -> String { "livetv.lastCategory.\(id)" }
         static let activeAccount = "livetv.activeAccount"
+        static func hiddenChannels(_ id: String) -> String { "livetv.hiddenChannels.\(id)" }
+        static func channelNames(_ id: String) -> String { "livetv.channelNames.\(id)" }
+        static func customGroups(_ id: String) -> String { "livetv.customGroups.\(id)" }
+        static func customGuideURL(_ id: String) -> String { "livetv.customGuideURL.\(id)" }
     }
 
     /// Channels kept in Recent, newest first.
@@ -105,10 +109,85 @@ final class LiveTVAccountStore: @unchecked Sendable {
         defaults.removeObject(forKey: Key.categoryOrder(accountID))
         defaults.removeObject(forKey: Key.recentChannels(accountID))
         defaults.removeObject(forKey: Key.lastCategory(accountID))
+        defaults.removeObject(forKey: Key.hiddenChannels(accountID))
+        defaults.removeObject(forKey: Key.channelNames(accountID))
+        defaults.removeObject(forKey: Key.customGroups(accountID))
+        defaults.removeObject(forKey: Key.customGuideURL(accountID))
+        LiveTVChannelPrefs.shared.removeAccount(accountID)
         defaults.removeObject(forKey: LiveTVSettings.lastChannelKey(accountID))
         if defaults.string(forKey: Key.activeAccount) == accountID {
             defaults.removeObject(forKey: Key.activeAccount)
         }
+    }
+
+    // MARK: Channel edits
+
+    /// Channels the user hid one by one (left out of every group).
+    func hiddenChannels(_ accountID: String) -> Set<Int> {
+        Set(defaults.array(forKey: Key.hiddenChannels(accountID)) as? [Int] ?? [])
+    }
+
+    func setChannelHidden(_ streamID: Int, _ hidden: Bool, accountID: String) {
+        var set = hiddenChannels(accountID)
+        if hidden { set.insert(streamID) } else { set.remove(streamID) }
+        defaults.set(set.sorted(), forKey: Key.hiddenChannels(accountID))
+    }
+
+    /// The user's names for channels, by stream id.
+    func channelNames(_ accountID: String) -> [Int: String] {
+        let stored = defaults.dictionary(forKey: Key.channelNames(accountID)) as? [String: String] ?? [:]
+        return Dictionary(stored.compactMap { key, value in Int(key).map { ($0, value) } },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Renames a channel; an empty name restores the provider's.
+    func setChannelName(_ name: String?, streamID: Int, accountID: String) {
+        var stored = defaults.dictionary(forKey: Key.channelNames(accountID)) as? [String: String] ?? [:]
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        stored[String(streamID)] = trimmed.isEmpty ? nil : String(trimmed.prefix(60))
+        defaults.set(stored, forKey: Key.channelNames(accountID))
+    }
+
+    func customGroups(_ accountID: String) -> [LiveTVCustomGroup] {
+        guard let data = defaults.data(forKey: Key.customGroups(accountID)) else { return [] }
+        return (try? JSONDecoder().decode([LiveTVCustomGroup].self, from: data)) ?? []
+    }
+
+    func setCustomGroups(_ groups: [LiveTVCustomGroup], accountID: String) {
+        if let data = try? JSONEncoder().encode(groups) { defaults.set(data, forKey: Key.customGroups(accountID)) }
+    }
+
+    /// Adds a group and returns it.
+    @discardableResult
+    func addCustomGroup(named name: String, accountID: String) -> LiveTVCustomGroup {
+        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        let group = LiveTVCustomGroup(id: UUID().uuidString, name: trimmed.isEmpty ? "My Group" : trimmed, streamIDs: [])
+        setCustomGroups(customGroups(accountID) + [group], accountID: accountID)
+        return group
+    }
+
+    /// Adds a channel to a group (at the end) or takes it out.
+    func setChannel(_ streamID: Int, inGroup groupID: String, _ member: Bool, accountID: String) {
+        var groups = customGroups(accountID)
+        guard let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
+        groups[index].streamIDs.removeAll { $0 == streamID }
+        if member { groups[index].streamIDs.append(streamID) }
+        setCustomGroups(groups, accountID: accountID)
+    }
+
+    /// Favourites in a new order (Settings › Favourites order).
+    func setFavouritesOrder(_ streamIDs: [Int], accountID: String) {
+        defaults.set(streamIDs, forKey: Key.favourites(accountID))
+    }
+
+    /// An XMLTV address used instead of the provider's guide, or nil.
+    func customGuideURL(_ accountID: String) -> URL? {
+        defaults.string(forKey: Key.customGuideURL(accountID)).flatMap(URL.init(string:))
+    }
+
+    func setCustomGuideURL(_ url: URL?, accountID: String) {
+        if let url { defaults.set(url.absoluteString, forKey: Key.customGuideURL(accountID)) }
+        else { defaults.removeObject(forKey: Key.customGuideURL(accountID)) }
     }
 
     // MARK: Recent channels and the last group

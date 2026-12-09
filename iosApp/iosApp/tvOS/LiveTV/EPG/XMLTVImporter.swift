@@ -44,6 +44,14 @@ struct XMLTVImporter {
 
     private static let qualityTags = try! NSRegularExpression(pattern: "\\b(hd|fhd|uhd|4k|sd|hevc)\\b")
 
+    static func genre(for category: String?, cache: inout [String: LiveTVGenre]) -> LiveTVGenre {
+        guard let category else { return .none }
+        if let known = cache[category] { return known }
+        let genre = LiveTVGenre.from(category: category)
+        if cache.count < 2_000 { cache[category] = genre }
+        return genre
+    }
+
     func run(file: URL) async throws -> Result {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
@@ -56,6 +64,8 @@ struct XMLTVImporter {
         var batch: [LiveTVProgramme] = []
         batch.reserveCapacity(batchSize)
         var nameMapped: [String: [String]] = [:]
+        // A guide repeats a handful of category names: map each once.
+        var genreCache: [String: LiveTVGenre] = [:]
         var gzip: GzipDecoder?
         var firstChunk = true
         var lastLoggedBytes: Int64 = 0
@@ -111,10 +121,12 @@ struct XMLTVImporter {
                             result.programmesSkipped += 1
                             continue
                         }
+                        let genre = Self.genre(for: record.category, cache: &genreCache)
                         for target in targets {
                             batch.append(LiveTVProgramme(
                                 channelKey: target, start: start, stop: stop, title: record.title,
-                                subtitle: record.subtitle, description: record.description, source: .xmltv
+                                subtitle: record.subtitle, description: record.description, source: .xmltv,
+                                genre: genre
                             ))
                         }
                         if result.coverageEnd.map({ stop > $0 }) ?? true { result.coverageEnd = stop }

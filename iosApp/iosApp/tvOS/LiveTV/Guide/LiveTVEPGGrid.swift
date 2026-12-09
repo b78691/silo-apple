@@ -208,7 +208,10 @@ struct LiveTVEPGGrid: View {
                     : LiveTVGuideFormat.range(p.start, p.stop),
                 continues: cell.startsBeforeWindow,
                 progress: status == .live ? LiveTVGuideLayout.progress(start: p.start, stop: p.stop, now: model.now) : nil,
-                isPast: status == .past
+                isPast: status == .past,
+                accent: LiveTVGenreStyle.color(p.genre),
+                reminded: status == .upcoming && LiveTVReminders.shared.isSet(
+                    accountID: channel.accountID, streamID: channel.streamID, start: p.start)
             )
             .frame(width: cell.width, height: G.rowHeight, alignment: .topLeading)
         }
@@ -243,6 +246,10 @@ struct LiveTVProgrammeCellLabel: View {
     var continues: Bool
     var progress: Double?
     var isPast: Bool
+    /// The genre's colour, drawn as a thin bar on the leading edge.
+    var accent: Color? = nil
+    /// A reminder is set for this (upcoming) programme.
+    var reminded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -251,6 +258,9 @@ struct LiveTVProgrammeCellLabel: View {
                     Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold))
                 }
                 Text(title).font(.liveTV(21, .semibold)).lineLimit(1)
+                if reminded {
+                    Image(systemName: "bell.fill").font(.system(size: 13, weight: .bold)).opacity(0.8)
+                }
             }
             Text(time)
                 .font(.liveTV(16))
@@ -265,6 +275,15 @@ struct LiveTVProgrammeCellLabel: View {
                 LiveTVCellProgress(fraction: progress)
                     .padding(.horizontal, 18)
                     .padding(.bottom, 11)
+            }
+        }
+        .overlay(alignment: .leading) {
+            if let accent {
+                Capsule()
+                    .fill(accent.opacity(isPast ? 0.45 : 0.9))
+                    .frame(width: 4)
+                    .padding(.vertical, 14)
+                    .padding(.leading, 6)
             }
         }
     }

@@ -47,6 +47,8 @@ struct LiveTVProgramme: Equatable, Hashable, Sendable {
     var subtitle: String?
     var description: String?
     var source: Source = .xmltv
+    /// The guide's first `<category>`, mapped (cell colour, On now filters).
+    var genre: LiveTVGenre = .none
 
     var duration: TimeInterval { stop.timeIntervalSince(start) }
 
@@ -72,6 +74,33 @@ struct LiveTVProgramme: Equatable, Hashable, Sendable {
             result.append(programme)
         }
         return result
+    }
+}
+
+/// A programme's kind, from the guide's `<category>` (cell colour and the
+/// guide's On now filters). Stored as its raw value.
+enum LiveTVGenre: Int, CaseIterable, Sendable {
+    case none = 0, news, sports, movies, kids, documentary, entertainment, music
+
+    /// The genre an XMLTV `<category>` names (English words, which nearly
+    /// every guide uses), or `.none`.
+    static func from(category: String?) -> LiveTVGenre {
+        guard let text = category?.lowercased(), !text.isEmpty else { return .none }
+        func has(_ words: [String]) -> Bool { words.contains { text.contains($0) } }
+        if has(["news", "weather", "current affairs"]) { return .news }
+        if has(["sport", "football", "soccer", "racing", "golf", "tennis", "boxing", "cricket", "rugby",
+                "basketball", "hockey", "f1", "motor", "darts", "snooker", "wrestling", "ufc", "athletics"]) {
+            return .sports
+        }
+        if has(["movie", "film", "cinema", "thriller", "western"]) { return .movies }
+        if has(["kid", "child", "cartoon", "animation", "family", "pre-school", "preschool", "teen"]) { return .kids }
+        if has(["documentar", "nature", "history", "science", "wildlife", "travel", "factual"]) { return .documentary }
+        if has(["music", "concert"]) { return .music }
+        if has(["entertainment", "comedy", "drama", "series", "soap", "reality", "game show", "quiz", "talk",
+                "sitcom", "lifestyle", "cookery", "food"]) {
+            return .entertainment
+        }
+        return .none
     }
 }
 
@@ -117,7 +146,7 @@ struct LiveTVAccountStatus: Equatable, Sendable {
 /// active-generation pointer, and the old rows are then deleted in batches.
 /// Nothing rewrites or scans the whole listings table.
 actor LiveTVStore {
-    static let schemaVersion = 2
+    static let schemaVersion = 3
 
     private let path: String
     /// Opened on first use, on the store's own executor and never on the
@@ -219,7 +248,7 @@ actor LiveTVStore {
             account_id TEXT NOT NULL, channel_key TEXT NOT NULL,
             start INTEGER NOT NULL, stop INTEGER NOT NULL,
             title TEXT NOT NULL, subtitle TEXT, description TEXT,
-            source INTEGER NOT NULL, gen INTEGER NOT NULL
+            source INTEGER NOT NULL, gen INTEGER NOT NULL, genre INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX programmes_window ON programmes (account_id, channel_key, stop, start);
         CREATE INDEX programmes_gen ON programmes (account_id, gen);
@@ -509,12 +538,12 @@ actor LiveTVStore {
             try db.transaction {
                 for p in batch {
                     try db.run("""
-                    INSERT INTO programmes (account_id, channel_key, start, stop, title, subtitle, description, source, gen)
-                    VALUES (?,?,?,?,?,?,?,?,?)
+                    INSERT INTO programmes (account_id, channel_key, start, stop, title, subtitle, description, source, gen, genre)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)
                     """, [
                         .text(accountID), .text(p.channelKey), .date(p.start), .date(p.stop), .text(p.title),
                         .optionalText(p.subtitle), .optionalText(p.description), .integer(p.source.rawValue),
-                        .int(generation),
+                        .int(generation), .integer(p.genre.rawValue),
                     ])
                 }
             }
@@ -570,13 +599,14 @@ actor LiveTVStore {
             // (hundreds of milliseconds on a big one, for 12 rows).
             let rows = try guarded {
                 try db.query("""
-                SELECT channel_key, start, stop, title, subtitle, description, source FROM programmes
+                SELECT channel_key, start, stop, title, subtitle, description, source, genre FROM programmes
                 WHERE account_id = ? AND channel_key IN (\(marks)) AND stop > ? AND start < ? AND +gen IN (0, ?)
                 """, values) { row in
                     LiveTVProgramme(
                         channelKey: row.text(0), start: row.date(1), stop: row.date(2), title: row.text(3),
                         subtitle: row.optionalText(4), description: row.optionalText(5),
-                        source: LiveTVProgramme.Source(rawValue: row.int(6)) ?? .xmltv
+                        source: LiveTVProgramme.Source(rawValue: row.int(6)) ?? .xmltv,
+                        genre: LiveTVGenre(rawValue: row.int(7)) ?? .none
                     )
                 }
             }
@@ -609,6 +639,49 @@ actor LiveTVStore {
         return try guarded {
             try db.scalarInt("SELECT 1 FROM programmes WHERE account_id = ? AND gen IN (0, ?) LIMIT 1",
                              [.text(accountID), .int(gen)]) != nil
+        }
+    }
+
+    /// Programmes whose title contains `title` that end after `from`, with a
+    /// channel each (one per programme where channels share a guide), the
+    /// ones airing at `now` first, then those coming up, then the past.
+    /// Reads the account's listings once; Search calls it after a pause in
+    /// typing, not on every key.
+    func searchProgrammes(accountID: String, title: String, from: Date, now: Date, limit: Int)
+        throws -> [(LiveTVChannel, LiveTVProgramme)] {
+        let gen = try activeGeneration(accountID)
+        let escaped = title.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
+        return try guarded {
+            try db.query("""
+            SELECT c.stream_id, c.num, c.name, c.icon, c.epg_id, c.category_id, c.tv_archive, c.archive_days, c.is_adult,
+                   p.channel_key, p.start, p.stop, p.title, p.subtitle, p.description, p.source, p.genre
+            FROM programmes p JOIN channels c ON c.account_id = p.account_id AND c.guide_key = p.channel_key
+            WHERE p.account_id = ? AND p.stop > ? AND +p.gen IN (0, ?) AND p.title LIKE ? ESCAPE '\\'
+            GROUP BY p.channel_key, p.start
+            ORDER BY CASE WHEN p.start <= ? THEN (CASE WHEN p.stop > ? THEN 0 ELSE 2 END) ELSE 1 END, p.start
+            LIMIT ?
+            """, [.text(accountID), .date(from), .int(gen), .text("%\(escaped)%"), .date(now), .date(now),
+                  .integer(limit)]) { row in
+                (channel(row, accountID: accountID),
+                 LiveTVProgramme(channelKey: row.text(9), start: row.date(10), stop: row.date(11), title: row.text(12),
+                                 subtitle: row.optionalText(13), description: row.optionalText(14),
+                                 source: LiveTVProgramme.Source(rawValue: row.int(15)) ?? .xmltv,
+                                 genre: LiveTVGenre(rawValue: row.int(16)) ?? .none))
+            }
+        }
+    }
+
+    /// Guide keys with a programme of `genre` airing at `now` (the guide's
+    /// On now filters).
+    func keysAiring(accountID: String, genre: LiveTVGenre, at now: Date) throws -> Set<String> {
+        let gen = try activeGeneration(accountID)
+        return try guarded {
+            Set(try db.query("""
+            SELECT DISTINCT channel_key FROM programmes
+            WHERE account_id = ? AND genre = ? AND start <= ? AND stop > ? AND +gen IN (0, ?)
+            """, [.text(accountID), .integer(genre.rawValue), .date(now), .date(now), .int(gen)]) { $0.text(0) })
         }
     }
 

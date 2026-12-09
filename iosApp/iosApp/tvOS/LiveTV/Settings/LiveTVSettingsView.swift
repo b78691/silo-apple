@@ -27,6 +27,7 @@ struct LiveTVSettingsView: View {
     @State private var pinEntry = false
     @State private var orderAccount: String?
     @State private var confirmRemove: LiveTVAccount?
+    @State private var channelEditor: LiveTVChannelEditor?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let monitor = LiveTVSyncMonitor.shared
 
@@ -92,6 +93,29 @@ struct LiveTVSettingsView: View {
         .fullScreenCover(isPresented: Binding(get: { orderAccount != nil }, set: { if !$0 { orderAccount = nil } })) {
             if let id = orderAccount {
                 LiveTVCategoryOrderView(accountID: id) { orderAccount = nil; model.changed() }
+            }
+        }
+        .fullScreenCover(item: $channelEditor, onDismiss: { model.changed() }) { editor in
+            switch editor {
+            case .hidden(let id):
+                LiveTVHiddenChannelsView(accountID: id) { channelEditor = nil }
+            case .groups(let id):
+                LiveTVMyGroupsView(accountID: id) { channelEditor = nil }
+            case .favouritesOrder(let id):
+                LiveTVFavouritesOrderView(accountID: id) { channelEditor = nil }
+            case .customGuide(let id):
+                LiveTVTextEntryView(
+                    title: LiveTVText.string("livetv.customGuide.title", "Guide address"),
+                    prompt: "http://epg.example.com/guide.xml.gz",
+                    initial: LiveTVAccountStore.shared.customGuideURL(id)?.absoluteString ?? "",
+                    keyboard: .URL,
+                    note: LiveTVText.string("livetv.customGuide.note",
+                                            "An XMLTV file (.xml or .xml.gz) to use instead of the provider's guide. Leave it empty to go back to the provider's.")
+                ) { text in
+                    channelEditor = nil
+                    guard let text else { return }
+                    Task { await model.setCustomGuide(text, accountID: id) }
+                }
             }
         }
         .fullScreenCover(isPresented: $pinEntry) {
@@ -489,9 +513,13 @@ struct LiveTVSettingsView: View {
             let channels = model.activeSummary?.channelCount ?? 0
             return [
                 SettingsGroup(title: t("livetv.settings.source", "SOURCE"), rows: [
-                    // The guide always comes from the provider's XMLTV feed.
                     Row(id: "src", label: t("livetv.settings.guideSource", "Guide source"),
-                        kind: .info(t("livetv.settings.providerXMLTV", "Provider (XMLTV)"))),
+                        sub: t("livetv.settings.guideSourceSub", "The provider's guide, or an XMLTV address of your own"),
+                        kind: .value(accountID.flatMap { LiveTVAccountStore.shared.customGuideURL($0) } == nil
+                                     ? t("livetv.settings.providerXMLTV", "Provider (XMLTV)")
+                                     : t("livetv.settings.customURL", "Custom XMLTV address")) {
+                            if let accountID { channelEditor = .customGuide(accountID: accountID) }
+                        }),
                     Row(id: "shift", label: t("livetv.settings.timeShift", "Time shift"),
                         sub: t("livetv.settings.timeShiftSub", "Use if listings look offset from the stream"),
                         kind: .value(String(format: "%@%g h", shiftHours >= 0 ? "+" : "", shiftHours)) { choice = .timeShift(s) }),
@@ -501,6 +529,9 @@ struct LiveTVSettingsView: View {
                         kind: .value(t("livetv.settings.everyHours", "Every \(s.epgRefreshHours) hours")) { choice = .refreshEvery(s) }),
                     Row(id: "days", label: t("livetv.settings.daysToLoad", "Days to load"),
                         kind: .value(t("livetv.settings.days", "\(s.epgFutureDays) days")) { choice = .days(s) }),
+                    Row(id: "fill", label: t("livetv.settings.fillMissing", "Fill in missing guide"),
+                        sub: t("livetv.settings.fillMissingSub", "Asks the provider for a channel with no listings when you rest on it"),
+                        kind: .toggle(s.fillMissingGuide) { s.fillMissingGuide = $0 }),
                     Row(id: "now", label: t("livetv.settings.refreshGuideNow", "Refresh Guide Now"),
                         kind: .value(refreshStatus(accountID) ?? t("livetv.settings.lastChannels", "Last \(last) · \(channels) channels")) {
                             if let accountID { Task { await model.refreshNow(accountID) } }
@@ -517,6 +548,8 @@ struct LiveTVSettingsView: View {
             let total = summary?.groupCount ?? 0
             let hidden = summary.map { model.hiddenCount($0.id) } ?? 0
             let favourites = summary.map { model.favouriteCount($0.id) } ?? 0
+            let hiddenChannels = summary.map { LiveTVAccountStore.shared.hiddenChannels($0.id).count } ?? 0
+            let myGroups = summary.map { LiveTVAccountStore.shared.customGroups($0.id).count } ?? 0
             return [
                 SettingsGroup(title: t("livetv.settings.organise", "ORGANISE"), rows: [
                     Row(id: "groups", label: t("livetv.settings.visibleGroups", "Visible groups"),
@@ -529,22 +562,32 @@ struct LiveTVSettingsView: View {
                                      ? t("livetv.settings.provider", "Provider") : t("livetv.settings.customOrder", "Custom")) {
                             orderAccount = summary?.id
                         }),
+                    Row(id: "myGroups", label: t("livetv.settings.myGroups", "My groups"),
+                        sub: t("livetv.settings.myGroupsSub", "Your own groups, like Football or Kids"),
+                        kind: .value(t("livetv.settings.groupsCount", "\(myGroups) groups")) {
+                            if let id = summary?.id { channelEditor = .groups(accountID: id) }
+                        }),
+                    Row(id: "hiddenCh", label: t("livetv.settings.hiddenChannels", "Hidden channels"),
+                        kind: .value(t("livetv.settings.channelsCount", "\(hiddenChannels) channels")) {
+                            if let id = summary?.id { channelEditor = .hidden(accountID: id) }
+                        }),
+                    Row(id: "favOrder", label: t("livetv.settings.favouritesOrder", "Favourites order"),
+                        kind: .value(t("livetv.settings.channelsCount", "\(favourites) channels")) {
+                            if let id = summary?.id { channelEditor = .favouritesOrder(accountID: id) }
+                        }),
                     Row(id: "order", label: t("livetv.settings.channelOrder", "Channel order"),
                         kind: .value(Self.orderLabel(s.channelOrder)) { choice = .order(s) }),
                     Row(id: "nums", label: t("livetv.settings.channelNumbers", "Channel numbers"),
                         kind: .value(s.channelNumbering == .provider ? t("livetv.settings.provider", "Provider")
                                      : t("livetv.settings.sequential", "Sequential")) { choice = .numbering(s) }),
-                    Row(id: "favs", label: t("livetv.settings.favourites", "Favourites"),
-                        kind: .info(t("livetv.settings.channelsCount", "\(favourites) channels"))),
                 ]),
                 SettingsGroup(title: t("livetv.settings.display", "DISPLAY"), rows: [
+                    Row(id: "startup", label: t("livetv.settings.startup", "When Live TV opens"),
+                        kind: .value(Self.startupLabel(s.startup)) { choice = .startup(s) }),
                     Row(id: "logos", label: t("livetv.settings.logos", "Show channel logos"),
                         kind: .toggle(s.showChannelLogos) { s.showChannelLogos = $0 }),
                     Row(id: "hideEmpty", label: t("livetv.settings.hideEmpty", "Hide channels with no guide data"),
                         kind: .toggle(s.hideChannelsWithoutGuide) { s.hideChannelsWithoutGuide = $0 }),
-                    Row(id: "lastCh", label: t("livetv.settings.lastChannel", "Open last watched channel"),
-                        sub: t("livetv.settings.lastChannelSub", "When you start Live TV"),
-                        kind: .toggle(s.openLastChannel) { s.openLastChannel = $0 }),
                 ]),
             ]
         case .playback:
@@ -617,6 +660,14 @@ struct LiveTVSettingsView: View {
     static func secondsLabel(_ seconds: Int) -> String {
         seconds == 0 ? LiveTVText.string("livetv.settings.bufferOff", "0 seconds (off)")
             : LiveTVText.string("livetv.settings.seconds", "\(seconds) seconds")
+    }
+
+    static func startupLabel(_ value: LiveTVSettings.Startup) -> String {
+        switch value {
+        case .guide: return LiveTVText.string("livetv.startup.guide", "Guide")
+        case .favourites: return LiveTVText.string("livetv.startup.favourites", "Favourites")
+        case .lastChannel: return LiveTVText.string("livetv.startup.lastChannel", "Last channel")
+        }
     }
 
     static func frameRateLabel(_ value: LiveTVSettings.FrameRateMatching) -> String {
@@ -704,6 +755,20 @@ struct LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.buffer", "Buffer size"), options: [
             Option(label: LiveTVText.string("livetv.settings.normal", "Normal")) { s.largeBuffer = false },
             Option(label: LiveTVText.string("livetv.settings.large", "Large")) { s.largeBuffer = true },
+        ])
+    }
+
+    static func startup(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.startup", "When Live TV opens"), options: [
+            Option(label: LiveTVText.string("livetv.startup.guideLong", "The guide, at the group shown last")) {
+                s.startup = .guide
+            },
+            Option(label: LiveTVText.string("livetv.startup.favouritesLong", "The guide, at Favourites")) {
+                s.startup = .favourites
+            },
+            Option(label: LiveTVText.string("livetv.startup.lastChannelLong", "The last channel watched, playing")) {
+                s.startup = .lastChannel
+            },
         ])
     }
 

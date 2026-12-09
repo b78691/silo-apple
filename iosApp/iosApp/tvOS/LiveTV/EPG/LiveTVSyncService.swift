@@ -265,9 +265,12 @@ actor LiveTVSyncService {
         // Validators only help when the cached guide is still there to keep.
         // Refresh Now sends them too: an unchanged guide costs a 304, not
         // another full download.
+        // A guide address of the user's own replaces the provider's XMLTV.
+        let external = accounts.customGuideURL(accountID)
         let download = try await client.downloadXMLTV(
             etag: hasGuide ? status.epgETag : nil,
-            lastModified: hasGuide ? status.epgLastModified : nil
+            lastModified: hasGuide ? status.epgLastModified : nil,
+            from: external
         )
         let syncedAt = now()
         switch download {
@@ -280,7 +283,7 @@ actor LiveTVSyncService {
                 end: syncedAt.addingTimeInterval(TimeInterval(settings.epgFutureDays) * 86_400)
             )
             let keys = try await store.guideKeys(accountID: accountID)
-            let unnamed = try await namesWithoutGuideID(accountID: accountID)
+            let unnamed = try await namesWithoutGuideID(accountID: accountID, allChannels: external != nil)
             var importer = XMLTVImporter(
                 store: store, accountID: accountID,
                 wantedKeys: Set(keys.filter { !$0.hasPrefix("stream:") }),
@@ -313,9 +316,11 @@ actor LiveTVSyncService {
     }
 
     /// Normalised names of channels the provider gave no XMLTV id.
-    private func namesWithoutGuideID(accountID: String) async throws -> [String: [String]] {
+    /// With `allChannels` (a guide of the user's own, whose ids rarely match
+    /// the provider's), every channel is matched by name as well.
+    private func namesWithoutGuideID(accountID: String, allChannels: Bool = false) async throws -> [String: [String]] {
         var map: [String: [String]] = [:]
-        for channel in try await store.allChannels(accountID: accountID) where channel.guideKey.hasPrefix("stream:") {
+        for channel in try await store.allChannels(accountID: accountID) where allChannels || channel.guideKey.hasPrefix("stream:") {
             map[XMLTVImporter.normalisedName(channel.name), default: []].append(channel.guideKey)
         }
         return map
