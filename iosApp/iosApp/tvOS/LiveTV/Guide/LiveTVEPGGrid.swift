@@ -219,7 +219,7 @@ struct LiveTVEPGGrid: View {
             )
             .frame(width: cell.width, height: G.rowHeight, alignment: .topLeading)
         }
-        .buttonStyle(LiveTVCellStyle(status: status))
+        .buttonStyle(LiveTVCellStyle(status: status, anchor: cell.startsBeforeWindow ? .leading : .center))
         // Press and hold Select: Add to Favourites, Remind me, …
         .contextMenu { actions(channel, p) }
         .focused(focus, equals: .cell(id))
@@ -314,14 +314,18 @@ struct LiveTVCellProgress: View {
 /// focused white with dark text, scale 1.045 and a soft lift.
 struct LiveTVCellStyle: ButtonStyle {
     var status: LiveTVGuideLayout.Status
+    /// Where the focus lift grows from: the leading edge for a programme that
+    /// started before the window, so it never grows past the guide's edge.
+    var anchor: UnitPoint = .center
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, status: status)
+        StyledBody(configuration: configuration, status: status, anchor: anchor)
     }
 
     struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let status: LiveTVGuideLayout.Status
+        let anchor: UnitPoint
         @Environment(\.isFocused) private var isFocused
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -333,7 +337,7 @@ struct LiveTVCellStyle: ButtonStyle {
                     shape.liveTVFocusFill(fill, focused: isFocused, shadowOpacity: LiveTVTokens.Focus.shadowOpacity,
                                           radius: LiveTVTokens.Focus.shadowRadius, y: LiveTVTokens.Focus.shadowY)
                 )
-                .scaleEffect(isFocused ? LiveTVTokens.Focus.cellScale : 1)
+                .scaleEffect(isFocused ? LiveTVTokens.Focus.cellScale : 1, anchor: anchor)
                 .zIndex(isFocused ? 4 : 0)
                 .animation(reduceMotion ? nil : LiveTVTokens.focusSpring, value: isFocused)
         }
