@@ -466,6 +466,7 @@ struct LiveTVGuideView: View {
 
     private var sidebar: some View {
         LiveTVCategoriesSidebar(model: model, focus: $focus, isActive: !isGrid) { pinCategory = $0 }
+            .equatable()
             .frame(height: 1080 - G.toolbarTop, alignment: .top)
             // translateX(-112%) + fade when the grid takes over.
             .offset(x: isGrid ? -G.sidebarWidth * 1.12 : 0)
@@ -598,10 +599,12 @@ struct LiveTVGuideView: View {
 
     private var grid: some View {
         let left = isGrid ? G.pageMargin : G.sidebarGridLeft
-        return LiveTVEPGGrid(model: model, focus: $focus, isActive: isGrid, width: 1920 - left,
-                             actions: { channel, programme in AnyView(channelActions(channel, programme)) }) { channel, programme in
+        // Equatable: the guide redraws on every focus move; the grid then
+        // redraws only for what it reads itself (LiveTVEPGGrid).
+        return LiveTVEPGGrid(model: model, focus: $focus, isActive: isGrid, width: 1920 - left) { channel, programme in
             onWatch(channel, programme, false)
         }
+        .equatable()
         .frame(height: 1080 - G.gridTop, alignment: .top)
         .opacity(isGrid ? 1 : 0.5)
         .padding(.leading, left)

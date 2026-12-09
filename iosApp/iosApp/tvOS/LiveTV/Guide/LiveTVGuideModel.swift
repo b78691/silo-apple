@@ -39,8 +39,22 @@ final class LiveTVGuideModel {
     /// the grid cross-fades to them.
     private(set) var listRevision = 0
     private(set) var isLoading = true
-    /// Listings for loaded rows, keyed by guide key, covering `loadedDay`.
-    private(set) var listings: [String: [LiveTVProgramme]] = [:]
+    /// Listings for loaded rows, keyed by guide key, covering the day window.
+    /// Not observed as a whole: each row observes only its own entry
+    /// (`LiveTVGuideRowListings`), so a batch of rows loading, a trim or an
+    /// archive fill redraws just the rows it changed, not every row on screen.
+    @ObservationIgnored private(set) var listings: [String: [LiveTVProgramme]] = [:] {
+        didSet {
+            for (key, row) in rowListings where listings[key] != oldValue[key] {
+                row.programmes = listings[key]
+            }
+        }
+    }
+    /// The observed copy of each row's listings, made when a row first reads.
+    @ObservationIgnored private var rowListings: [String: LiveTVGuideRowListings] = [:]
+    /// Whether each row is the hero's, observed by that row alone, so moving
+    /// up or down redraws the two rows that change rather than all of them.
+    @ObservationIgnored private var heroFlags: [Int: LiveTVGuideRowFlag] = [:]
     @ObservationIgnored private var requestedKeys: Set<String> = []
     /// Locked groups opened with the PIN this session.
     @ObservationIgnored private var unlockedCategoryIDs: Set<String> = []
@@ -57,7 +71,13 @@ final class LiveTVGuideModel {
 
     var mode: Mode = .sidebar
     /// The programme the hero describes, set as focus moves over cells.
-    private(set) var heroChannel: LiveTVChannel?
+    private(set) var heroChannel: LiveTVChannel? {
+        didSet {
+            guard oldValue?.streamID != heroChannel?.streamID else { return }
+            if let old = oldValue { heroFlags[old.streamID]?.isOn = false }
+            if let new = heroChannel { heroFlags[new.streamID]?.isOn = true }
+        }
+    }
     private(set) var heroProgramme: LiveTVProgramme?
     /// Days from today the guide shows (0 = today).
     private(set) var dayOffset = 0
@@ -77,24 +97,31 @@ final class LiveTVGuideModel {
         let layout = LiveTVGuideLayout(origin: anchor.addingTimeInterval(-Self.pastSpan))
         self.anchor = anchor
         self.layout = layout
-        scrollX = layout.x(for: anchor)
+        scrollX = max(layout.x(for: anchor) - Self.leftLead, 0)
     }
 
     /// How far back Today's timeline reaches: Left from the programme on now
     /// keeps going into the past (catch-up plays what the archive has).
     static let pastSpan: TimeInterval = 2 * 86_400
 
+    /// Half an hour of the past stays visible left of the focused programme
+    /// (and left of now when the guide opens on Today), so the programme
+    /// before is on screen: Left reaches it the way Right reaches the next.
+    static let leftLead: CGFloat = 30 * LiveTVTokens.Guide.pointsPerMinute
+
     /// Where the day opens: now's half hour on Today, the day's start after.
     private(set) var anchor: Date
 
-    /// The scroll that puts `anchor` at the left edge.
-    var homeScrollX: CGFloat { layout.x(for: anchor) }
+    /// Where the track opens: half an hour before `anchor` on Today (with
+    /// the past to its left), the day's start after.
+    var homeScrollX: CGFloat { max(layout.x(for: anchor) - (dayOffset == 0 ? Self.leftLead : 0), 0) }
 
     /// The width of a day on the track.
     private var dayWidth: CGFloat { CGFloat(24 * 60) * layout.pointsPerMinute }
 
-    /// The date at the left edge of the visible track (the toolbar's day).
-    var visibleDate: Date { layout.date(atX: scrollX) }
+    /// The date the visible track is about (the toolbar's day): past the
+    /// half-hour lead at its left edge.
+    var visibleDate: Date { layout.date(atX: scrollX + (dayOffset == 0 ? Self.leftLead : 0)) }
 
     var selectedCategory: LiveTVGuideCategory? {
         categories.first { $0.id == selectedCategoryID }
@@ -132,6 +159,7 @@ final class LiveTVGuideModel {
         guard selectedCategoryID == category.id else { return }
         setChannels(loaded)
         listRevision += 1
+        resetRowState()
         listings = [:]
         requestedKeys = []
         loadOrder = []
@@ -268,11 +296,34 @@ final class LiveTVGuideModel {
         trimListings()
     }
 
+    /// The row's listings; a view reading them redraws when this row's change.
     func programmes(for channel: LiveTVChannel) -> [LiveTVProgramme] {
-        listings[channel.guideKey] ?? []
+        rowListing(channel.guideKey).programmes ?? []
     }
 
-    func isLoaded(_ channel: LiveTVChannel) -> Bool { listings[channel.guideKey] != nil }
+    func isLoaded(_ channel: LiveTVChannel) -> Bool { rowListing(channel.guideKey).programmes != nil }
+
+    /// Whether `channel`'s row is the hero's (the row's channel cell lights
+    /// up); a view reading it redraws only when this row's answer changes.
+    func isHeroRow(_ channel: LiveTVChannel) -> Bool {
+        if let flag = heroFlags[channel.streamID] { return flag.isOn }
+        let flag = LiveTVGuideRowFlag(isOn: heroChannel?.streamID == channel.streamID)
+        heroFlags[channel.streamID] = flag
+        return flag.isOn
+    }
+
+    private func rowListing(_ key: String) -> LiveTVGuideRowListings {
+        if let row = rowListings[key] { return row }
+        let row = LiveTVGuideRowListings(programmes: listings[key])
+        rowListings[key] = row
+        return row
+    }
+
+    /// Another group's rows replace these: the per-row copies start afresh.
+    private func resetRowState() {
+        rowListings = [:]
+        heroFlags = [:]
+    }
 
     // MARK: Time
 
@@ -287,6 +338,8 @@ final class LiveTVGuideModel {
         if dayOffset == 0 {
             if delta < 0 {
                 scrollX = max(scrollX - dayWidth, 0)
+                // The row in focus brings its archive if its guide has no past.
+                if let hero = heroChannel { fillPastFromArchive(for: hero) }
                 return
             }
             if scrollX < homeScrollX - 1 {
@@ -357,26 +410,42 @@ final class LiveTVGuideModel {
             mode = .grid
             guard let index = channelIndex[id.streamID], channels.indices.contains(index) else { return }
             let channel = channels[index]
+            // Up/Down onto a programme already in view leaves the track where
+            // it is (a programme on now usually starts off screen to the left).
+            let sameRow = heroChannel?.streamID == channel.streamID
             heroChannel = channel
             heroProgramme = programmes(for: channel).first { $0.start == id.start }
                 ?? programmes(for: channel).first { $0.start <= id.start && id.start < $0.stop }
-            scrollToShow(heroProgramme)
+            scrollToShow(heroProgramme, keepIfVisible: !sameRow)
             fillMissingListings(for: channel)
-            if id.start < anchor { fillPastFromArchive(for: channel) }
+            // On a programme that has ended (or an empty row while browsing
+            // back): a catch-up row without its archive fetches it once focus
+            // rests there. Resting on what's on now asks nothing.
+            let inPast = heroProgramme.map { $0.stop <= now } ?? (scrollX < homeScrollX - dayWidth / 4)
+            if inPast { schedulePastFill(for: channel) }
         case .channel(let streamID):
             // Left from a programme with more of the past to its left: the
             // focus engine may pick the channel column (the earlier cell is
             // off screen); go back to the programme before instead.
-            if scrollX > 1, let channel = heroChannel, channel.streamID == streamID, let current = heroProgramme,
-               let previous = programmes(for: channel).last(where: { $0.start < current.start }) {
-                scrollToShow(previous)
-                let target = LiveTVGuideFocus.cell(LiveTVGuideCellID(streamID: streamID, start: previous.start))
-                // After the track has redrawn with the earlier cell in it.
-                Task { @MainActor [weak self] in
-                    await Task.yield()
-                    self?.requestFocus(target)
+            if mode == .grid, dayOffset == 0, let channel = heroChannel, channel.streamID == streamID {
+                let current = heroProgramme
+                let before = current?.start ?? anchor
+                if let previous = programmes(for: channel).last(where: { $0.start < before }) {
+                    focusAfterRedraw(on: channel, previous)
+                    return
                 }
-                return
+                // Nothing earlier in the guide: a catch-up channel fetches
+                // its archive, then Left carries on into it. Focus stays put
+                // meanwhile.
+                if canFillPast(channel) {
+                    if let current { requestFocus(.cell(LiveTVGuideCellID(streamID: streamID, start: current.start))) }
+                    fillPastFromArchive(for: channel) { [weak self] in
+                        guard let self, let previous = self.programmes(for: channel).last(where: { $0.start < before })
+                        else { return }
+                        self.focusAfterRedraw(on: channel, previous)
+                    }
+                    return
+                }
             }
             // Left from the first column: the sidebar comes back.
             mode = .sidebar
@@ -421,9 +490,21 @@ final class LiveTVGuideModel {
     }
 
     /// Keeps the focused cell inside the visible part of the track.
-    func scrollToShow(_ programme: LiveTVProgramme?, viewport: CGFloat = 1920 - 88 - 314) {
+    /// `keepIfVisible`: a move from another row; a cell already partly in
+    /// view doesn't scroll the track.
+    func scrollToShow(_ programme: LiveTVProgramme?, viewport: CGFloat = 1920 - 88 - 314, keepIfVisible: Bool = false) {
         guard let programme, let cell = layout.cell(start: programme.start, stop: programme.stop) else { return }
-        let target = LiveTVGuideLayout.scroll(toShow: cell.x, width: cell.width, viewport: viewport, current: scrollX)
+        if keepIfVisible {
+            let visibleEnd = scrollX + viewport - LiveTVTokens.Guide.rightFadeWidth
+            let shown = min(cell.x + cell.width, visibleEnd) - max(cell.x, scrollX)
+            if shown >= min(cell.width, 120) { return }
+        }
+        var target = LiveTVGuideLayout.scroll(toShow: cell.x, width: cell.width, viewport: viewport, current: scrollX)
+        // Moving back: keep half an hour of the programme before in view, so
+        // the next Left has something on screen to land on.
+        if cell.x < scrollX + Self.leftLead / 2, layout.date(atX: cell.x) > layout.origin {
+            target = max(cell.x - Self.leftLead, 0)
+        }
         if target != scrollX { scrollX = target }
     }
 
@@ -488,22 +569,56 @@ final class LiveTVGuideModel {
     /// the start of the track: its past comes from the provider's archive
     /// table (one request per channel per app run, shared with the Catch-up
     /// browser), merged into the row.
-    private func fillPastFromArchive(for channel: LiveTVChannel) {
+    @ObservationIgnored private var pastFillTask: Task<Void, Never>?
+
+    /// Fills `channel`'s past once focus has rested on its row for half a
+    /// second (moving through rows asks nothing).
+    private func schedulePastFill(for channel: LiveTVChannel) {
+        pastFillTask?.cancel()
+        guard canFillPast(channel) else { return }
+        pastFillTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard let self, !Task.isCancelled, self.heroChannel?.streamID == channel.streamID else { return }
+            self.fillPastFromArchive(for: channel)
+        }
+    }
+
+    /// A catch-up channel on Today whose guide doesn't reach the start of
+    /// the track, not yet filled from its archive this session.
+    private func canFillPast(_ channel: LiveTVChannel) -> Bool {
         guard dayOffset == 0, channel.hasArchive, channel.archiveDays > 0, LiveTVSettings.shared.catchUpEnabled,
-              isLoaded(channel), !archiveFilled.contains(channel.guideKey)
-        else { return }
+              !archiveFilled.contains(channel.guideKey)
+        else { return false }
         let earliest = programmes(for: channel).first?.start ?? anchor
-        guard earliest > layout.origin.addingTimeInterval(3600) else { return }
+        return earliest > layout.origin.addingTimeInterval(3600)
+    }
+
+    private func fillPastFromArchive(for channel: LiveTVChannel, then done: (() -> Void)? = nil) {
+        guard canFillPast(channel) else { return }
         archiveFilled.insert(channel.guideKey)
         let origin = layout.origin
         Task { [weak self] in
             guard let self else { return }
             let archive = await LiveTVArchiveListings.shared.listings(
                 for: channel, now: self.clock(), store: .shared, accounts: .shared, settings: .shared)
-            guard !archive.isEmpty, self.layout.origin == origin, self.isLoaded(channel) else { return }
+            guard !archive.isEmpty, self.layout.origin == origin else { return }
             var updated = self.listings
-            updated[channel.guideKey] = LiveTVProgramme.normalised(self.programmes(for: channel) + archive)
+            updated[channel.guideKey] = LiveTVProgramme.normalised((updated[channel.guideKey] ?? []) + archive)
             self.listings = updated
+            // Kept on screen while the rows around it are trimmed.
+            if !self.loadOrder.contains(channel.guideKey) { self.loadOrder.append(channel.guideKey) }
+            done?()
+        }
+    }
+
+    /// Focus on `programme` in `channel`'s row once the track has scrolled to
+    /// it and redrawn with its cell.
+    private func focusAfterRedraw(on channel: LiveTVChannel, _ programme: LiveTVProgramme) {
+        scrollToShow(programme)
+        let target = LiveTVGuideFocus.cell(LiveTVGuideCellID(streamID: channel.streamID, start: programme.start))
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 60_000_000)
+            self?.requestFocus(target)
         }
     }
 
@@ -567,5 +682,21 @@ final class LiveTVGuideModel {
     func status(of programme: LiveTVProgramme) -> LiveTVGuideLayout.Status {
         LiveTVGuideLayout.status(start: programme.start, stop: programme.stop, now: now)
     }
+}
+
+/// One row's listings, observed by that row (nil: not loaded yet).
+@MainActor
+@Observable
+final class LiveTVGuideRowListings {
+    var programmes: [LiveTVProgramme]?
+    init(programmes: [LiveTVProgramme]?) { self.programmes = programmes }
+}
+
+/// Whether one row is the hero's, observed by that row.
+@MainActor
+@Observable
+final class LiveTVGuideRowFlag {
+    var isOn: Bool
+    init(isOn: Bool) { self.isOn = isOn }
 }
 #endif

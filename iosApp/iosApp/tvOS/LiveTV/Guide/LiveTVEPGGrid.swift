@@ -8,21 +8,33 @@ import SwiftUI
 /// near the visible time window (plus a lead on both sides, so the focus
 /// engine can always reach the next cell). The track scrolls by layout as
 /// focus moves, keeping the focused cell in view.
-struct LiveTVEPGGrid: View {
-    @Bindable var model: LiveTVGuideModel
+///
+/// Redraws are kept to what changed. The grid is `Equatable` on its inputs
+/// (the guide redraws on every focus move; the grid then only redraws for
+/// what it reads itself: the scroll, the day, the clock, the rows). Each row
+/// is its own `Equatable` view that reads only its own listings and hero
+/// flag, so a move up or down redraws the two rows whose highlight changes,
+/// and a batch of listings landing redraws just those rows. Clipping is a
+/// plain rectangle clip, not a mask (a mask is an offscreen pass per row on
+/// every frame, which over live video in the player's overlay is every
+/// frame of the video).
+struct LiveTVEPGGrid: View, Equatable {
+    let model: LiveTVGuideModel
     var focus: FocusState<LiveTVGuideFocus?>.Binding
     /// True in grid mode: channel cells take focus (Left from the first
     /// column lands there and brings the sidebar back).
     var isActive: Bool
     /// Width of the whole grid (channel column + track).
     var width: CGFloat
-    /// The menu that pressing and holding Select on a channel cell opens
-    /// (programmes: the guide's own dialog, see `LiveTVSelectHoldCatcher`).
-    var actions: (LiveTVChannel, LiveTVProgramme?) -> AnyView = { _, _ in AnyView(EmptyView()) }
     var onPlay: (LiveTVChannel, LiveTVProgramme?) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
+
+    /// The closures and the focus binding don't change what is drawn.
+    static func == (a: Self, b: Self) -> Bool {
+        a.model === b.model && a.isActive == b.isActive && a.width == b.width
+    }
 
     private var trackOffset: CGFloat { G.channelColumnWidth + G.trackGap }
     private var trackWidth: CGFloat { max(width - trackOffset, 0) }
@@ -74,7 +86,10 @@ struct LiveTVEPGGrid: View {
             }
         }
         .frame(width: trackWidth, height: G.rulerHeight, alignment: .topLeading)
-        .mask(Rectangle().padding(.horizontal, -40).padding(.vertical, -10))
+        // A rectangle clip 40 pt wider and 10 pt taller than the ruler.
+        .padding(.horizontal, 40).padding(.vertical, 10)
+        .clipped()
+        .padding(.horizontal, -40).padding(.vertical, -10)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: scroll)
     }
 
@@ -102,10 +117,15 @@ struct LiveTVEPGGrid: View {
     // MARK: Rows
 
     private var rows: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        // Read once per grid redraw, not per row (two UserDefaults reads).
+        let settings = LiveTVSettings.shared
+        let showsCatchUpClock = settings.catchUpEnabled && settings.showCatchUpBadges
+        return ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: G.rowGap) {
                 ForEach(model.channels) { channel in
-                    row(channel)
+                    LiveTVGuideRow(model: model, channel: channel, focus: focus, isActive: isActive,
+                                   trackWidth: trackWidth, showsCatchUpClock: showsCatchUpClock, onPlay: onPlay)
+                        .equatable()
                         .onAppear { model.rowAppeared(channel) }
                 }
             }
@@ -120,22 +140,44 @@ struct LiveTVEPGGrid: View {
         .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.fadeDuration), value: model.listRevision)
     }
 
-    private func row(_ channel: LiveTVChannel) -> some View {
-        HStack(spacing: G.trackGap) {
-            channelCell(channel)
-            track(channel)
-        }
-        .frame(height: G.rowHeight)
-    }
-
     /// The channel keeps an archive and catch-up is on (Settings › Display ›
     /// Show catch-up badges hides the clock).
     static func showsCatchUp(_ channel: LiveTVChannel, settings: LiveTVSettings = .shared) -> Bool {
         channel.hasArchive && channel.archiveDays > 0 && settings.catchUpEnabled && settings.showCatchUpBadges
     }
+}
 
-    private func channelCell(_ channel: LiveTVChannel) -> some View {
-        let isOn = isActive && model.heroChannel?.streamID == channel.streamID
+/// One channel's row: its channel cell and its programmes. Redraws when its
+/// own listings or highlight change, when the track scrolls, the day
+/// changes or the clock ticks; not when another row changes.
+struct LiveTVGuideRow: View, Equatable {
+    let model: LiveTVGuideModel
+    let channel: LiveTVChannel
+    var focus: FocusState<LiveTVGuideFocus?>.Binding
+    let isActive: Bool
+    let trackWidth: CGFloat
+    /// Catch-up is on and its badges show (read once by the grid).
+    let showsCatchUpClock: Bool
+    var onPlay: (LiveTVChannel, LiveTVProgramme?) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private typealias G = LiveTVTokens.Guide
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.model === b.model && a.channel == b.channel && a.isActive == b.isActive
+            && a.trackWidth == b.trackWidth && a.showsCatchUpClock == b.showsCatchUpClock
+    }
+
+    var body: some View {
+        HStack(spacing: G.trackGap) {
+            channelCell
+            track
+        }
+        .frame(height: G.rowHeight)
+    }
+
+    private var channelCell: some View {
+        let isOn = isActive && model.isHeroRow(channel)
         return Button {
             model.mode = .sidebar
             if let id = model.selectedCategoryID { model.requestFocus(.category(id)) }
@@ -150,7 +192,7 @@ struct LiveTVEPGGrid: View {
                 LiveTVChannelLogo(channel: channel)
                     // Catch-up: a clock on the logo's corner.
                     .overlay(alignment: .bottomTrailing) {
-                        if Self.showsCatchUp(channel) {
+                        if showsCatchUpClock, channel.hasArchive, channel.archiveDays > 0 {
                             LiveTVCatchUpClock().offset(x: 8, y: 6)
                         }
                     }
@@ -174,41 +216,46 @@ struct LiveTVEPGGrid: View {
             .animation(LiveTVTokens.ease(0.25), value: isOn)
         }
         .buttonStyle(LiveTVPassiveStyle())
-        .contextMenu { actions(channel, nil) }
         .focused(focus, equals: .channel(channel.streamID))
         .disabled(!isActive)
         .accessibilityLabel(Text(verbatim: LiveTVText.showCategories(channel.name)))
     }
 
-    private func track(_ channel: LiveTVChannel) -> some View {
+    private var track: some View {
         let layout = model.layout
         let scroll = model.scrollX
+        let now = model.now
+        let loaded = model.isLoaded(channel)
         // Cells overlapping the visible window, plus a lead either side.
         let from = layout.date(atX: scroll - 600)
         let to = layout.date(atX: scroll + trackWidth + 1_200)
         let programmes = model.programmes(for: channel).filter { $0.stop > from && $0.start < to }
         return ZStack(alignment: .topLeading) {
             if programmes.isEmpty {
-                placeholderCell(channel, layout: layout, scroll: scroll)
+                placeholderCell(layout: layout, loaded: loaded)
             }
             ForEach(programmes, id: \.start) { programme in
                 if let cell = layout.cell(start: programme.start, stop: programme.stop) {
-                    programmeCell(channel, programme, cell: cell)
+                    programmeCell(programme, cell: cell, now: now)
                         .alignmentGuide(.leading) { _ in -(cell.x - scroll) }
                 }
             }
         }
         .frame(width: trackWidth, height: G.rowHeight, alignment: .topLeading)
-        // Clip horizontally only, so a focused cell's lift isn't cut.
-        .mask(Rectangle().padding(.vertical, -60))
+        // Clip horizontally only, so a focused cell's lift isn't cut: a
+        // rectangle clip 60 pt taller than the row (cheap; a mask isn't).
+        .padding(.vertical, 60)
+        .clipped()
+        .padding(.vertical, -60)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: scroll)
         // Listings arriving (a row coming into view, another day) fade in.
-        .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: model.isLoaded(channel))
+        .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: loaded)
     }
 
-    private func programmeCell(_ channel: LiveTVChannel, _ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell) -> some View {
-        let status = model.status(of: p)
+    private func programmeCell(_ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell, now: Date) -> some View {
+        let status = LiveTVGuideLayout.status(start: p.start, stop: p.stop, now: now)
         let id = LiveTVGuideCellID(streamID: channel.streamID, start: p.start)
+        let theme = LiveTVTheme.shared
         return Button {
             onPlay(channel, p)
         } label: {
@@ -218,31 +265,31 @@ struct LiveTVEPGGrid: View {
                     ? LiveTVText.started(LiveTVGuideFormat.clock(p.start)) + " – " + LiveTVGuideFormat.clock(p.stop)
                     : LiveTVGuideFormat.range(p.start, p.stop),
                 continues: cell.startsBeforeWindow,
-                progress: status == .live ? LiveTVGuideLayout.progress(start: p.start, stop: p.stop, now: model.now) : nil,
+                progress: status == .live ? LiveTVGuideLayout.progress(start: p.start, stop: p.stop, now: now) : nil,
                 isPast: status == .past,
-                accent: LiveTVTheme.shared.genreBar(p.genre),
+                accent: theme.genreBar(p.genre),
                 reminded: status == .upcoming && LiveTVReminders.shared.isSet(
                     accountID: channel.accountID, streamID: channel.streamID, start: p.start)
             )
             .frame(width: cell.width, height: G.rowHeight, alignment: .topLeading)
         }
         .buttonStyle(LiveTVCellStyle(status: status, anchor: cell.startsBeforeWindow ? .leading : .center,
-                                     genreFill: LiveTVTheme.shared.genreFill(p.genre, status: status)))
+                                     genreFill: theme.genreFill(p.genre, status: status)))
         // Press and hold Select: the guide opens the menu (LiveTVSelectHoldCatcher).
         .focused(focus, equals: .cell(id))
         .accessibilityLabel(Text(verbatim: "\(channel.name), \(p.title), \(LiveTVGuideFormat.range(p.start, p.stop))"))
     }
 
-    /// A row with no listings still needs a focus target so Up/Down passes
-    /// through it.
-    private func placeholderCell(_ channel: LiveTVChannel, layout: LiveTVGuideLayout, scroll: CGFloat) -> some View {
+    /// A row with no listings in view still needs a focus target so Up/Down
+    /// passes through it.
+    private func placeholderCell(layout: LiveTVGuideLayout, loaded: Bool) -> some View {
         let id = LiveTVGuideCellID(streamID: channel.streamID, start: layout.origin)
         return Button {
             onPlay(channel, nil)
         } label: {
             LiveTVProgrammeCellLabel(
-                title: model.isLoaded(channel) ? LiveTVChannelStyle.displayName(channel.name) : "",
-                time: model.isLoaded(channel) ? LiveTVText.noListings : "",
+                title: loaded ? LiveTVChannelStyle.displayName(channel.name) : "",
+                time: loaded ? LiveTVText.noListings : "",
                 continues: false, progress: nil, isPast: false
             )
             .frame(width: max(trackWidth - 8, 200), height: G.rowHeight, alignment: .topLeading)
@@ -341,7 +388,10 @@ struct LiveTVCellStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .foregroundStyle(foreground)
-                .clipShape(shape) // text and progress bar stay inside the cell
+                // Text and progress bar stay inside the cell: a rectangle clip
+                // (the 18 pt inset keeps them off the rounded corners), which
+                // unlike a rounded clip needs no offscreen pass per cell.
+                .clipped()
                 .background(
                     shape.liveTVSelectionFill(fill, focused: isFocused, shadowOpacity: LiveTVTokens.Focus.shadowOpacity,
                                               radius: LiveTVTokens.Focus.shadowRadius, y: LiveTVTokens.Focus.shadowY)

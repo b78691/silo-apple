@@ -4,11 +4,18 @@ import SwiftUI
 /// The Categories sidebar: Favourites, All Channels, then the provider's
 /// live groups with channel counts. Locked groups show a padlock and ask
 /// for the parental PIN.
-struct LiveTVCategoriesSidebar: View {
+///
+/// `Equatable` on its inputs: the guide redraws on every focus move in the
+/// grid, and the sidebar (hidden then) only redraws for what it reads.
+struct LiveTVCategoriesSidebar: View, Equatable {
     @Bindable var model: LiveTVGuideModel
     var focus: FocusState<LiveTVGuideFocus?>.Binding
     var isActive: Bool
     var onLocked: (LiveTVGuideCategory) -> Void
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.model === b.model && a.isActive == b.isActive
+    }
 
     private typealias G = LiveTVTokens.Guide
 

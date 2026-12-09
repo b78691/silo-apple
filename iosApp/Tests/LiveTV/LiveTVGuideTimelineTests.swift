@@ -17,6 +17,81 @@ final class LiveTVGuideTimelineTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_796_717_700)
 
+    /// Three channels, each with two ended programmes, one on now that began
+    /// 90 minutes before the guide's anchor, and one after it.
+    private final class ListSource: LiveTVGuideSource, @unchecked Sendable {
+        let accountID = "a"
+        let channels: [LiveTVChannel]
+        let base: Date
+        init(now: Date) {
+            base = LiveTVGuideLayout.origin(for: now)
+            channels = (1...3).map {
+                LiveTVChannel(accountID: "a", streamID: $0, number: $0, name: "Channel \($0)", iconURL: nil,
+                              epgChannelID: "ch\($0)", categoryID: "1", hasArchive: false, archiveDays: 0, isAdult: false)
+            }
+        }
+        func times() -> [(TimeInterval, TimeInterval)] {
+            [(-240, -180), (-180, -90), (-90, 30), (30, 90)].map { ($0.0 * 60, $0.1 * 60) }
+        }
+        func categories() async -> [LiveTVGuideCategory] {
+            [LiveTVGuideCategory(kind: .all, name: "All", count: 3, isLocked: false)]
+        }
+        func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel] { channels }
+        func programmes(for channels: [LiveTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] {
+            Dictionary(uniqueKeysWithValues: channels.map { channel in
+                (channel.guideKey, times().map {
+                    LiveTVProgramme(channelKey: channel.guideKey, start: base.addingTimeInterval($0.0),
+                                    stop: base.addingTimeInterval($0.1), title: "P")
+                })
+            })
+        }
+        func isFavourite(_ channel: LiveTVChannel) -> Bool { false }
+        func setFavourite(_ channel: LiveTVChannel, _ value: Bool) {}
+        func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?) { (nil, nil) }
+    }
+
+    /// Up/Down flips the highlight of the two rows involved only, and moving
+    /// onto a programme already in view doesn't scroll the guide sideways.
+    @MainActor
+    func testMovingBetweenRowsTouchesOnlyThoseRows() async {
+        let now = self.now
+        let source = ListSource(now: now)
+        let model = LiveTVGuideModel(source: source, clock: { now })
+        await model.load()
+        let (a, b, c) = (source.channels[0], source.channels[1], source.channels[2])
+        XCTAssertEqual(model.programmes(for: b).count, 4)
+        XCTAssertTrue(model.isHeroRow(a))
+        XCTAssertFalse(model.isHeroRow(b))
+        let home = model.scrollX
+        let onNow = source.base.addingTimeInterval(-90 * 60)
+        model.focusMoved(to: .cell(LiveTVGuideCellID(streamID: b.streamID, start: onNow)))
+        XCTAssertFalse(model.isHeroRow(a))
+        XCTAssertTrue(model.isHeroRow(b))
+        XCTAssertFalse(model.isHeroRow(c))
+        XCTAssertEqual(model.scrollX, home, accuracy: 0.5, "the programme on now is in view: no sideways scroll")
+    }
+
+    /// Left from the programme on now when the focus engine lands on the
+    /// channel column: focus goes to the programme before, not the sidebar.
+    @MainActor
+    func testLeftIntoThePastGoesToTheProgrammeBefore() async throws {
+        let now = self.now
+        let source = ListSource(now: now)
+        let model = LiveTVGuideModel(source: source, clock: { now })
+        await model.load()
+        let b = source.channels[1]
+        model.focusMoved(to: .cell(LiveTVGuideCellID(streamID: b.streamID, start: source.base.addingTimeInterval(-90 * 60))))
+        model.focusMoved(to: .channel(b.streamID))
+        XCTAssertEqual(model.mode, .grid)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let before = LiveTVGuideCellID(streamID: b.streamID, start: source.base.addingTimeInterval(-180 * 60))
+        XCTAssertEqual(model.focusRequest?.target, .cell(before))
+        // Half an hour of the programme before that stays in view.
+        XCTAssertEqual(model.scrollX,
+                       model.layout.x(for: source.base.addingTimeInterval(-180 * 60)) - LiveTVGuideModel.leftLead,
+                       accuracy: 0.5)
+    }
+
     @MainActor
     func testTodayOpensOnNowWithTwoDaysToTheLeft() async {
         let now = self.now
@@ -26,13 +101,14 @@ final class LiveTVGuideTimelineTests: XCTestCase {
         XCTAssertEqual(model.anchor, anchor)
         XCTAssertEqual(model.layout.origin, anchor.addingTimeInterval(-2 * 86_400))
         XCTAssertEqual(model.scrollX, model.homeScrollX)
-        XCTAssertEqual(model.homeScrollX, 2 * day, accuracy: 0.5)
+        // Half an hour of the past stays in view left of now.
+        XCTAssertEqual(model.homeScrollX, 2 * day - LiveTVGuideModel.leftLead, accuracy: 0.5)
         XCTAssertEqual(model.visibleDate.timeIntervalSince(anchor), 0, accuracy: 1)
 
         // ‹ goes back a day at a time on Today's timeline, no further than two.
         await model.shiftDay(by: -1)
         XCTAssertEqual(model.dayOffset, 0)
-        XCTAssertEqual(model.scrollX, day, accuracy: 0.5)
+        XCTAssertEqual(model.scrollX, day - LiveTVGuideModel.leftLead, accuracy: 0.5)
         XCTAssertEqual(model.visibleDate.timeIntervalSince(anchor), -86_400, accuracy: 1)
         await model.shiftDay(by: -1)
         XCTAssertEqual(model.scrollX, 0, accuracy: 0.5)
