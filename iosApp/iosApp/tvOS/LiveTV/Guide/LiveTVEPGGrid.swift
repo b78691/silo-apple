@@ -236,7 +236,7 @@ struct LiveTVGuideRow: View, Equatable {
             }
             ForEach(programmes, id: \.start) { programme in
                 if let cell = layout.cell(start: programme.start, stop: programme.stop) {
-                    programmeCell(programme, cell: cell, now: now)
+                    programmeCell(programme, cell: cell, now: now, scroll: scroll)
                         .alignmentGuide(.leading) { _ in -(cell.x - scroll) }
                 }
             }
@@ -252,7 +252,12 @@ struct LiveTVGuideRow: View, Equatable {
         .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: loaded)
     }
 
-    private func programmeCell(_ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell, now: Date) -> some View {
+    private func programmeCell(_ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell, now: Date, scroll: CGFloat) -> some View {
+        // A programme that began left of the visible track keeps its text at
+        // the track's edge (with ‹ and "Started 06:00"), never cut off; at
+        // most until the text would leave the cell's right end.
+        let hidden = min(max(scroll - cell.x, 0), max(cell.width - 260, 0))
+        let continues = cell.startsBeforeWindow || hidden > 0
         let status = LiveTVGuideLayout.status(start: p.start, stop: p.stop, now: now)
         let id = LiveTVGuideCellID(streamID: channel.streamID, start: p.start)
         let theme = LiveTVTheme.shared
@@ -261,19 +266,20 @@ struct LiveTVGuideRow: View, Equatable {
         } label: {
             LiveTVProgrammeCellLabel(
                 title: p.title,
-                time: cell.startsBeforeWindow
+                time: continues
                     ? LiveTVText.started(LiveTVGuideFormat.clock(p.start)) + " – " + LiveTVGuideFormat.clock(p.stop)
                     : LiveTVGuideFormat.range(p.start, p.stop),
-                continues: cell.startsBeforeWindow,
+                continues: continues,
                 progress: status == .live ? LiveTVGuideLayout.progress(start: p.start, stop: p.stop, now: now) : nil,
                 isPast: status == .past,
                 accent: theme.genreBar(p.genre),
                 reminded: status == .upcoming && LiveTVReminders.shared.isSet(
-                    accountID: channel.accountID, streamID: channel.streamID, start: p.start)
+                    accountID: channel.accountID, streamID: channel.streamID, start: p.start),
+                leadingInset: hidden
             )
             .frame(width: cell.width, height: G.rowHeight, alignment: .topLeading)
         }
-        .buttonStyle(LiveTVCellStyle(status: status, anchor: cell.startsBeforeWindow ? .leading : .center,
+        .buttonStyle(LiveTVCellStyle(status: status, anchor: continues ? .leading : .center,
                                      genreFill: theme.genreFill(p.genre, status: status)))
         // Press and hold Select: the guide opens the menu (LiveTVSelectHoldCatcher).
         .focused(focus, equals: .cell(id))
@@ -310,6 +316,8 @@ struct LiveTVProgrammeCellLabel: View {
     var accent: Color? = nil
     /// A reminder is set for this (upcoming) programme.
     var reminded = false
+    /// The part of the cell left of the visible track: the text starts after it.
+    var leadingInset: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -328,6 +336,7 @@ struct LiveTVProgrammeCellLabel: View {
                 .lineLimit(1)
         }
         .padding(.horizontal, 18)
+        .padding(.leading, leadingInset)
         .padding(.top, 15)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottom) {
