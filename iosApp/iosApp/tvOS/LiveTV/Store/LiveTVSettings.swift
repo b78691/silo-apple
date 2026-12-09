@@ -196,6 +196,12 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "livetv.fillMissingGuide") }
     }
 
+    /// The guide's preview tile plays the channel the guide rests on.
+    var livePreview: Bool {
+        get { bool("livetv.livePreview", default: true) }
+        set { defaults.set(newValue, forKey: "livetv.livePreview") }
+    }
+
     var catchUpEnabled: Bool {
         get { bool("livetv.catchUpEnabled", default: true) }
         set { defaults.set(newValue, forKey: "livetv.catchUpEnabled") }

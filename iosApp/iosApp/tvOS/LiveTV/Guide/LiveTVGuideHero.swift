@@ -1,4 +1,5 @@
 #if os(tvOS)
+import AetherEngine
 import SwiftUI
 
 /// The guide's top half: the focused programme (status, title, times,
@@ -6,6 +7,8 @@ import SwiftUI
 struct LiveTVGuideHero: View {
     @Bindable var model: LiveTVGuideModel
     var focus: FocusState<LiveTVGuideFocus?>.Binding
+    /// The live picture for the tile (nil: artwork only).
+    var preview: LiveTVGuidePreview? = nil
     var onWatch: (LiveTVChannel, LiveTVProgramme?, Bool) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -216,6 +219,16 @@ struct LiveTVGuideHero: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
+            // Mounted while the preview has an engine; shown once the
+            // channel under focus has its first frame.
+            if let preview, let engine = preview.engine {
+                AetherPlayerSurface(engine: engine)
+                    .frame(width: G.previewSize.width, height: G.previewSize.height)
+                    .opacity(channel != nil && preview.playingStreamID == channel?.streamID ? 1 : 0)
+                    .animation(LiveTVTokens.crossfade, value: preview.playingStreamID)
+                    .allowsHitTesting(false)
+            }
+
             HStack {
                 LiveTVStatusPill(kind: .live, height: 30, fontSize: 15, dotSize: 7)
                 Spacer()
@@ -262,6 +275,20 @@ struct LiveTVGuideHero: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(LiveTVTokens.Color.white(0.1), lineWidth: 1))
         .shadow(color: .black.opacity(0.45), radius: 30, y: 30)
+    }
+}
+
+/// The time now, 24-hour, in the guide's toolbar. Redraws on the minute by
+/// itself, so the guide around it isn't redrawn for it.
+struct LiveTVGuideClock: View {
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            Text(verbatim: LiveTVGuideFormat.clock(context.date))
+                .font(.liveTV(26, .semibold).monospacedDigit())
+                .foregroundStyle(LiveTVTokens.Color.white(0.9))
+                .padding(.horizontal, 8)
+                .accessibilityLabel(Text(context.date, style: .time))
+        }
     }
 }
 

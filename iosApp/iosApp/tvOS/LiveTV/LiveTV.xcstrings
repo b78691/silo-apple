@@ -2740,6 +2740,28 @@
         }
       }
     },
+    "livetv.settings.livePreview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live preview"
+          }
+        }
+      }
+    },
+    "livetv.settings.livePreviewSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays the channel you rest on, muted, without changing your TV's mode"
+          }
+        }
+      }
+    },
     "livetv.settings.lockAdult" : {
       "extractionState" : "manual",
       "localizations" : {

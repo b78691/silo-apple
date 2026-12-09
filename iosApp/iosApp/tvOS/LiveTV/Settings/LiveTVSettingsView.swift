@@ -538,6 +538,9 @@ struct LiveTVSettingsView: View {
                         }),
                 ]),
                 SettingsGroup(title: t("livetv.settings.display", "DISPLAY"), rows: [
+                    Row(id: "preview", label: t("livetv.settings.livePreview", "Live preview"),
+                        sub: t("livetv.settings.livePreviewSub", "Plays the channel you rest on, muted, without changing your TV's mode"),
+                        kind: .toggle(s.livePreview) { s.livePreview = $0 }),
                     Row(id: "badges", label: t("livetv.settings.catchUpBadges", "Show catch-up badges"),
                         sub: t("livetv.settings.catchUpBadgesSub", "For channels with archive"),
                         kind: .toggle(s.showCatchUpBadges) { s.showCatchUpBadges = $0 }),

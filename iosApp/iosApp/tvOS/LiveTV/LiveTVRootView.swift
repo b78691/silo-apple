@@ -96,7 +96,8 @@ struct LiveTVRootView: View {
                 onWatch: { channel, programme, fromStart in
                     playback = LiveTVPlaybackRequest.make(channel: channel, programme: programme,
                                                           fromStart: fromStart, lineup: model.channels)
-                }
+                },
+                isCovered: playback != nil
             )
             // One guide per account: a switch gives the guide a fresh view
             // (focus state and all) for the other account's model.

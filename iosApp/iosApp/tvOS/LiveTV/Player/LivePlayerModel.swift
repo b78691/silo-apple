@@ -273,9 +273,11 @@ final class LivePlayerModel {
                 self.phase = .failed(LiveTVText.string("livetv.player.noAccount", "This channel's account is missing."))
                 return
             }
-            // One stream per connection slot: close the old one first.
+            // One stream per connection slot: close the old one first (and
+            // the guide's preview, which may hold the account's only one).
             engine.stop(resetDisplayCriteria: false)
             self.releaseLease()
+            LiveTVGuidePreview.stopActive()
             let maxConnections = (try? await LiveTVStore.shared.status(for: channel.accountID))?.maxConnections
             self.lease = await LiveTVConnectionBudget.shared.acquire(
                 accountID: channel.accountID, streamID: channel.streamID, maxConnections: maxConnections

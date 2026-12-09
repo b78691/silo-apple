@@ -1,4 +1,5 @@
 #if os(tvOS)
+import AetherEngine
 import XCTest
 @testable import Silo
 
@@ -70,6 +71,17 @@ final class LivePlayerRulesTests: XCTestCase {
         XCTAssertTrue(model.canSkipForward)
         XCTAssertEqual(model.playheadTime, now.addingTimeInterval(-2400))
         XCTAssertEqual(LivePlayerView.mmss(2400), "40:00")
+    }
+
+    /// The guide preview never asks the TV for another frame rate or
+    /// dynamic range (the full-screen player still does).
+    func testTheGuidePreviewNeverSwitchesTheTV() {
+        let options = LiveTVGuidePreview.options(userAgent: "Silo")
+        XCTAssertEqual(options.displayCriteriaOwner, .host)
+        XCTAssertFalse(options.matchContentEnabled)
+        XCTAssertFalse(options.attemptsHDRMasterOnUnprovenPanel)
+        XCTAssertTrue(options.isLive)
+        XCTAssertEqual(options.httpHeaders["User-Agent"], "Silo")
     }
 }
 #endif

@@ -23,6 +23,8 @@ struct LiveTVGuideView: View {
     var accounts: [LiveTVAccount] = []
     var onSwitchAccount: ((String) -> Void)?
     var onWatch: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void = { _, _, _ in }
+    /// Something covers the guide (the full-screen player): the preview stops.
+    var isCovered: Bool = false
 
     @FocusState private var focus: LiveTVGuideFocus?
     @State private var showMore = false
@@ -39,10 +41,27 @@ struct LiveTVGuideView: View {
     /// A locked group waiting for the parental PIN.
     @State private var pinCategory: LiveTVGuideCategory?
     private let monitor = LiveTVSyncMonitor.shared
+    /// The preview tile's live picture (not in the player's overlay, which
+    /// has the real picture behind it).
+    @State private var preview = LiveTVGuidePreview()
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
 
     private var isGrid: Bool { model.mode == .grid }
+
+    /// The channel the preview tile plays: the hero's, while the guide is on
+    /// screen and nothing covers it.
+    private var previewChannel: LiveTVChannel? {
+        guard !isOverlay, !isCovered, scenePhase == .active, !showSearch, catchUpChannel == nil,
+              renameChannel == nil, newGroupChannel == nil, pinCategory == nil
+        else { return nil }
+        return model.heroChannel
+    }
+
+    private var previewKey: String {
+        previewChannel.map { "\($0.accountID)#\($0.streamID)" } ?? ""
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -58,6 +77,9 @@ struct LiveTVGuideView: View {
         .ignoresSafeArea()
         .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.sidebarDuration), value: model.mode)
         .onChange(of: focus) { _, new in model.focusMoved(to: new) }
+        .onChange(of: previewKey) { _, _ in preview.show(previewChannel) }
+        .onAppear { preview.show(previewChannel) }
+        .onDisappear { preview.stop() }
         .onChange(of: model.focusRequest) { _, request in
             // Never pull focus out of the top bar.
             guard let request, !isTopMenuFocused else { return }
@@ -153,7 +175,7 @@ struct LiveTVGuideView: View {
     // MARK: Hero
 
     private var heroView: LiveTVGuideHero {
-        LiveTVGuideHero(model: model, focus: $focus) { channel, programme, fromStart in
+        LiveTVGuideHero(model: model, focus: $focus, preview: isOverlay ? nil : preview) { channel, programme, fromStart in
             onWatch(channel, programme, fromStart)
         }
     }
@@ -247,6 +269,8 @@ struct LiveTVGuideView: View {
             .disabled(!isGrid)
 
             Spacer()
+
+            LiveTVGuideClock()
 
             if let activity = monitor.activity(model.source.accountID) {
                 syncStatus(activity)
