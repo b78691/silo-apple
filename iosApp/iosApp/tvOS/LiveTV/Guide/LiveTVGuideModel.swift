@@ -35,6 +35,9 @@ final class LiveTVGuideModel {
     private(set) var categories: [LiveTVGuideCategory] = []
     private(set) var selectedCategoryID: String?
     private(set) var channels: [LiveTVChannel] = []
+    /// Bumped when another group's rows replace these (not on a reload), so
+    /// the grid cross-fades to them.
+    private(set) var listRevision = 0
     private(set) var isLoading = true
     /// Listings for loaded rows, keyed by guide key, covering `loadedDay`.
     private(set) var listings: [String: [LiveTVProgramme]] = [:]
@@ -106,6 +109,7 @@ final class LiveTVGuideModel {
         // A later selection may have replaced this one while it loaded.
         guard selectedCategoryID == category.id else { return }
         setChannels(loaded)
+        listRevision += 1
         listings = [:]
         requestedKeys = []
         loadOrder = []
@@ -193,12 +197,23 @@ final class LiveTVGuideModel {
         }
     }
 
-    /// A row scrolled into view: load its listings (batched with neighbours).
+    /// Rows loaded ahead of the one coming into view, so scrolling down meets
+    /// rows that are already filled in.
+    static let prefetchRows = 8
+
+    /// A row scrolled into view: load its listings and the next few rows'
+    /// (batched with neighbours, one query per batch).
     func rowAppeared(_ channel: LiveTVChannel) {
-        guard !requestedKeys.contains(channel.guideKey) else { return }
-        requestedKeys.insert(channel.guideKey)
-        pendingRows.append(channel)
-        guard !flushScheduled else { return }
+        var wanted = [channel]
+        if let index = channelIndex[channel.streamID] {
+            let end = min(index + 1 + Self.prefetchRows, channels.count)
+            if index + 1 < end { wanted += channels[(index + 1)..<end] }
+        }
+        for row in wanted where !requestedKeys.contains(row.guideKey) {
+            requestedKeys.insert(row.guideKey)
+            pendingRows.append(row)
+        }
+        guard !pendingRows.isEmpty, !flushScheduled else { return }
         flushScheduled = true
         Task { @MainActor in
             await Task.yield()

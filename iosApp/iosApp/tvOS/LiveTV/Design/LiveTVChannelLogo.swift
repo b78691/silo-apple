@@ -53,7 +53,9 @@ struct LiveTVChannelLogo: View {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(LiveTVChannelStyle.tint(for: channel))
             if showsLogo, let url = channel.iconURL.flatMap(URL.init(string:)), url.scheme?.hasPrefix("http") == true {
-                LazyImage(request: LiveTVImages.request(url, side: side - 8)) { state in
+                // Fades in when it arrives (instantly from the memory cache).
+                LazyImage(request: LiveTVImages.request(url, side: side - 8),
+                          transaction: Transaction(animation: LiveTVTokens.crossfade)) { state in
                     if let image = state.image {
                         image.resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                             .padding(4)
@@ -63,6 +65,8 @@ struct LiveTVChannelLogo: View {
                 }
                 .pipeline(LiveTVImages.pipeline)
                 .priority(.normal)
+                // A row scrolled away stops downloading its logo.
+                .onDisappear(.cancel)
             } else {
                 mono
             }

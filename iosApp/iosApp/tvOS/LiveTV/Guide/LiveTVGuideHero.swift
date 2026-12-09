@@ -8,6 +8,7 @@ struct LiveTVGuideHero: View {
     var focus: FocusState<LiveTVGuideFocus?>.Binding
     var onWatch: (LiveTVChannel, LiveTVProgramme?, Bool) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
 
     var body: some View {
@@ -17,6 +18,16 @@ struct LiveTVGuideHero: View {
             preview
         }
         .frame(height: G.heroHeight)
+        // Moving over the grid cross-fades the text instead of snapping it.
+        // (The action buttons are drawn by the guide, outside this view, so
+        // their focus is untouched.)
+        .contentTransition(.opacity)
+        .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: heroKey)
+    }
+
+    /// Changes whenever the hero describes another programme.
+    private var heroKey: String {
+        "\(model.heroChannel?.streamID ?? -1)#\(model.heroProgramme?.start.timeIntervalSince1970 ?? 0)"
     }
 
     // MARK: Left column
@@ -258,7 +269,7 @@ struct LiveTVPrimaryStyle: ButtonStyle {
                 .scaleEffect(isFocused ? LiveTVTokens.Focus.rowScale : 1)
                 .shadow(color: .black.opacity(isFocused ? 0.55 : 0.35), radius: isFocused ? 24 : 15,
                         y: isFocused ? 22 : 10)
-                .animation(LiveTVTokens.ease(LiveTVTokens.focusDuration), value: isFocused)
+                .animation(LiveTVTokens.focusSpring, value: isFocused)
         }
     }
 }

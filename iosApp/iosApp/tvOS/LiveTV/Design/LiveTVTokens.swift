@@ -42,6 +42,10 @@ enum LiveTVTokens {
     }
 
     static let focusDuration = 0.32
+    /// Focus lift and drop: a light spring, as tvOS moves focus itself.
+    static let focusSpring = Animation.spring(response: 0.32, dampingFraction: 0.84)
+    /// Content that changes in place (hero text, rows filling in).
+    static let crossfade = Animation.easeOut(duration: 0.22)
     static let sidebarDuration = 0.5
     static let fadeDuration = 0.35
     static let glowDuration = 0.5

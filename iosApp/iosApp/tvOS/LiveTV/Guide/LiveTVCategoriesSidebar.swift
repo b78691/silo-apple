@@ -113,7 +113,7 @@ struct LiveTVCategoryStyle: ButtonStyle {
                                          focused: isFocused, shadowOpacity: 0.45, radius: 18, y: 16)
                 )
                 .scaleEffect(isFocused ? LiveTVTokens.Focus.rowScale : 1)
-                .animation(LiveTVTokens.ease(0.3), value: isFocused)
+                .animation(LiveTVTokens.focusSpring, value: isFocused)
         }
     }
 }

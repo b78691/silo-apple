@@ -153,7 +153,7 @@ struct LiveTVAddAccountView: View {
         .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : .white)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isFocused ? .white : .clear))
         .scaleEffect(isFocused ? 1.02 : 1)
-        .animation(LiveTVTokens.ease(0.28), value: isFocused)
+        .animation(LiveTVTokens.focusSpring, value: isFocused)
     }
 
     private func add() {

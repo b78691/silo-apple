@@ -212,6 +212,7 @@ struct LiveTVSettingsView: View {
         .focusSection()
         .defaultFocus($focus, .control(firstControl(of: model.section)), priority: .userInitiated)
         .id(model.section)
+        .transition(.opacity)
     }
 
     /// The first control that can take focus in a section.
@@ -763,7 +764,7 @@ struct LiveTVSettingsRowStyle: ButtonStyle {
                                      focused: isFocused, shadowOpacity: 0.45, radius: 18, y: 16))
                 .scaleEffect(isFocused ? scale : 1)
                 .zIndex(isFocused ? 2 : 0)
-                .animation(LiveTVTokens.ease(0.28), value: isFocused)
+                .animation(LiveTVTokens.focusSpring, value: isFocused)
         }
     }
 }

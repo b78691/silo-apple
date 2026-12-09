@@ -177,6 +177,7 @@ struct LiveTVGuideView: View {
 
             if let activity = monitor.activity(model.source.accountID) {
                 syncStatus(activity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
             if showsAccountSwitcher {
@@ -209,6 +210,7 @@ struct LiveTVGuideView: View {
         .frame(width: 1920, height: G.toolbarHeight)
         .padding(.top, G.toolbarTop)
         .focusSection()
+        .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: monitor.activity(model.source.accountID))
     }
 
     private var dayPager: some View {

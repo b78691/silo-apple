@@ -34,7 +34,7 @@ struct LiveTVFocusStyle: ButtonStyle {
                 }
                 .scaleEffect(isFocused ? style.focusedScale : (configuration.isPressed ? 0.98 : 1))
                 .zIndex(isFocused ? 4 : 0)
-                .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.focusDuration), value: isFocused)
+                .animation(reduceMotion ? nil : LiveTVTokens.focusSpring, value: isFocused)
         }
 
         private var shape: some Shape {

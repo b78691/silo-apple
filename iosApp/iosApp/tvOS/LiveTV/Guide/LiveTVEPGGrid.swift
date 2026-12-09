@@ -110,6 +110,11 @@ struct LiveTVEPGGrid: View {
             .padding(.bottom, G.bottomFadeHeight + 40)
         }
         .scrollClipDisabled()
+        // Another group: the rows cross-fade (and start at the top) rather
+        // than snapping; a sync's reload keeps the same rows and the scroll.
+        .id(model.listRevision)
+        .transition(.opacity)
+        .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.fadeDuration), value: model.listRevision)
     }
 
     private func row(_ channel: LiveTVChannel) -> some View {
@@ -186,6 +191,8 @@ struct LiveTVEPGGrid: View {
         // Clip horizontally only, so a focused cell's lift isn't cut.
         .mask(Rectangle().padding(.vertical, -60))
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: scroll)
+        // Listings arriving (a row coming into view, another day) fade in.
+        .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: model.isLoaded(channel))
     }
 
     private func programmeCell(_ channel: LiveTVChannel, _ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell) -> some View {
@@ -302,7 +309,7 @@ struct LiveTVCellStyle: ButtonStyle {
                 )
                 .scaleEffect(isFocused ? LiveTVTokens.Focus.cellScale : 1)
                 .zIndex(isFocused ? 4 : 0)
-                .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.focusDuration), value: isFocused)
+                .animation(reduceMotion ? nil : LiveTVTokens.focusSpring, value: isFocused)
         }
 
         private var shape: RoundedRectangle {

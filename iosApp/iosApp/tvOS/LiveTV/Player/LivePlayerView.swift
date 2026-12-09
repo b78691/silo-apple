@@ -502,7 +502,7 @@ struct LivePlayerControlStyle: ButtonStyle {
                                            : (fill ?? Color(red: 28 / 255, green: 30 / 255, blue: 34 / 255).opacity(0.55))))
                 .overlay(Capsule().strokeBorder(isFocused ? .clear : (border ?? LiveTVTokens.Color.white(0.14)), lineWidth: 1.5))
                 .scaleEffect(isFocused ? 1.06 : 1)
-                .animation(LiveTVTokens.ease(0.25), value: isFocused)
+                .animation(LiveTVTokens.focusSpring, value: isFocused)
         }
     }
 }
