@@ -25,6 +25,8 @@ struct LiveTVGuideView: View {
     var onWatch: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void = { _, _, _ in }
     /// Something covers the guide (the full-screen player): the preview stops.
     var isCovered: Bool = false
+    /// "Add to Multiview" (nil: not offered, as in the player's overlay).
+    var onMultiview: ((LiveTVChannel) -> Void)? = nil
 
     @FocusState private var focus: LiveTVGuideFocus?
     @State private var showMore = false
@@ -222,6 +224,9 @@ struct LiveTVGuideView: View {
                ? LiveTVText.string("livetv.more.unfavourite", "Remove from Favourites")
                : LiveTVText.string("livetv.more.favourite", "Add to Favourites")) {
             model.toggleFavourite(channel)
+        }
+        if !isOverlay, let onMultiview {
+            Button(LiveTVText.string("livetv.more.multiview", "Add to Multiview")) { onMultiview(channel) }
         }
         if let programme, programme.start > model.now {
             let reminded = LiveTVReminders.shared.isSet(accountID: channel.accountID, streamID: channel.streamID,

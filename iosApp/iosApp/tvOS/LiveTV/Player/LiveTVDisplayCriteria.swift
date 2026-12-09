@@ -18,7 +18,7 @@ enum LiveTVDisplayCriteria {
     /// The criteria this player wrote last and the rate it asked for. A later
     /// write by anyone else replaces the object, which is how ours is told
     /// apart from the engine's.
-    private static var written: (criteria: AVDisplayCriteria, rate: Double)?
+    private static var written: (criteria: AVDisplayCriteria, rate: Double, range: Range)?
 
     /// Panel rates a stream's measured rate snaps to: the broadcast and film
     /// rates tvOS has display modes for.
@@ -49,7 +49,8 @@ enum LiveTVDisplayCriteria {
         guard let target = snapped(rate), let manager = displayManager,
               manager.isDisplayCriteriaMatchingEnabled
         else { return }
-        if let written, manager.preferredDisplayCriteria === written.criteria, written.rate == target { return }
+        if let written, manager.preferredDisplayCriteria === written.criteria, written.rate == target,
+           written.range == .sdr { return }
         var description: CMVideoFormatDescription?
         CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: kCMVideoCodecType_H264,
                                        width: 1920, height: 1080, extensions: nil,
@@ -57,7 +58,47 @@ enum LiveTVDisplayCriteria {
         guard let description else { return }
         let criteria = AVDisplayCriteria(refreshRate: Float(target), formatDescription: description)
         manager.preferredDisplayCriteria = criteria
-        written = (criteria, target)
+        written = (criteria, target, .sdr)
+    }
+
+    /// The dynamic range Multiview asks the TV for.
+    enum Range: Equatable { case sdr, pq, hlg }
+
+    /// Multiview: asks the TV for the selected picture's rate and dynamic
+    /// range. Nothing is written when Match Content is off, the rate is
+    /// unknown, or the same request is already in place (moving between two
+    /// pictures that want the same mode never blanks the TV).
+    static func match(rate: Double, range: Range) {
+        guard let target = snapped(rate), let manager = displayManager,
+              manager.isDisplayCriteriaMatchingEnabled
+        else { return }
+        if let written, manager.preferredDisplayCriteria === written.criteria,
+           written.rate == target, written.range == range { return }
+        let transfer: CFString? = switch range {
+        case .sdr: nil
+        case .pq: kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ
+        case .hlg: kCVImageBufferTransferFunction_ITU_R_2100_HLG
+        }
+        // The same shape the engine writes: HEVC with the BT.2020 colour
+        // extensions for HDR, a plain 1080p description for SDR.
+        let extensions: NSDictionary? = transfer.map {
+            [
+                kCMFormatDescriptionExtension_ColorPrimaries: kCVImageBufferColorPrimaries_ITU_R_2020,
+                kCMFormatDescriptionExtension_TransferFunction: $0,
+                kCMFormatDescriptionExtension_YCbCrMatrix: kCVImageBufferYCbCrMatrix_ITU_R_2020,
+            ]
+        }
+        var description: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault,
+            codecType: transfer == nil ? kCMVideoCodecType_H264 : kCMVideoCodecType_HEVC,
+            width: transfer == nil ? 1920 : 3840, height: transfer == nil ? 1080 : 2160,
+            extensions: extensions, formatDescriptionOut: &description
+        )
+        guard let description else { return }
+        let criteria = AVDisplayCriteria(refreshRate: Float(target), formatDescription: description)
+        manager.preferredDisplayCriteria = criteria
+        written = (criteria, target, range)
     }
 
     /// Leaving the player: hands the panel back to the menu's mode if this

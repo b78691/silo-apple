@@ -1,0 +1,366 @@
+#if os(tvOS)
+import AetherEngine
+import AVFoundation
+import Combine
+import Foundation
+import Observation
+import os
+
+/// The live address of a channel: its account's credentials and the
+/// container that last worked on it (else the setting's).
+enum LiveTVLiveStream {
+    static func url(for channel: LiveTVChannel, settings: LiveTVSettings = .shared) -> URL? {
+        guard let account = LiveTVAccountStore.shared.accounts.first(where: { $0.id == channel.accountID }),
+              let credentials = LiveTVAccountStore.shared.credentials(for: account)
+        else { return nil }
+        let format = LiveTVChannelPrefs.shared.entry(accountID: channel.accountID, streamID: channel.streamID).format
+            .flatMap(XtreamLiveFormat.init(rawValue:)) ?? settings.streamFormat
+        return XtreamEndpoint.liveStream(streamID: channel.streamID, format: format).url(for: credentials)
+    }
+}
+
+/// One picture in Multiview: a channel, its own engine, and what it plays.
+@MainActor
+@Observable
+final class LiveTVMultiviewTile: Identifiable {
+    let id = UUID()
+    fileprivate(set) var channel: LiveTVChannel
+    /// The programme airing now (from the cache).
+    fileprivate(set) var programme: LiveTVProgramme?
+    /// The first frame is up.
+    fileprivate(set) var isPlaying = false
+    /// The channel couldn't be played; shown on the tile.
+    fileprivate(set) var failure: String?
+    /// The source's own rate, dynamic range and height, once known.
+    fileprivate(set) var frameRate: Double?
+    fileprivate(set) var sourceFormat: VideoFormat = .sdr
+    fileprivate(set) var sourceHeight: Int32 = 0
+
+    @ObservationIgnored let engine: AetherEngine
+    @ObservationIgnored fileprivate var lease: LiveTVConnectionBudget.Lease?
+    @ObservationIgnored fileprivate var loadTask: Task<Void, Never>?
+    @ObservationIgnored fileprivate var watchers: Set<AnyCancellable> = []
+
+    fileprivate init(channel: LiveTVChannel, engine: AetherEngine) {
+        self.channel = channel
+        self.engine = engine
+    }
+
+    /// A 2160-line source, or one last seen as 4K on this channel.
+    var isUHD: Bool {
+        if sourceHeight > 0 { return sourceHeight >= 2000 }
+        return LiveTVFormatMemory.shared.format(accountID: channel.accountID, streamID: channel.streamID)
+            .video?.hasPrefix("2160") == true
+    }
+}
+
+/// Multiview: up to four live channels at once, from any of the accounts.
+///
+/// The picture with the white outline (`selectedID`) is the one heard, and
+/// once the outline has rested on it for `modeDelay` the TV takes its frame
+/// rate and dynamic range, unless the TV is already in that mode. The other
+/// pictures play muted. Every engine leaves the TV's mode to this model (the
+/// app owns the display criteria), so loading a picture never switches it.
+///
+/// Each picture holds one of its account's connections, through the
+/// connection budget; a channel isn't added when its account has none free.
+@MainActor
+@Observable
+final class LiveTVMultiviewModel {
+    enum Layout: String { case grid, focus }
+
+    /// Why a channel can't be added, shown as a notice.
+    enum Refusal: Equatable {
+        case full, alreadyShown, providerFull(String), tooManyUHD
+    }
+
+    static let capacity = 4
+    static let maxUHD = 2
+    /// How long the outline rests on a picture before the TV takes its mode.
+    static let modeDelay: UInt64 = 1_500_000_000
+
+    private(set) var tiles: [LiveTVMultiviewTile] = []
+    /// The picture with the white outline: its sound plays.
+    private(set) var selectedID: UUID?
+    var layout: Layout = .grid
+    /// The big picture in the focus layout.
+    private(set) var mainID: UUID?
+    /// Connections each account allows (`user_info.max_connections`).
+    private(set) var maxConnections: [String: Int] = [:]
+
+    @ObservationIgnored private let settings: LiveTVSettings
+    @ObservationIgnored private var modeTask: Task<Void, Never>?
+    @ObservationIgnored private var suspended = false
+    private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Multiview")
+
+    init(settings: LiveTVSettings = .shared) {
+        self.settings = settings
+    }
+
+    var selected: LiveTVMultiviewTile? { tiles.first { $0.id == selectedID } }
+    var isFull: Bool { tiles.count >= Self.capacity }
+
+    func inUse(accountID: String) -> Int { tiles.filter { $0.channel.accountID == accountID }.count }
+
+    func isShown(_ channel: LiveTVChannel) -> Bool {
+        tiles.contains { $0.channel.accountID == channel.accountID && $0.channel.streamID == channel.streamID }
+    }
+
+    /// Reads each account's connection limit once (local cache).
+    func loadLimits() async {
+        for account in LiveTVAccountStore.shared.accounts where maxConnections[account.id] == nil {
+            if let max = (try? await LiveTVStore.shared.status(for: account.id))?.maxConnections {
+                maxConnections[account.id] = max
+            }
+        }
+    }
+
+    /// Why `channel` can't go in (replacing `tile`, if given), or nil.
+    func refusal(for channel: LiveTVChannel, replacing tile: LiveTVMultiviewTile? = nil) -> Refusal? {
+        if isShown(channel) { return .alreadyShown }
+        if tile == nil, isFull { return .full }
+        let sameAccount = tile?.channel.accountID == channel.accountID
+        if let max = maxConnections[channel.accountID], inUse(accountID: channel.accountID) - (sameAccount ? 1 : 0) >= max {
+            let name = LiveTVAccountStore.shared.accounts.first { $0.id == channel.accountID }?.name ?? ""
+            return .providerFull(name)
+        }
+        let uhd = tiles.filter { $0.id != tile?.id && $0.isUHD }.count
+        let incoming = LiveTVFormatMemory.shared.format(accountID: channel.accountID, streamID: channel.streamID)
+            .video?.hasPrefix("2160") == true
+        if incoming, uhd >= Self.maxUHD { return .tooManyUHD }
+        return nil
+    }
+
+    // MARK: Pictures
+
+    /// Adds a picture for `channel` (selected when it is the first).
+    @discardableResult
+    func add(_ channel: LiveTVChannel) -> LiveTVMultiviewTile? {
+        guard refusal(for: channel) == nil, let engine = try? AetherEngine() else { return nil }
+        LiveTVGuidePreview.stopActive()
+        let tile = LiveTVMultiviewTile(channel: channel, engine: engine)
+        tiles.append(tile)
+        if selectedID == nil { select(tile.id) }
+        if mainID == nil { mainID = tile.id }
+        watch(tile)
+        start(tile)
+        return tile
+    }
+
+    /// Puts `channel` in `tile`'s place (Change channel).
+    func replace(_ tile: LiveTVMultiviewTile, with channel: LiveTVChannel) {
+        guard refusal(for: channel, replacing: tile) == nil else { return }
+        close(tile)
+        tile.channel = channel
+        tile.programme = nil
+        tile.failure = nil
+        tile.frameRate = nil
+        tile.sourceFormat = .sdr
+        tile.sourceHeight = 0
+        start(tile)
+        if tile.id == selectedID { applyAudio(); scheduleMode() }
+    }
+
+    func remove(_ tile: LiveTVMultiviewTile) {
+        close(tile)
+        tile.watchers.removeAll()
+        tiles.removeAll { $0.id == tile.id }
+        if mainID == tile.id { mainID = tiles.first?.id }
+        if selectedID == tile.id { select(tiles.first?.id) }
+    }
+
+    func makeMain(_ tile: LiveTVMultiviewTile) {
+        mainID = tile.id
+        layout = .focus
+    }
+
+    /// The outline moved: the sound follows now, the TV's mode once it rests.
+    func select(_ id: UUID?) {
+        guard selectedID != id else { return }
+        selectedID = id
+        applyAudio()
+        scheduleMode()
+    }
+
+    func togglePlayPause() {
+        selected?.engine.togglePlayPause()
+    }
+
+    // MARK: Lifecycle
+
+    /// Full screen on one picture: every stream closes (the player opens
+    /// its own); the pictures and the TV's mode stay for the way back.
+    func suspend() {
+        suspended = true
+        modeTask?.cancel()
+        tiles.forEach { close($0) }
+    }
+
+    /// Back from full screen: the pictures play again.
+    func resume() {
+        guard suspended else { return }
+        suspended = false
+        LiveTVGuidePreview.stopActive()
+        tiles.forEach { start($0) }
+        applyAudio()
+        scheduleMode()
+    }
+
+    /// Leaving Multiview for good. `keepDisplayMode`: the full-screen player
+    /// takes over and writes its own.
+    func end(keepDisplayMode: Bool) {
+        modeTask?.cancel()
+        tiles.forEach {
+            close($0)
+            $0.watchers.removeAll()
+        }
+        tiles.removeAll()
+        selectedID = nil
+        mainID = nil
+        if !keepDisplayMode { LiveTVDisplayCriteria.release() }
+    }
+
+    // MARK: Streams
+
+    private func start(_ tile: LiveTVMultiviewTile) {
+        tile.loadTask?.cancel()
+        tile.isPlaying = false
+        let channel = tile.channel
+        tile.loadTask = Task { [weak self, weak tile] in
+            guard let self, let tile else { return }
+            await self.refreshProgramme(tile)
+            guard let url = LiveTVLiveStream.url(for: channel, settings: self.settings) else {
+                tile.failure = LiveTVText.string("livetv.player.noAccount", "This channel's account is missing.")
+                return
+            }
+            let max = self.maxConnections[channel.accountID]
+            let lease = await LiveTVConnectionBudget.shared.acquire(
+                accountID: channel.accountID, streamID: channel.streamID, maxConnections: max
+            ) { _ in }
+            guard !Task.isCancelled, tile.channel == channel else {
+                await LiveTVConnectionBudget.shared.release(lease)
+                return
+            }
+            tile.lease = lease
+            tile.engine.volume = tile.id == self.selectedID ? 1 : 0
+            // The guide sync waits until this picture is up.
+            await LiveTVSyncService.shared.streamStarting()
+            defer { Task { await LiveTVSyncService.shared.streamStartFinished() } }
+            do {
+                try await tile.engine.load(url: url, options: Self.options(userAgent: self.settings.userAgent))
+                let deadline = Date().addingTimeInterval(10)
+                while !Task.isCancelled, !tile.isPlaying, tile.failure == nil, Date() < deadline {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+            } catch is CancellationError {
+            } catch {
+                Self.logger.info("Multiview picture failed: \(String(describing: error), privacy: .public)")
+                tile.failure = LiveTVText.string("livetv.player.failed", "This channel can't be played right now.")
+            }
+        }
+    }
+
+    private func close(_ tile: LiveTVMultiviewTile) {
+        tile.loadTask?.cancel()
+        tile.loadTask = nil
+        tile.engine.stop(resetDisplayCriteria: false)
+        tile.isPlaying = false
+        if let lease = tile.lease {
+            tile.lease = nil
+            Task { await LiveTVConnectionBudget.shared.release(lease) }
+        }
+    }
+
+    /// Live, and never a display switch of the engine's own: the model
+    /// writes the TV's mode for the selected picture. Match Content reads
+    /// off and no HDR master is tried (a refusal would be remembered for the
+    /// full-screen player too); an HDR source plays as HDR once the TV is in
+    /// HDR, and tone-mapped until then.
+    nonisolated static func options(userAgent: String) -> LoadOptions {
+        var options = LoadOptions(
+            httpHeaders: ["User-Agent": userAgent, "Accept": "*/*"],
+            matchContentEnabled: false,
+            panelIsInHDRMode: false,
+            attemptsHDRMasterOnUnprovenPanel: false,
+            isLive: true,
+            liveJoinProfile: .fastZap,
+            autoplay: true
+        )
+        options.displayCriteriaOwner = .host
+        return options
+    }
+
+    private func watch(_ tile: LiveTVMultiviewTile) {
+        let engine = tile.engine
+        engine.$playbackPhase
+            .receive(on: DispatchQueue.main)
+            .sink { [weak tile] phase in
+                guard let tile else { return }
+                switch phase {
+                case .playing: tile.isPlaying = true
+                case .error(let message):
+                    tile.isPlaying = false
+                    tile.failure = message
+                default: break
+                }
+            }
+            .store(in: &tile.watchers)
+        engine.$sourceVideoFrameRate.combineLatest(engine.$sourceVideoFormat, engine.$sourceVideoHeight)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self, weak tile] rate, format, height in
+                guard let self, let tile else { return }
+                let changed = tile.frameRate != rate || tile.sourceFormat != format
+                tile.frameRate = rate
+                tile.sourceFormat = format
+                tile.sourceHeight = height
+                // The selected picture's mode is known only now.
+                if changed, tile.id == self.selectedID { self.scheduleMode() }
+            }
+            .store(in: &tile.watchers)
+    }
+
+    private func refreshProgramme(_ tile: LiveTVMultiviewTile) async {
+        let channel = tile.channel
+        let now = Date()
+        let list = (try? await LiveTVStore.shared.programmes(
+            accountID: channel.accountID, channelKeys: [channel.guideKey],
+            from: now.addingTimeInterval(-6 * 3600), to: now.addingTimeInterval(3600)
+        ))?[channel.guideKey] ?? []
+        guard tile.channel == channel else { return }
+        tile.programme = list.first { $0.start <= now && now < $0.stop }
+    }
+
+    // MARK: Sound and the TV's mode
+
+    private func applyAudio() {
+        for tile in tiles { tile.engine.volume = tile.id == selectedID ? 1 : 0 }
+    }
+
+    /// After `modeDelay` on the same picture, the TV takes its rate and
+    /// dynamic range (Match frame rate on, Match Content on in tvOS).
+    private func scheduleMode() {
+        modeTask?.cancel()
+        guard !suspended, settings.frameRateMatching == .auto, let id = selectedID else { return }
+        modeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.modeDelay)
+            guard let self, !Task.isCancelled, self.selectedID == id, let tile = self.selected,
+                  let rate = tile.frameRate
+            else { return }
+            LiveTVDisplayCriteria.match(rate: rate, range: Self.range(for: tile.sourceFormat))
+        }
+    }
+
+    /// HDR only where Silo's HDR setting allows it and the TV can show it;
+    /// Dolby Vision asks for its HDR10 base (the route these pictures take).
+    static func range(for format: VideoFormat, hdrAllowed: Bool = PlayerSettings.shared.hdrEnabled
+                        && AVPlayer.eligibleForHDRPlayback) -> LiveTVDisplayCriteria.Range {
+        guard hdrAllowed else { return .sdr }
+        switch format {
+        case .sdr: return .sdr
+        case .hlg: return .hlg
+        case .hdr10, .hdr10Plus, .dolbyVision: return .pq
+        @unknown default: return .sdr
+        }
+    }
+}
+#endif

@@ -2,7 +2,12 @@
 import AetherEngine
 import SwiftUI
 
-/// Owns one engine and one player model for a playback request.
+/// The full-screen player and Multiview, for one playback request.
+///
+/// The player's Multiview button turns its channel into Multiview's first
+/// picture; Full screen on a picture plays it here with the pictures put on
+/// hold, and Back from that player returns to them. Back in Multiview plays
+/// the selected picture full screen; Back from there closes the screen.
 struct LivePlayerScreen: View {
     let request: LiveTVPlaybackRequest
     /// The guide the player's Guide / Channels overlay shows.
@@ -10,20 +15,89 @@ struct LivePlayerScreen: View {
     var onClose: () -> Void
 
     @State private var model: LivePlayerModel?
+    @State private var multiview: LiveTVMultiviewModel?
+    @State private var showsMultiview = false
+    @State private var multiviewOpensTray = false
 
     var body: some View {
         Group {
-            if let model {
-                LivePlayerView(model: model, guideModel: guideModel, onClose: onClose)
+            if showsMultiview, let multiview {
+                LiveTVMultiviewView(model: multiview, opensTray: multiviewOpensTray,
+                                    onFullScreen: { playFromMultiview($0) },
+                                    onLeave: { leaveMultiview(playing: $0) })
+            } else if let model {
+                LivePlayerView(model: model, guideModel: guideModel, onMultiview: { enterMultiview() },
+                               onClose: { closePlayer() })
+                    .id(ObjectIdentifier(model))
             } else {
                 Color.black
             }
         }
         .ignoresSafeArea()
         .onAppear {
-            guard model == nil else { return }
-            model = LivePlayerModel(request: request, engine: try? AetherEngine(), guide: guideModel.source)
+            guard model == nil, multiview == nil else { return }
+            if request.startsInMultiview {
+                startMultiview(with: request.channel)
+            } else {
+                model = LivePlayerModel(request: request, engine: try? AetherEngine(), guide: guideModel.source)
+            }
         }
+        .onDisappear {
+            multiview?.end(keepDisplayMode: false)
+        }
+    }
+
+    /// A player for `channel`, zapping through the guide's lineup when the
+    /// channel is in it.
+    private func makePlayer(for channel: LiveTVChannel) -> LivePlayerModel {
+        let sameAccount = channel.accountID == guideModel.source.accountID
+        let lineup = sameAccount && guideModel.channels.contains { $0.streamID == channel.streamID }
+            ? guideModel.channels : []
+        let source: LiveTVGuideSource = sameAccount ? guideModel.source : LiveTVStoreGuideSource(accountID: channel.accountID)
+        return LivePlayerModel(request: LiveTVPlaybackRequest(channel: channel, lineup: lineup, mode: .live),
+                               engine: try? AetherEngine(), guide: source)
+    }
+
+    private func startMultiview(with channel: LiveTVChannel) {
+        let next = LiveTVMultiviewModel()
+        next.add(channel)
+        multiview = next
+        multiviewOpensTray = true
+        showsMultiview = true
+    }
+
+    /// The player's Multiview button: its stream closes first (the TV keeps
+    /// its mode), then its channel becomes the first picture.
+    private func enterMultiview() {
+        guard let model else { return }
+        let channel = model.channel
+        model.stop(keepDisplayMode: true)
+        self.model = nil
+        startMultiview(with: channel)
+    }
+
+    private func playFromMultiview(_ channel: LiveTVChannel) {
+        multiview?.suspend()
+        model = makePlayer(for: channel)
+        showsMultiview = false
+    }
+
+    /// Back in the player: to Multiview when it came from there.
+    private func closePlayer() {
+        guard let multiview else { return onClose() }
+        model?.stop(keepDisplayMode: true)
+        model = nil
+        multiviewOpensTray = false
+        showsMultiview = true
+        multiview.resume()
+    }
+
+    /// Back in Multiview: the selected channel plays full screen.
+    private func leaveMultiview(playing channel: LiveTVChannel?) {
+        multiview?.end(keepDisplayMode: channel != nil)
+        multiview = nil
+        showsMultiview = false
+        if let channel { model = makePlayer(for: channel) } else { onClose() }
     }
 }
 

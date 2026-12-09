@@ -19,6 +19,8 @@ struct LiveTVPlaybackRequest: Identifiable, Equatable {
     /// The channels Up/Down zaps through (the current category).
     var lineup: [LiveTVChannel]
     var mode: Mode
+    /// Opens in Multiview with this channel (the guide's Add to Multiview).
+    var startsInMultiview = false
 }
 
 /// One second of HUD telemetry.
@@ -138,6 +140,7 @@ final class LivePlayerModel {
     // MARK: Lifecycle
 
     func start() {
+        isStopped = false
         tickTask?.cancel()
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -151,13 +154,21 @@ final class LivePlayerModel {
         loadCurrent()
     }
 
-    func stop() {
+    /// Closes the stream. `keepDisplayMode`: Multiview takes over and
+    /// decides the TV's mode, so it isn't handed back to the menu's first.
+    /// Only the first call does anything (the view's disappearance calls it
+    /// again).
+    func stop(keepDisplayMode: Bool = false) {
+        guard !isStopped else { return }
+        isStopped = true
         tickTask?.cancel()
         loadTask?.cancel()
-        engine?.stop()
-        LiveTVDisplayCriteria.release()
+        engine?.stop(resetDisplayCriteria: !keepDisplayMode)
+        if !keepDisplayMode { LiveTVDisplayCriteria.release() }
         releaseLease()
     }
+
+    @ObservationIgnored private var isStopped = false
 
     private func tick() {
         now = clock()

@@ -11,11 +11,13 @@ struct LivePlayerView: View {
     @Bindable var model: LivePlayerModel
     /// The guide shown as an overlay by Guide and Channels (nil in demo).
     var guideModel: LiveTVGuideModel? = nil
+    /// Multiview with this channel (nil: no button, as in demo mode).
+    var onMultiview: (() -> Void)? = nil
     var onClose: () -> Void
 
     /// `catcher` is the invisible full-screen focus owner while the controls
     /// are hidden.
-    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, guide, channels, menu, close }
+    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, multiview, guide, channels, menu, close }
     enum Overlay: Equatable { case guide, channels, menu, numberPad }
     @FocusState private var focus: Control?
     @State private var hideTask: Task<Void, Never>?
@@ -428,6 +430,11 @@ struct LivePlayerView: View {
                 }
                 .opacity(model.previousChannel == nil ? 0.35 : 1)
                 .disabled(model.previousChannel == nil)
+                if let onMultiview {
+                    pillButton("square.grid.2x2", LiveTVText.string("livetv.player.multiview", "Multiview"), .multiview) {
+                        onMultiview()
+                    }
+                }
                 pillButton("rectangle.split.3x1", LiveTVText.string("livetv.player.guide", "Guide"), .guide) { open(.guide) }
                 pillButton("list.bullet", LiveTVText.string("livetv.player.channels", "Channels"), .channels) { open(.channels) }
                 pillButton("slider.horizontal.3", LiveTVText.string("livetv.player.menu", "Playback Menu"), .menu) {

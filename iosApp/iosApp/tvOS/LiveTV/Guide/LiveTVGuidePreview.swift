@@ -70,12 +70,7 @@ final class LiveTVGuidePreview {
     }
 
     private func start(_ channel: LiveTVChannel) async {
-        guard let account = LiveTVAccountStore.shared.accounts.first(where: { $0.id == channel.accountID }),
-              let credentials = LiveTVAccountStore.shared.credentials(for: account)
-        else { return }
-        let format = LiveTVChannelPrefs.shared.entry(accountID: channel.accountID, streamID: channel.streamID).format
-            .flatMap(XtreamLiveFormat.init(rawValue:)) ?? settings.streamFormat
-        let url = XtreamEndpoint.liveStream(streamID: channel.streamID, format: format).url(for: credentials)
+        guard let url = LiveTVLiveStream.url(for: channel, settings: settings) else { return }
         let maxConnections = (try? await LiveTVStore.shared.status(for: channel.accountID))?.maxConnections
         guard isTarget(channel), !Task.isCancelled else { return }
         let lease = await LiveTVConnectionBudget.shared.acquire(
