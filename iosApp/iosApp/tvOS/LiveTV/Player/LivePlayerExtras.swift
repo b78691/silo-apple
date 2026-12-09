@@ -83,7 +83,7 @@ struct LiveTVNumberPad: View {
                 ForEach(keys, id: \.self) { key in
                     Button { press(key) } label: { label(for: key) }
                         .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.12), foreground: .white,
-                                                      cornerRadius: 20))
+                                                      cornerRadius: 20, themed: false))
                         .focused($focus, equals: key)
                         .disabled(key == "go" && digits.isEmpty)
                 }

@@ -162,7 +162,7 @@ struct LiveTVEPGGrid: View {
             .frame(width: G.channelColumnWidth, height: G.rowHeight)
             .background(
                 RoundedRectangle(cornerRadius: G.cellRadius, style: .continuous)
-                    .fill(LiveTVTokens.Color.white(isOn ? 0.13 : 0.05))
+                    .fill(LiveTVTheme.shared.surface(isOn ? 0.13 : 0.05))
             )
             .animation(LiveTVTokens.ease(0.25), value: isOn)
         }
@@ -213,13 +213,14 @@ struct LiveTVEPGGrid: View {
                 continues: cell.startsBeforeWindow,
                 progress: status == .live ? LiveTVGuideLayout.progress(start: p.start, stop: p.stop, now: model.now) : nil,
                 isPast: status == .past,
-                accent: LiveTVGenreStyle.color(p.genre),
+                accent: LiveTVTheme.shared.genreBar(p.genre),
                 reminded: status == .upcoming && LiveTVReminders.shared.isSet(
                     accountID: channel.accountID, streamID: channel.streamID, start: p.start)
             )
             .frame(width: cell.width, height: G.rowHeight, alignment: .topLeading)
         }
-        .buttonStyle(LiveTVCellStyle(status: status, anchor: cell.startsBeforeWindow ? .leading : .center))
+        .buttonStyle(LiveTVCellStyle(status: status, anchor: cell.startsBeforeWindow ? .leading : .center,
+                                     genreFill: LiveTVTheme.shared.genreFill(p.genre, status: status)))
         // Press and hold Select: Add to Favourites, Remind me, …
         .contextMenu { actions(channel, p) }
         .focused(focus, equals: .cell(id))
@@ -305,7 +306,7 @@ struct LiveTVCellProgress: View {
         LiveTVProgressBar(
             fraction: fraction, height: 4,
             track: isFocused ? Color.black.opacity(0.12) : LiveTVTokens.Color.white(0.18),
-            fill: isFocused ? LiveTVTokens.Color.focusForeground : .white
+            fill: isFocused ? Color.liveTVSelectionText : .white
         )
     }
 }
@@ -317,15 +318,18 @@ struct LiveTVCellStyle: ButtonStyle {
     /// Where the focus lift grows from: the leading edge for a programme that
     /// started before the window, so it never grows past the guide's edge.
     var anchor: UnitPoint = .center
+    /// The genre's fill when programme colours tint whole cells.
+    var genreFill: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, status: status, anchor: anchor)
+        StyledBody(configuration: configuration, status: status, anchor: anchor, genreFill: genreFill)
     }
 
     struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let status: LiveTVGuideLayout.Status
         let anchor: UnitPoint
+        let genreFill: Color?
         @Environment(\.isFocused) private var isFocused
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -334,8 +338,8 @@ struct LiveTVCellStyle: ButtonStyle {
                 .foregroundStyle(foreground)
                 .clipShape(shape) // text and progress bar stay inside the cell
                 .background(
-                    shape.liveTVFocusFill(fill, focused: isFocused, shadowOpacity: LiveTVTokens.Focus.shadowOpacity,
-                                          radius: LiveTVTokens.Focus.shadowRadius, y: LiveTVTokens.Focus.shadowY)
+                    shape.liveTVSelectionFill(fill, focused: isFocused, shadowOpacity: LiveTVTokens.Focus.shadowOpacity,
+                                              radius: LiveTVTokens.Focus.shadowRadius, y: LiveTVTokens.Focus.shadowY)
                 )
                 .scaleEffect(isFocused ? LiveTVTokens.Focus.cellScale : 1, anchor: anchor)
                 .zIndex(isFocused ? 4 : 0)
@@ -346,17 +350,19 @@ struct LiveTVCellStyle: ButtonStyle {
             RoundedRectangle(cornerRadius: LiveTVTokens.Guide.cellRadius, style: .continuous)
         }
 
+        /// Unfocused (focused, the selection draws).
         private var fill: Color {
-            if isFocused { return .white }
+            if let genreFill { return genreFill }
+            let theme = LiveTVTheme.shared
             switch status {
-            case .past: return LiveTVTokens.Color.white(0.035)
-            case .live: return LiveTVTokens.Color.white(0.11)
-            case .upcoming: return LiveTVTokens.Color.white(0.06)
+            case .past: return theme.surface(0.035)
+            case .live: return theme.surface(0.11)
+            case .upcoming: return theme.surface(0.06)
             }
         }
 
         private var foreground: Color {
-            if isFocused { return LiveTVTokens.Color.focusForeground }
+            if isFocused { return .liveTVSelectionText }
             return status == .past ? LiveTVTokens.Color.white(0.55) : .white
         }
     }

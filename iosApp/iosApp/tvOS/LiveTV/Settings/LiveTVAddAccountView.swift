@@ -27,9 +27,11 @@ struct LiveTVAddAccountView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             LiveTVTokens.backgroundGradient
-            RadialGradient(colors: [Color(liveTVHex: "#2a5b8c").opacity(0.28), .clear],
-                           center: UnitPoint(x: 0.85, y: 0), startRadius: 0, endRadius: 600 * 0.7)
-                .scaleEffect(x: 1000.0 / 600.0, y: 1, anchor: UnitPoint(x: 0.85, y: 0))
+            if LiveTVTheme.shared.background == .silo {
+                RadialGradient(colors: [Color(liveTVHex: "#2a5b8c").opacity(0.28), .clear],
+                               center: UnitPoint(x: 0.85, y: 0), startRadius: 0, endRadius: 600 * 0.7)
+                    .scaleEffect(x: 1000.0 / 600.0, y: 1, anchor: UnitPoint(x: 0.85, y: 0))
+            }
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 18) {
@@ -66,7 +68,7 @@ struct LiveTVAddAccountView: View {
                 HStack(spacing: 24) {
                     Button(action: add) {
                         HStack(spacing: 12) {
-                            if isChecking { ProgressView().tint(LiveTVTokens.Color.focusForeground) }
+                            if isChecking { ProgressView().tint(Color.liveTVSelectionText) }
                             Text(isChecking ? LiveTVText.string("livetv.add.checking", "Checking…")
                                  : LiveTVText.string("livetv.add.add", "Add Account"))
                                 .font(.liveTV(24, .semibold))
@@ -150,8 +152,9 @@ struct LiveTVAddAccountView: View {
         }
         .padding(.horizontal, 24)
         .frame(minHeight: 64)
-        .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : .white)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isFocused ? .white : .clear))
+        .foregroundStyle(isFocused ? Color.liveTVSelectionText : .white)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(isFocused ? LiveTVTheme.shared.selection.fill : AnyShapeStyle(Color.clear)))
         .scaleEffect(isFocused ? 1.02 : 1)
         .animation(LiveTVTokens.focusSpring, value: isFocused)
     }

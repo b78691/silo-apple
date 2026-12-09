@@ -209,6 +209,22 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "livetv.livePreview") }
     }
 
+    /// Guide colours (`LiveTVTheme`).
+    var guideBackground: LiveTVTheme.Background {
+        get { defaults.string(forKey: "livetv.guideBackground").flatMap(LiveTVTheme.Background.init(rawValue:)) ?? .silo }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.guideBackground") }
+    }
+
+    var guideSelection: LiveTVTheme.Selection {
+        get { defaults.string(forKey: "livetv.guideSelection").flatMap(LiveTVTheme.Selection.init(rawValue:)) ?? .white }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.guideSelection") }
+    }
+
+    var genreColours: LiveTVTheme.GenreColours {
+        get { defaults.string(forKey: "livetv.genreColours").flatMap(LiveTVTheme.GenreColours.init(rawValue:)) ?? .bar }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.genreColours") }
+    }
+
     var catchUpEnabled: Bool {
         get { bool("livetv.catchUpEnabled", default: true) }
         set { defaults.set(newValue, forKey: "livetv.catchUpEnabled") }

@@ -66,7 +66,7 @@ struct LivePlaybackMenu: View {
                             .padding(.horizontal, 22)
                             .frame(height: 64)
                         }
-                        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false))
+                        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false, themed: false))
                         .focused($focus, equals: .stats)
                     }
                     section(LiveTVText.string("livetv.menu.channel", "CHANNEL")) {
@@ -149,7 +149,7 @@ struct LivePlaybackMenu: View {
             .padding(.horizontal, 22)
             .frame(height: 64)
         }
-        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false))
+        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false, themed: false))
         .focused($focus, equals: item)
     }
 

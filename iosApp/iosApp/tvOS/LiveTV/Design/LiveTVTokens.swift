@@ -13,26 +13,17 @@ enum LiveTVTokens {
         static let activeText = SwiftUI.Color(red: 0x4A / 255, green: 0xDE / 255, blue: 0x80 / 255) // #4ADE80
         static let warning = SwiftUI.Color(red: 1, green: 0xD6 / 255, blue: 0x0A / 255)       // #FFD60A
         static let destructiveText = SwiftUI.Color(red: 1, green: 0x6B / 255, blue: 0x61 / 255) // #FF6B61
-        static let focusBackground = SwiftUI.Color.white
+        /// Text on a white control (the player's controls over video).
         static let focusForeground = SwiftUI.Color(red: 0x0B / 255, green: 0x0D / 255, blue: 0x12 / 255) // #0B0D12
-        static let backgroundTop = SwiftUI.Color(red: 0x10 / 255, green: 0x23 / 255, blue: 0x2A / 255) // #10232A
-        static let backgroundMid = SwiftUI.Color(red: 0x0A / 255, green: 0x16 / 255, blue: 0x1C / 255) // #0A161C
-        static let backgroundBottom = SwiftUI.Color(red: 0x07 / 255, green: 0x0B / 255, blue: 0x10 / 255) // #070B10
+        /// The bottom of the chosen background (fades into it).
+        static var backgroundBottom: SwiftUI.Color { LiveTVTheme.shared.palette.bottom }
 
         static func white(_ opacity: Double) -> SwiftUI.Color { SwiftUI.Color.white.opacity(opacity) }
     }
 
-    /// Guide and Settings background: linear 180°, #10232A → #0A161C (46%) → #070B10.
-    static var backgroundGradient: LinearGradient {
-        LinearGradient(
-            stops: [
-                .init(color: Color.backgroundTop, location: 0),
-                .init(color: Color.backgroundMid, location: 0.46),
-                .init(color: Color.backgroundBottom, location: 1),
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-    }
+    /// Guide and Settings background, in the chosen guide colours (Silo's
+    /// own: linear 180°, #10232A → #0A161C (46%) → #070B10).
+    static var backgroundGradient: LiveTVThemeBackground { LiveTVThemeBackground() }
 
     // MARK: Motion
 

@@ -148,7 +148,7 @@ struct LiveStatsHUD: View {
                 .font(.system(size: 17, weight: .bold))
                 .frame(width: 44, height: 44)
         }
-        .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.12), foreground: .white))
+        .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.12), foreground: .white, themed: false))
         .accessibilityLabel(Text(label))
     }
 

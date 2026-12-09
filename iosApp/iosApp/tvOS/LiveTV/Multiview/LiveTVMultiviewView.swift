@@ -314,7 +314,7 @@ struct LiveTVMultiviewView: View {
             .padding(.horizontal, 22)
             .frame(height: 66)
         }
-        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false))
+        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false, themed: false))
         .focused($focus, equals: .menu(id))
     }
 
@@ -328,7 +328,7 @@ struct LiveTVMultiviewView: View {
                 .frame(width: 96, height: 60)
         }
         .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(selected ? 0.22 : 0.06),
-                                      foreground: .white, cornerRadius: 12))
+                                      foreground: .white, cornerRadius: 12, themed: false))
         .focused($focus, equals: .menu("layout-" + layout.rawValue))
         .accessibilityLabel(Text(layout == .grid ? LiveTVText.string("livetv.mv.layoutGrid", "Grid")
                                  : LiveTVText.string("livetv.mv.layoutFocus", "One big picture")))

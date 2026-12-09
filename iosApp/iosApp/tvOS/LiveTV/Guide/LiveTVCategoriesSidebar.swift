@@ -106,11 +106,11 @@ struct LiveTVCategoryStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : LiveTVTokens.Color.white(0.82))
+                .foregroundStyle(isFocused ? Color.liveTVSelectionText : LiveTVTokens.Color.white(0.82))
                 .background(
                     RoundedRectangle(cornerRadius: LiveTVTokens.Guide.categoryRowRadius, style: .continuous)
-                        .liveTVFocusFill(isFocused ? Color.white : (isSelected ? LiveTVTokens.Color.white(0.1) : .clear),
-                                         focused: isFocused, shadowOpacity: 0.45, radius: 18, y: 16)
+                        .liveTVSelectionFill(isSelected ? LiveTVTheme.shared.surface(0.1) : .clear,
+                                             focused: isFocused, shadowOpacity: 0.45, radius: 18, y: 16)
                 )
                 .scaleEffect(isFocused ? LiveTVTokens.Focus.rowScale : 1)
                 .animation(LiveTVTokens.focusSpring, value: isFocused)

@@ -26,6 +26,8 @@ struct LivePlayerView: View {
     /// The now/next banner shown after a zap while the controls are hidden.
     @State private var bannerVisible = false
     @State private var bannerTask: Task<Void, Never>?
+    /// Connections in use per provider, asked only while the controls are up.
+    @State private var connections = LiveConnectionsMonitor()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -99,12 +101,18 @@ struct LivePlayerView: View {
             model.start()
             focus = .playPause
             scheduleHide()
+            updateConnections()
         }
         .onDisappear {
             hideTask?.cancel()
             bannerTask?.cancel()
+            connections.stop()
             model.stop()
         }
+        .onChange(of: model.controlsVisible) { _, _ in updateConnections() }
+        // Another provider's channel: its line moves to the top, and the
+        // counts change with the stream.
+        .onChange(of: model.channel.streamID) { _, _ in updateConnections() }
         // The sleep timer ran out.
         .onChange(of: model.sleepTriggered) { _, triggered in if triggered { onClose() } }
         // A reminded programme starting while something else plays.
@@ -135,6 +143,15 @@ struct LivePlayerView: View {
     }
 
     private var controlsShown: Bool { model.controlsVisible && overlay == nil }
+
+    /// Asks the providers while the controls are up; stops when they go.
+    private func updateConnections() {
+        if model.controlsVisible, guideModel != nil {
+            connections.start(playingAccountID: model.channel.accountID)
+        } else {
+            connections.stop()
+        }
+    }
 
     /// While the controls are hidden this full-screen layer holds focus:
     /// a click or Left/Right shows the controls, Up/Down changes channel.
@@ -269,16 +286,23 @@ struct LivePlayerView: View {
 
     private var topBar: some View {
         HStack(alignment: .top) {
-            HStack(spacing: 18) {
-                LiveTVChannelLogo(channel: model.channel, side: 72, cornerRadius: 16, monoSize: 19)
-                    .shadow(color: .black.opacity(0.4), radius: 15, y: 10)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(LiveTVText.channelNumber(model.channel.number))
-                        .font(.liveTV(18, .semibold)).tracking(1)
-                        .foregroundStyle(LiveTVTokens.Color.white(0.62))
-                    Text(model.channel.name)
-                        .font(.liveTV(26, .bold))
-                        .foregroundStyle(.white)
+            VStack(alignment: .leading, spacing: 22) {
+                HStack(spacing: 18) {
+                    LiveTVChannelLogo(channel: model.channel, side: 72, cornerRadius: 16, monoSize: 19)
+                        .shadow(color: .black.opacity(0.4), radius: 15, y: 10)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(LiveTVText.channelNumber(model.channel.number))
+                            .font(.liveTV(18, .semibold)).tracking(1)
+                            .foregroundStyle(LiveTVTokens.Color.white(0.62))
+                        Text(model.channel.name)
+                            .font(.liveTV(26, .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                // Connections in use, only while the controls are up.
+                if model.controlsVisible, !connections.entries.isEmpty {
+                    LiveConnectionsStatusView(entries: connections.entries, playingAccountID: model.channel.accountID)
+                        .transition(.opacity)
                 }
             }
             .padding(.top, 64)
@@ -565,7 +589,7 @@ struct LivePlayerView: View {
                          : LiveTVText.string("livetv.health.toHLS", "Try HLS"))
                         .font(.liveTV(20, .semibold)).padding(.horizontal, 20).frame(height: 48)
                 }
-                .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white))
+                .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white, themed: false))
                 if !LiveTVSettings.shared.largeBuffer {
                     Button {
                         model.useLargerBuffer()
@@ -573,14 +597,14 @@ struct LivePlayerView: View {
                         Text(LiveTVText.string("livetv.health.buffer", "Larger buffer"))
                             .font(.liveTV(20, .semibold)).padding(.horizontal, 20).frame(height: 48)
                     }
-                    .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white))
+                    .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white, themed: false))
                 }
                 Button {
                     model.dismissHealthWarning()
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).frame(width: 48, height: 48)
                 }
-                .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white))
+                .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white, themed: false))
                 .accessibilityLabel(Text(LiveTVText.string("livetv.health.dismiss", "Dismiss")))
             }
         }

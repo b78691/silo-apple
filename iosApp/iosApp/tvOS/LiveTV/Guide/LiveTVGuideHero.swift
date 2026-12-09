@@ -314,8 +314,8 @@ struct LiveTVGuideClock: View {
     }
 }
 
-/// The white primary button (Watch Live). Always white; focused it scales
-/// and lifts further.
+/// The primary button (Watch Live). Always in the selection's colours (white
+/// by default); focused it scales and lifts further.
 struct LiveTVPrimaryStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         StyledBody(configuration: configuration)
@@ -327,8 +327,8 @@ struct LiveTVPrimaryStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(LiveTVTokens.Color.focusForeground)
-                .background(Capsule().fill(.white))
+                .foregroundStyle(Color.liveTVSelectionText)
+                .background(Capsule().fill(LiveTVTheme.shared.selection.fill))
                 .scaleEffect(isFocused ? LiveTVTokens.Focus.rowScale : 1)
                 .shadow(color: .black.opacity(isFocused ? 0.55 : 0.35), radius: isFocused ? 24 : 15,
                         y: isFocused ? 22 : 10)

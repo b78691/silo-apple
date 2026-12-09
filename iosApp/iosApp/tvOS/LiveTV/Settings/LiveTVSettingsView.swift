@@ -28,15 +28,18 @@ struct LiveTVSettingsView: View {
     @State private var orderAccount: String?
     @State private var confirmRemove: LiveTVAccount?
     @State private var channelEditor: LiveTVChannelEditor?
+    @State private var themePicker: LiveTVThemePicker.Kind?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let monitor = LiveTVSyncMonitor.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             LiveTVTokens.backgroundGradient
-            RadialGradient(colors: [Color(liveTVHex: "#2a5b8c").opacity(0.28), .clear],
-                           center: UnitPoint(x: 0.85, y: 0), startRadius: 0, endRadius: 420)
-                .scaleEffect(x: 1000.0 / 600.0, y: 1, anchor: UnitPoint(x: 0.85, y: 0))
+            if LiveTVTheme.shared.background == .silo {
+                RadialGradient(colors: [Color(liveTVHex: "#2a5b8c").opacity(0.28), .clear],
+                               center: UnitPoint(x: 0.85, y: 0), startRadius: 0, endRadius: 420)
+                    .scaleEffect(x: 1000.0 / 600.0, y: 1, anchor: UnitPoint(x: 0.85, y: 0))
+            }
 
             title.padding(.leading, 88).padding(.top, 160)
             sections.padding(.leading, 88).padding(.top, 252)
@@ -117,6 +120,9 @@ struct LiveTVSettingsView: View {
                     Task { await model.setCustomGuide(text, accountID: id) }
                 }
             }
+        }
+        .fullScreenCover(item: $themePicker) { kind in
+            LiveTVThemePicker(kind: kind) { themePicker = nil }
         }
         .fullScreenCover(isPresented: $pinEntry) {
             LiveTVPINView { _ in pinEntry = false; model.changed() }
@@ -488,6 +494,7 @@ struct LiveTVSettingsView: View {
     private func groups(for section: LiveTVSettingsModel.Section) -> [SettingsGroup] {
         _ = model.revision
         let s = model.settings
+        let theme = LiveTVTheme.shared
         let t = { (k: StaticString, v: String.LocalizationValue) in LiveTVText.string(k, v) }
         switch section {
         case .accounts:
@@ -548,6 +555,16 @@ struct LiveTVSettingsView: View {
                     Row(id: "preview", label: t("livetv.settings.livePreview", "Live preview"),
                         sub: t("livetv.settings.livePreviewSub", "Plays the channel you rest on, muted, without changing your TV's mode"),
                         kind: .toggle(s.livePreview) { s.livePreview = $0 }),
+                    Row(id: "theme", label: t("livetv.theme.guideColours", "Guide colours"),
+                        sub: t("livetv.theme.guideColoursSub", "Designed pairings of background and selection"),
+                        kind: .value(LiveTVThemePreset.label(theme.background, theme.selection)) { themePicker = .preset }),
+                    Row(id: "themeBackground", label: t("livetv.theme.background", "Background"),
+                        kind: .value(theme.background.name) { themePicker = .background }),
+                    Row(id: "themeSelection", label: t("livetv.theme.selection", "Selection"),
+                        sub: t("livetv.theme.selectionSub", "The highlight on the programme or row you're on"),
+                        kind: .value(theme.selection.name) { themePicker = .selection }),
+                    Row(id: "themeGenre", label: t("livetv.theme.genreColours", "Programme colours"),
+                        kind: .value(theme.genreColours.name) { themePicker = .genre }),
                     Row(id: "badges", label: t("livetv.settings.catchUpBadges", "Show catch-up badges"),
                         sub: t("livetv.settings.catchUpBadgesSub", "For channels with archive"),
                         kind: .toggle(s.showCatchUpBadges) { s.showCatchUpBadges = $0 }),
@@ -819,9 +836,11 @@ struct LiveTVSettingsRowStyle: ButtonStyle {
     var radius: CGFloat
     var scale: CGFloat
     var selected: Bool
+    /// False over video (the player's menu, Multiview's): white focus.
+    var themed = true
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, radius: radius, scale: scale, selected: selected)
+        StyledBody(configuration: configuration, radius: radius, scale: scale, selected: selected, themed: themed)
     }
 
     struct StyledBody: View {
@@ -829,14 +848,22 @@ struct LiveTVSettingsRowStyle: ButtonStyle {
         let radius: CGFloat
         let scale: CGFloat
         let selected: Bool
+        let themed: Bool
         @Environment(\.isFocused) private var isFocused
 
         var body: some View {
             configuration.label
-                .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : .white)
-                .background(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .liveTVFocusFill(isFocused ? Color.white : (selected ? LiveTVTokens.Color.white(0.1) : .clear),
-                                     focused: isFocused, shadowOpacity: 0.45, radius: 18, y: 16))
+                .foregroundStyle(isFocused ? (themed ? Color.liveTVSelectionText : LiveTVTokens.Color.focusForeground) : .white)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    if themed {
+                        shape.liveTVSelectionFill(selected ? LiveTVTheme.shared.surface(0.1) : .clear,
+                                                  focused: isFocused, shadowOpacity: 0.45, radius: 18, y: 16)
+                    } else {
+                        shape.liveTVFocusFill(isFocused ? Color.white : (selected ? LiveTVTokens.Color.white(0.1) : .clear),
+                                              focused: isFocused, shadowOpacity: 0.45, radius: 18, y: 16)
+                    }
+                }
                 .scaleEffect(isFocused ? scale : 1)
                 .zIndex(isFocused ? 2 : 0)
                 .animation(LiveTVTokens.focusSpring, value: isFocused)

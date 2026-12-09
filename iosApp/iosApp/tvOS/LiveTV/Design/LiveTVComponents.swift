@@ -2,10 +2,12 @@
 import SwiftUI
 
 /// The Live TV focus look: unfocused it draws `background` with `foreground`
-/// text; focused it turns white with near-black text, scales up and lifts on
-/// a soft shadow. Draws its own focus, so the system effect is off.
+/// text; focused it takes the chosen selection (white with near-black text
+/// by default), scales up and lifts on a soft shadow. Draws its own focus,
+/// so the system effect is off.
 struct LiveTVFocusStyle: ButtonStyle {
-    var background: Color = LiveTVTokens.Color.white(0.07)
+    /// nil: a 7% fill in the background's tint.
+    var background: Color? = nil
     var foreground: Color = LiveTVTokens.Color.white(0.78)
     var focusedScale: CGFloat = LiveTVTokens.Focus.rowScale
     var cornerRadius: CGFloat? = nil
@@ -13,6 +15,8 @@ struct LiveTVFocusStyle: ButtonStyle {
     var shadowY: CGFloat = LiveTVTokens.Focus.shadowY
     var shadowRadius: CGFloat = LiveTVTokens.Focus.shadowRadius
     var shadowOpacity: Double = LiveTVTokens.Focus.shadowOpacity
+    /// False over video (the player, Multiview): white focus, untinted.
+    var themed = true
 
     func makeBody(configuration: Configuration) -> some View {
         StyledBody(configuration: configuration, style: self)
@@ -26,11 +30,17 @@ struct LiveTVFocusStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(isFocused ? LiveTVTokens.Color.focusForeground : style.foreground)
+                .foregroundStyle(isFocused ? focusedText : style.foreground)
                 .background {
-                    shape.liveTVFocusFill(isFocused ? LiveTVTokens.Color.focusBackground : style.background,
-                                          focused: isFocused, shadowOpacity: style.shadowOpacity,
-                                          radius: style.shadowRadius, y: style.shadowY)
+                    if style.themed {
+                        shape.liveTVSelectionFill(style.background ?? LiveTVTheme.shared.surface(0.07), focused: isFocused,
+                                                  shadowOpacity: style.shadowOpacity,
+                                                  radius: style.shadowRadius, y: style.shadowY)
+                    } else {
+                        shape.liveTVFocusFill(isFocused ? Color.white : (style.background ?? LiveTVTokens.Color.white(0.07)),
+                                              focused: isFocused, shadowOpacity: style.shadowOpacity,
+                                              radius: style.shadowRadius, y: style.shadowY)
+                    }
                 }
                 .scaleEffect(isFocused ? style.focusedScale : (configuration.isPressed ? 0.98 : 1))
                 .zIndex(isFocused ? 4 : 0)
@@ -39,6 +49,10 @@ struct LiveTVFocusStyle: ButtonStyle {
 
         private var shape: some Shape {
             RoundedRectangle(cornerRadius: style.cornerRadius ?? 1000, style: .continuous)
+        }
+
+        private var focusedText: Color {
+            style.themed ? .liveTVSelectionText : LiveTVTokens.Color.focusForeground
         }
     }
 }
@@ -171,9 +185,27 @@ extension Shape {
     /// only while focused. The shadow belongs to this one shape rather than
     /// the whole label, so an unfocused row (most of the screen) costs no
     /// shadow pass at all, and a focused one shadows a single shape.
-    func liveTVFocusFill(_ color: Color, focused: Bool, shadowOpacity: Double, radius: CGFloat, y: CGFloat) -> some View {
-        fill(color).shadow(color: .black.opacity(focused ? shadowOpacity : 0),
+    func liveTVFocusFill<S: ShapeStyle>(_ color: S, focused: Bool, shadowOpacity: Double, radius: CGFloat, y: CGFloat,
+                                        shadow: Color = .black) -> some View {
+        fill(color).shadow(color: shadow.opacity(focused ? shadowOpacity : 0),
                            radius: focused ? radius : 0, y: focused ? y : 0)
     }
+
+    /// `liveTVFocusFill` in the chosen selection (Settings › Guide colours):
+    /// focused it fills with the selection and lifts on its shadow (a soft
+    /// glow for a coloured one); unfocused it fills with `unfocused`.
+    func liveTVSelectionFill(_ unfocused: Color, focused: Bool, shadowOpacity: Double, radius: CGFloat,
+                             y: CGFloat) -> some View {
+        let selection = LiveTVTheme.shared.selection
+        let coloured = selection != .white
+        return liveTVFocusFill(focused ? selection.fill : AnyShapeStyle(unfocused), focused: focused,
+                               shadowOpacity: coloured ? 0.5 : shadowOpacity, radius: radius,
+                               y: coloured ? y * 0.5 : y, shadow: selection.shadow)
+    }
+}
+
+extension Color {
+    /// Text on a focused control in the chosen selection.
+    static var liveTVSelectionText: Color { LiveTVTheme.shared.selection.text }
 }
 #endif
