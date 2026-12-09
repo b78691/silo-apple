@@ -10,10 +10,11 @@ Everything Live TV adds lives in new paths:
 - `.github/workflows/livetv-ci.yml` (fork CI)
 - `scripts/livetv-sync.ps1` (upstream sync)
 
-Every edit to an upstream file is a one-line hook tagged `// LIVETV-HOOK`,
+Every edit to an upstream file is a hook tagged `LIVETV-HOOK` (a one-line
+Swift or YAML hook, or the one block at the end of `AGENTS.md`),
 listed below. Each is an **added** line; no existing upstream line is
 modified, so a 3-way merge only conflicts if upstream edits the line next to
-it. To find them all: `git grep -n "LIVETV-HOOK" -- iosApp/iosApp`.
+it. To find them all: `git grep -n "LIVETV-HOOK" -- iosApp AGENTS.md`.
 
 ## Hooks
 
@@ -54,6 +55,17 @@ Notes:
   and would conflict on every upstream merge.
 - AetherEngine notes the component may be subject to third-party patent
   licensing; this is a personal build and the owner accepted that.
+
+### Agent instructions (approved by the owner, 2026-12-09)
+
+| # | File | Next to | Why | Re-apply if upstream moves it |
+|---|---|---|---|---|
+| 11 | `AGENTS.md` (read through `CLAUDE.md`) | The end of the file, after `## Security & Configuration Tips` | The fork's unbreakable contract for agents: the §1 rules of `PROMPT.md`, the owner's standing rules, and how to keep merges and runtime conflict-free with VOD. One block, opened by an HTML comment tagged `LIVETV-HOOK`. | On a conflict take upstream's `AGENTS.md`, then append the block again from the fork's last version (`git show HEAD~1:AGENTS.md`). Keep it at the end: upstream edits the top and middle of the file. |
+
+This hook is a whole section rather than one line, because agents only read
+the file they are pointed at. It sits after upstream's last section, where
+upstream's edits rarely land; a conflict there means upstream appended a
+section too, and the fix is to keep both, with this block last.
 
 ## Remotes and merge setup (done in Phase 0)
 
