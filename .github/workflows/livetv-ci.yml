@@ -18,9 +18,23 @@ on:
         description: Run the Apple TV 4K screenshot UI test (once it exists)
         type: boolean
         default: false
+  # The nightly upstream sync (livetv-upstream-sync.yml) builds and tests the
+  # merge it just pushed through this workflow.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build
+        type: string
+        default: ""
+      run_tests:
+        description: Run the Live TV tests as well as the IPA build
+        type: boolean
+        default: false
 
 concurrency:
-  group: livetv-ci-${{ github.ref }}
+  # Named after the calling workflow too, so a push never cancels the
+  # nightly build (or the other way round).
+  group: livetv-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -39,12 +53,13 @@ jobs:
     name: tvOS (SiloTV build + tests)
     # Tests and screenshots run only when started by hand (Actions > Live TV CI
     # > Run workflow); pushes just build the sideload IPA.
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || inputs.run_tests == true
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Select Xcode 27.1
@@ -249,10 +264,15 @@ jobs:
             xcode: /Applications/Xcode_26.6.app
             swift_flags: "-Xfrontend -solver-expression-time-threshold=1200 -Xfrontend -solver-memory-threshold=2000000000 -Xfrontend -solver-scope-threshold=10000000"
     runs-on: ${{ matrix.runner }}
+    # The xcode-27 IPA is the one that counts; the fallbacks (older Xcode)
+    # may fail without failing the run (the Intel one always does, on an
+    # upstream expression its type checker gives up on).
+    continue-on-error: ${{ matrix.runner != 'xcode-27' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Select Xcode
@@ -300,7 +320,7 @@ jobs:
             -destination "generic/platform=tvOS" \
             -archivePath "$RESULTS_DIR/SiloTV.xcarchive" \
             -clonedSourcePackagesDirPath "$PACKAGES_DIR" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CURRENT_PROJECT_VERSION=$(( $(date -u +%s) / 60 )) \
             SILO_BUILD_CHANNEL=sideload \
             SILO_USER_INDEPENDENT_KEYCHAIN=NO \
             CODE_SIGNING_ALLOWED=NO \

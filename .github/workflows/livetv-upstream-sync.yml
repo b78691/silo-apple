@@ -1,0 +1,249 @@
+name: Live TV nightly upstream sync
+
+# Fork-only. Every night just after midnight UK time: merge upstream's
+# `main` into `livetv`; if anything new came in, build and test the tvOS app
+# (Live TV CI) and publish the unsigned IPA on the fork's Releases page.
+# Nothing new upstream: nothing is built or released.
+#
+# Scheduled workflows run from the default branch, so the fork's default
+# branch is `livetv`. Pushes made here use GITHUB_TOKEN, which starts no
+# other workflow (the build runs as a job of this one instead).
+#
+# Contract (AGENTS.md, Live TV section): upstream wins on its own code. The
+# only conflict resolved here is the one-line TrueHD hook in project.yml next
+# to the AetherEngine revision (upstream bumps that revision); any other
+# conflict, or a merge that leaves the fork differing from upstream outside
+# the Live TV paths and the listed hooks, fails the run and changes nothing.
+
+on:
+  schedule:
+    # Midnight in London is 00:00 UTC in winter and 23:00 UTC in summer (BST):
+    # both are scheduled and the gate below keeps the one that is midnight
+    # there. A few minutes past the hour, when GitHub's queue is quieter.
+    - cron: "7 23 * * *"
+    - cron: "7 0 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build and release even if upstream has nothing new
+        type: boolean
+        default: false
+
+concurrency:
+  group: livetv-upstream-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Merge upstream/main into livetv
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.merge.outputs.changed }}
+      sha: ${{ steps.merge.outputs.sha }}
+      upstream: ${{ steps.merge.outputs.upstream }}
+    steps:
+      - name: Midnight in London?
+        id: gate
+        run: |
+          hour=$(TZ=Europe/London date +%H)
+          echo "London time: $(TZ=Europe/London date '+%Y-%m-%d %H:%M %Z')"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hour" != "00" ]; then
+            echo "Not midnight in London (the other of the two daily schedules); nothing to do."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          ref: livetv
+          fetch-depth: 0
+
+      - name: Merge upstream/main
+        id: merge
+        if: steps.gate.outputs.run == 'true'
+        env:
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.autocrlf false
+          git remote add upstream https://github.com/Silo-Server/silo-apple.git
+          git fetch --no-tags upstream main
+          before=$(git rev-parse HEAD)
+          upstream=$(git rev-parse upstream/main)
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Upstream has nothing new (upstream/main ${upstream:0:8} is already in livetv)."
+            echo "sha=$before" >> "$GITHUB_OUTPUT"
+            echo "changed=$FORCE" >> "$GITHUB_OUTPUT"
+            { echo "## Upstream sync"; echo "Nothing new upstream."; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "New upstream commits:"
+          git log --oneline "$before..upstream/main"
+          if ! git merge --no-ff upstream/main -m "Merge upstream/main into livetv (nightly sync) [skip ci]"; then
+            conflicted=$(git diff --name-only --diff-filter=U)
+            echo "Conflicted: $conflicted"
+            if [ "$conflicted" = "iosApp/project.yml" ]; then
+              # Upstream changed the lines around the AetherEngine revision
+              # (a bump). Take upstream's project.yml and add the TrueHD hook
+              # back under AetherEngine's revision, exactly as before.
+              git show "$before:iosApp/project.yml" > "$RUNNER_TEMP/project-before.yml"
+              hook=$(grep -m1 "LIVETV-HOOK" "$RUNNER_TEMP/project-before.yml")
+              git checkout --theirs iosApp/project.yml
+              HOOK="$hook" python3 - <<'PY'
+          import os
+          path = "iosApp/project.yml"
+          lines = open(path, encoding="utf-8").read().split("\n")
+          hook = os.environ["HOOK"]
+          out, in_engine, done = [], False, False
+          for line in lines:
+              out.append(line)
+              stripped = line.strip()
+              if stripped == "AetherEngine:":
+                  in_engine = True
+              elif in_engine and not done and stripped.startswith("revision:"):
+                  out.append(hook)
+                  done = True
+          if not done:
+              raise SystemExit("AetherEngine's revision line not found; resolve by hand")
+          open(path, "w", encoding="utf-8").write("\n".join(out))
+          PY
+              git diff "upstream/main" -- iosApp/project.yml
+              git add iosApp/project.yml
+              git commit --no-edit
+            else
+              git merge --abort
+              echo "::error::Upstream conflicts with Live TV in: $conflicted. Nothing was pushed; merge by hand (scripts/livetv-sync.ps1)."
+              exit 1
+            fi
+          fi
+
+          # The contract: only Live TV paths and the listed hooks differ from
+          # upstream after a merge.
+          drift=$(git diff --name-only upstream/main | grep -vE '^(iosApp/iosApp/tvOS/LiveTV/|iosApp/Tests/LiveTV/|LiveTV-Design/|\.github/workflows/livetv-|scripts/livetv-)' \
+                  | grep -vxE 'AGENTS\.md|iosApp/project\.yml|iosApp/iosApp/tvOS/Navigation/TVTopMenuBar\.swift|iosApp/iosApp/tvOS/Navigation/TVMainTabView\.swift' || true)
+          if [ -n "$drift" ]; then
+            echo "::error::After the merge the fork differs from upstream outside Live TV in: $drift. Nothing was pushed."
+            exit 1
+          fi
+          grep -q "traits: \[TrueHDObjectAudio\]" iosApp/project.yml || { echo "::error::The TrueHD hook is missing from project.yml"; exit 1; }
+          hooks=$(git grep -c "LIVETV-HOOK" -- iosApp/iosApp/tvOS/Navigation | awk -F: '{s+=$2} END {print s}')
+          [ "$hooks" -ge 9 ] || { echo "::error::Only $hooks tab hooks left in tvOS/Navigation (expected 9)"; exit 1; }
+
+          git push origin HEAD:livetv
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Upstream sync"
+            echo "Merged upstream/main \`${upstream:0:8}\` into livetv as \`${sha:0:8}\`:"
+            echo '```'
+            git log --oneline "$before..upstream/main"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build and test
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    uses: ./.github/workflows/livetv-ci.yml
+    with:
+      ref: ${{ needs.sync.outputs.sha }}
+      run_tests: true
+
+  release:
+    name: Publish the IPA on Releases
+    needs: [sync, build]
+    if: needs.sync.outputs.changed == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Download the IPA
+        uses: actions/download-artifact@v5
+        with:
+          pattern: SiloTV-LiveTV-unsigned-ipa-*
+          path: ipa
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.sync.outputs.sha }}
+          UPSTREAM: ${{ needs.sync.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          # The xcode-27 build first; the macos-26 one if that runner wasn't available.
+          ipa=""
+          for runner in xcode-27 macos-26 macos-26-intel; do
+            f="ipa/SiloTV-LiveTV-unsigned-ipa-$runner/SiloTV-LiveTV-unsigned.ipa"
+            if [ -f "$f" ]; then ipa="$f"; echo "IPA from $runner"; break; fi
+          done
+          [ -n "$ipa" ] || { echo "::error::No IPA artifact"; ls -R ipa; exit 1; }
+          cp "$ipa" SiloTV-LiveTV-unsigned.ipa
+
+          date=$(TZ=Europe/London date +%Y-%m-%d)
+          tag="livetv-$(TZ=Europe/London date +%Y.%m.%d)-${SHA:0:7}"
+          git fetch --tags --quiet origin || true
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName -q '.[0].tagName' || true)
+          {
+            echo "Silo for Apple TV with Live TV, built from \`livetv\` at \`${SHA:0:7}\` (upstream \`${UPSTREAM:0:7}\`)."
+            echo
+            echo "Unsigned IPA: re-sign it with your sideloading tool, as before."
+            echo
+            if [ -n "$previous" ] && git rev-parse -q --verify "refs/tags/$previous" >/dev/null; then
+              echo "### Upstream changes since $previous"
+              git log --first-parent --no-merges --format='- %s' "$previous..$UPSTREAM" -- . 2>/dev/null | head -60 || true
+              echo
+              echo "### Live TV changes since $previous"
+              git log --no-merges --format='- %s' "$previous..$SHA" -- iosApp/iosApp/tvOS/LiveTV iosApp/Tests/LiveTV 2>/dev/null | head -60 || true
+            else
+              echo "### Upstream (latest)"
+              git log --no-merges --format='- %s' -20 "$UPSTREAM" 2>/dev/null || true
+            fi
+          } > notes.md
+          cat notes.md
+          gh release create "$tag" SiloTV-LiveTV-unsigned.ipa \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SHA" \
+            --title "Silo TV with Live TV · $date" \
+            --notes-file notes.md \
+            --latest
+          echo "Released $tag" >> "$GITHUB_STEP_SUMMARY"
+
+  # Any failure above fails the run, and GitHub notifies the fork's owner
+  # (email, and the GitHub app if installed) of failed workflow runs. This
+  # job adds a plain summary of what to do to the run page the email links to.
+  report:
+    name: What to do
+    needs: [sync, build, release]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Summary
+        run: |
+          {
+            echo "## The nightly upstream sync failed"
+            echo
+            echo "- Merge: **${{ needs.sync.result }}**, build and tests: **${{ needs.build.result }}**, release: **${{ needs.release.result }}**."
+            echo "- A failed merge pushed nothing: \`livetv\` is unchanged and the last release is still current."
+            echo "- Ask Claude to \"sync upstream\" in the Live TV project: it merges by hand following AGENTS.md (upstream wins on its own code, the hooks are re-applied) and builds."
+          } >> "$GITHUB_STEP_SUMMARY"

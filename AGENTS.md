@@ -183,7 +183,8 @@ with upstream, not at build time, and not at runtime. When in doubt, leave VOD a
 
 ### 1.2 Upstream must merge without conflicts
 - All new code lives in new paths only: `iosApp/iosApp/tvOS/LiveTV/**`, `iosApp/Tests/LiveTV/**`,
-  `LiveTV-Design/**`, `.github/workflows/livetv-ci.yml`, `scripts/livetv-sync.ps1`.
+  `LiveTV-Design/**`, `.github/workflows/livetv-ci.yml`, `.github/workflows/livetv-upstream-sync.yml`,
+  `scripts/livetv-sync.ps1`.
 - Strings go in `LiveTV/LiveTV.xcstrings` (table `LiveTV`), assets in the Live TV asset catalog. Never add
   keys to `Localizable.xcstrings` or Silo's asset catalogs.
 - Edits to existing upstream files are allowed only as small hooks, and every new hook needs the owner's
@@ -239,6 +240,14 @@ with upstream, not at build time, and not at runtime. When in doubt, leave VOD a
   the IPA. Always pass `-R b78691/silo-apple` to `gh`. Never claim something builds or passes without a
   green run.
 - **No CI until the owner says.** Commit locally; no `git push` and no `gh workflow run` until asked.
+  The one exception, approved by the owner: the nightly upstream sync below runs on its own.
+- **Nightly upstream sync** (`livetv-upstream-sync.yml`). Every night just after midnight UK time it
+  merges `upstream/main` into `livetv`; if upstream had anything new it builds and tests the tvOS app and
+  publishes the unsigned IPA as the latest release on the fork's Releases page. It resolves only the
+  TrueHD hook next to the AetherEngine revision; any other conflict, failed check or failed test fails
+  the run, pushes nothing, and GitHub notifies the owner. The fork's default branch is `livetv`, because
+  GitHub runs scheduled workflows only from the default branch. When the owner asks to "sync upstream"
+  after a failed night, merge by hand by the rules in section 2 and build.
 - **Privacy.** Never put the owner's real Xtream account (server, username, password) in code, commits,
   CI secrets, logs or test fixtures; CI uses the mock server and demo data only. Never ask for passwords
   or tokens in chat. Commits use the GitHub no-reply address.
@@ -260,8 +269,8 @@ These practices keep `git merge upstream/main` clean. Follow them for every chan
    forces one line per switch over `TVRootDestination`; add nothing beyond that.
 3. **Ask before a new touchpoint**, then record it in `UPSTREAM_TOUCHPOINTS.md` the same commit.
    `git grep -n "LIVETV-HOOK"` must list exactly the hooks in that file.
-4. **Merge little and often.** Run `scripts/livetv-sync.ps1` (fetch, merge `upstream/main` with `rerere`,
-   push, CI) at least weekly so each merge is small. Merge, never rebase, so `rerere` can replay earlier
+4. **Merge little and often.** The nightly sync merges every day, so each merge is small; by hand,
+   `scripts/livetv-sync.ps1` (fetch, merge `upstream/main` with `rerere`, push, CI) does the same. Merge, never rebase, so `rerere` can replay earlier
    resolutions.
 5. **Check the diff after every merge.** `git diff upstream/main --stat` must show only Live TV paths and
    the listed hooks. Anything else is drift; undo it.

@@ -8,6 +8,7 @@ Everything Live TV adds lives in new paths:
   `SiloTests` uses the same glob)
 - `LiveTV-Design/**` (design handoff and accepted screenshots)
 - `.github/workflows/livetv-ci.yml` (fork CI)
+- `.github/workflows/livetv-upstream-sync.yml` (nightly upstream merge, build and release)
 - `scripts/livetv-sync.ps1` (upstream sync)
 
 Every edit to an upstream file is a hook tagged `LIVETV-HOOK` (a one-line
