@@ -16,6 +16,9 @@ struct LiveTVEPGGrid: View {
     var isActive: Bool
     /// Width of the whole grid (channel column + track).
     var width: CGFloat
+    /// The menu that pressing and holding Select on a channel or programme
+    /// opens (Add to Favourites, Remind me, …).
+    var actions: (LiveTVChannel, LiveTVProgramme?) -> AnyView = { _, _ in AnyView(EmptyView()) }
     var onPlay: (LiveTVChannel, LiveTVProgramme?) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -164,6 +167,7 @@ struct LiveTVEPGGrid: View {
             .animation(LiveTVTokens.ease(0.25), value: isOn)
         }
         .buttonStyle(LiveTVPassiveStyle())
+        .contextMenu { actions(channel, nil) }
         .focused(focus, equals: .channel(channel.streamID))
         .disabled(!isActive)
         .accessibilityLabel(Text(verbatim: LiveTVText.showCategories(channel.name)))
@@ -216,6 +220,8 @@ struct LiveTVEPGGrid: View {
             .frame(width: cell.width, height: G.rowHeight, alignment: .topLeading)
         }
         .buttonStyle(LiveTVCellStyle(status: status))
+        // Press and hold Select: Add to Favourites, Remind me, …
+        .contextMenu { actions(channel, p) }
         .focused(focus, equals: .cell(id))
         .accessibilityLabel(Text(verbatim: "\(channel.name), \(p.title), \(LiveTVGuideFormat.range(p.start, p.stop))"))
     }
@@ -235,6 +241,7 @@ struct LiveTVEPGGrid: View {
             .frame(width: max(trackWidth + scroll - 8, 200), height: G.rowHeight, alignment: .topLeading)
         }
         .buttonStyle(LiveTVCellStyle(status: .upcoming))
+        .contextMenu { actions(channel, nil) }
         .focused(focus, equals: .cell(id))
     }
 }

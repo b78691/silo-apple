@@ -176,23 +176,9 @@ struct LiveTVGuideView: View {
         }
         .confirmationDialog(LiveTVText.more, isPresented: $showMore) {
             if let channel = model.heroChannel {
-                Button(model.isFavourite(channel)
-                       ? LiveTVText.string("livetv.more.unfavourite", "Remove from Favourites")
-                       : LiveTVText.string("livetv.more.favourite", "Add to Favourites")) {
-                    model.toggleFavourite(channel)
-                }
+                channelActions(channel, model.heroProgramme)
             }
             Button(LiveTVText.jumpToNow) { Task { await model.jumpToNow() } }
-            if let channel = model.heroChannel, channel.hasArchive, LiveTVSettings.shared.catchUpEnabled, !isOverlay {
-                Button(LiveTVText.string("livetv.more.catchUp", "Catch-up on this channel")) { catchUpChannel = channel }
-            }
-            if let channel = model.heroChannel, !isOverlay {
-                Button(LiveTVText.string("livetv.more.addToGroup", "Add to a group…")) { groupChannel = channel }
-                Button(LiveTVText.string("livetv.more.rename", "Rename channel")) { renameChannel = channel }
-                Button(LiveTVText.string("livetv.more.hide", "Hide channel"), role: .destructive) {
-                    Task { await model.hide(channel) }
-                }
-            }
             if !isOverlay {
                 Button(LiveTVText.string("livetv.more.refresh", "Refresh Channels & Guide")) {
                     // Runs in the background; the toolbar shows its progress and
@@ -201,6 +187,36 @@ struct LiveTVGuideView: View {
                     Task { await LiveTVSyncService.shared.refreshNow(accountID: accountID) }
                 }
                 Button(LiveTVText.settings) { onOpenSettings() }
+            }
+        }
+    }
+
+    /// What can be done with a channel (and the programme picked on it): the
+    /// ⋯ menu, and the menu that pressing and holding Select on a channel
+    /// or programme opens.
+    @ViewBuilder
+    private func channelActions(_ channel: LiveTVChannel, _ programme: LiveTVProgramme?) -> some View {
+        Button(model.isFavourite(channel)
+               ? LiveTVText.string("livetv.more.unfavourite", "Remove from Favourites")
+               : LiveTVText.string("livetv.more.favourite", "Add to Favourites")) {
+            model.toggleFavourite(channel)
+        }
+        if let programme, programme.start > model.now {
+            let reminded = LiveTVReminders.shared.isSet(accountID: channel.accountID, streamID: channel.streamID,
+                                                         start: programme.start)
+            Button(reminded ? LiveTVText.string("livetv.more.cancelReminder", "Cancel reminder")
+                   : LiveTVText.string("livetv.more.remind", "Remind me")) {
+                LiveTVReminders.shared.toggle(channel: channel, programme: programme)
+            }
+        }
+        if channel.hasArchive, LiveTVSettings.shared.catchUpEnabled, !isOverlay {
+            Button(LiveTVText.string("livetv.more.catchUp", "Catch-up on this channel")) { catchUpChannel = channel }
+        }
+        if !isOverlay {
+            Button(LiveTVText.string("livetv.more.addToGroup", "Add to a group…")) { groupChannel = channel }
+            Button(LiveTVText.string("livetv.more.rename", "Rename channel")) { renameChannel = channel }
+            Button(LiveTVText.string("livetv.more.hide", "Hide channel"), role: .destructive) {
+                Task { await model.hide(channel) }
             }
         }
     }
@@ -267,6 +283,17 @@ struct LiveTVGuideView: View {
 
             dayPager
 
+            // The ⋯ menu for the channel in the hero, one press Up from the guide.
+            Button { showMore = true } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 22, weight: .bold))
+                    .frame(width: G.toolbarHeight, height: G.toolbarHeight)
+            }
+            .buttonStyle(LiveTVFocusStyle(foreground: .white))
+            .focused($focus, equals: .toolbar("more"))
+            .accessibilityLabel(LiveTVText.more)
+            .disabled(model.heroChannel == nil)
+
             // Live TV Settings, always one press Up from the guide.
             if !isOverlay {
                 Button(action: onOpenSettings) {
@@ -284,6 +311,11 @@ struct LiveTVGuideView: View {
         .padding(.top, G.toolbarTop)
         .focusSection()
         .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: monitor.activity(model.source.accountID))
+        // Up from the toolbar always reaches the hero's buttons (Watch, ★, ⋯),
+        // even where the focus engine finds nothing straight above.
+        .onMoveCommand { direction in
+            if direction == .up { focus = .hero("primary") }
+        }
     }
 
     private var dayPager: some View {
@@ -462,7 +494,8 @@ struct LiveTVGuideView: View {
 
     private var grid: some View {
         let left = isGrid ? G.pageMargin : G.sidebarGridLeft
-        return LiveTVEPGGrid(model: model, focus: $focus, isActive: isGrid, width: 1920 - left) { channel, programme in
+        return LiveTVEPGGrid(model: model, focus: $focus, isActive: isGrid, width: 1920 - left,
+                             actions: { channel, programme in AnyView(channelActions(channel, programme)) }) { channel, programme in
             onWatch(channel, programme, false)
         }
         .frame(height: 1080 - G.gridTop, alignment: .top)

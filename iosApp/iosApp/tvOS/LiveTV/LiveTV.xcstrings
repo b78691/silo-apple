@@ -1530,6 +1530,17 @@
         }
       }
     },
+    "livetv.more.cancelReminder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel reminder"
+          }
+        }
+      }
+    },
     "livetv.more.catchUp" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1570,6 +1581,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Refresh Channels & Guide"
+          }
+        }
+      }
+    },
+    "livetv.more.remind" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remind me"
           }
         }
       }
