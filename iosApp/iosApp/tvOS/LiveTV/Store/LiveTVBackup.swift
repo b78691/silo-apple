@@ -29,7 +29,9 @@ final class LiveTVBackup: @unchecked Sendable {
     private var defaults: UserDefaults?
     private var observer: NSObjectProtocol?
     private var pendingSave: DispatchWorkItem?
-    private var lastWritten: Data?
+    /// The values in the copy, compared as values: the same settings can
+    /// encode in another key order, which isn't a change.
+    private var lastWritten: NSDictionary?
     private var savedAtValue: Date?
     private var restoredAtValue: Date?
     private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Backup")
@@ -116,11 +118,12 @@ final class LiveTVBackup: @unchecked Sendable {
         let values = Self.liveTVValues(in: defaults)
         // An empty suite (every account removed and nothing chosen) still
         // replaces the copy, so a removed setup doesn't come back.
-        guard let payload = Self.encode(values: values), payload != last else { return }
+        let current = values as NSDictionary
+        guard last.map({ !$0.isEqual(current) }) ?? true else { return }
         let now = Date()
         guard let data = Self.encode(values: values, savedAt: now), store(data) else { return }
         lock.lock()
-        lastWritten = payload
+        lastWritten = current
         savedAtValue = now
         lock.unlock()
     }
@@ -138,8 +141,7 @@ final class LiveTVBackup: @unchecked Sendable {
         defaults.dictionaryRepresentation().filter { $0.key.hasPrefix(prefix) }
     }
 
-    /// A binary property list: `{version, savedAt?, values}`. Without
-    /// `savedAt` it is the comparison key for "did anything change".
+    /// A binary property list: `{version, savedAt?, values}`.
     static func encode(values: [String: Any], savedAt: Date? = nil) -> Data? {
         var root: [String: Any] = ["version": 1, "values": values]
         if let savedAt { root["savedAt"] = savedAt }

@@ -29,9 +29,13 @@ final class LiveTVGuidePreview {
     /// How long focus rests on a channel before its picture starts.
     static let restDelay: UInt64 = 900_000_000
 
-    /// Created with the first preview and kept while the guide is alive; the
-    /// tile mounts its picture as soon as it exists.
+    /// Created with the first preview and kept while the guide shows; let go
+    /// when it is covered or left, so no idle engine sits under the player.
+    /// The tile mounts its picture as soon as it exists.
     private(set) var engine: AetherEngine?
+    /// A stream was opened since the last stop (moving over channels before
+    /// any picture started has nothing to stop).
+    @ObservationIgnored private var streaming = false
     @ObservationIgnored private var target: LiveTVChannel?
     @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var lease: LiveTVConnectionBudget.Lease?
@@ -46,9 +50,11 @@ final class LiveTVGuidePreview {
     /// The guide now rests on `channel` (nil: nothing to preview). The old
     /// picture stops at once; the new one starts after `restDelay`.
     func show(_ channel: LiveTVChannel?) {
-        guard channel?.accountID != target?.accountID || channel?.streamID != target?.streamID else { return }
+        // Nothing to preview: the guide is covered or hidden.
+        guard let channel else { return stop(releasingEngine: true) }
+        guard channel.accountID != target?.accountID || channel.streamID != target?.streamID else { return }
         stop()
-        guard let channel, settings.livePreview else { return }
+        guard settings.livePreview else { return }
         target = channel
         startTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: Self.restDelay)
@@ -59,14 +65,18 @@ final class LiveTVGuidePreview {
 
     /// Stops the picture and closes its connection (the guide is covered,
     /// left, or a channel is about to play full screen).
-    func stop() {
+    func stop(releasingEngine: Bool = false) {
         startTask?.cancel()
         startTask = nil
         target = nil
-        playingStreamID = nil
+        if playingStreamID != nil { playingStreamID = nil }
         phaseWatch = nil
-        engine?.stop(resetDisplayCriteria: false)
+        if streaming {
+            streaming = false
+            engine?.stop(resetDisplayCriteria: false)
+        }
         releaseLease()
+        if releasingEngine, engine != nil { engine = nil }
     }
 
     private func start(_ channel: LiveTVChannel) async {
@@ -84,6 +94,7 @@ final class LiveTVGuidePreview {
         Self.active = self
         guard let engine = makeEngine() else { return releaseLease() }
         engine.volume = 0
+        streaming = true
         phaseWatch = engine.$playbackPhase
             .receive(on: DispatchQueue.main)
             .sink { [weak self] phase in
@@ -138,7 +149,7 @@ final class LiveTVGuidePreview {
     /// Stops whichever preview holds a stream: the full-screen player calls
     /// it before opening its own.
     static func stopActive() {
-        active?.stop()
+        active?.stop(releasingEngine: true)
     }
 
     private func releaseLease() {

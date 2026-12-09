@@ -81,7 +81,7 @@ struct LiveTVGuideView: View {
         .onChange(of: focus) { _, new in model.focusMoved(to: new) }
         .onChange(of: previewKey) { _, _ in preview.show(previewChannel) }
         .onAppear { preview.show(previewChannel) }
-        .onDisappear { preview.stop() }
+        .onDisappear { preview.stop(releasingEngine: true) }
         .onChange(of: model.focusRequest) { _, request in
             // Never pull focus out of the top bar.
             guard let request, !isTopMenuFocused else { return }
@@ -269,13 +269,15 @@ struct LiveTVGuideView: View {
             }
             .buttonStyle(LiveTVFocusStyle(foreground: .white))
             .focused($focus, equals: .toolbar("crumb"))
+            .lineLimit(1)
+            // With a sync running and two accounts the toolbar is full: the
+            // group name gives way first, then the sync text.
+            .layoutPriority(-2)
             .opacity(isGrid ? 1 : 0)
             .padding(.leading, isGrid ? 0 : -24)
             .disabled(!isGrid)
 
             Spacer()
-
-            LiveTVGuideClock()
 
             if let activity = monitor.activity(model.source.accountID) {
                 syncStatus(activity)
@@ -486,6 +488,7 @@ struct LiveTVGuideView: View {
         .padding(.horizontal, 18)
         .frame(height: G.toolbarHeight)
         .background(Capsule().fill(LiveTVTokens.Color.white(0.07)))
+        .layoutPriority(-1)
         .accessibilityElement(children: .combine)
     }
 

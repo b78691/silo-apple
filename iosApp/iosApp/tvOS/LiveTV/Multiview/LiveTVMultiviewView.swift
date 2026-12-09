@@ -45,13 +45,13 @@ struct LiveTVMultiviewView: View {
             }
             if trayTarget != nil {
                 LiveTVMultiviewTray(model: model, initialAccountID: trayAccountID, title: trayTitle) { pick($0) }
-                    .offset(y: 1080 - 470)
+                    .frame(width: 1920, height: 1080, alignment: .bottom)
                     .transition(.move(edge: .bottom))
             }
             if hintsVisible, trayTarget == nil, menuTileID == nil, !model.tiles.isEmpty {
                 hints
-                    .frame(width: 1920, height: 1080, alignment: .bottom)
                     .padding(.bottom, 26)
+                    .frame(width: 1920, height: 1080, alignment: .bottom)
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
@@ -179,7 +179,7 @@ struct LiveTVMultiviewView: View {
             .focused($focus, equals: .tile(tile.id))
             .onTapGesture { openMenu(tile) }
             .onLongPressGesture(minimumDuration: 0.6) { fullScreen(tile) }
-            .offset(x: frame.minX, y: frame.minY)
+            .position(x: frame.midX, y: frame.midY)
             .accessibilityLabel(Text(verbatim: "\(tile.channel.number) \(tile.channel.name)"))
     }
 
@@ -207,7 +207,7 @@ struct LiveTVMultiviewView: View {
         .focusEffectDisabled()
         .focused($focus, equals: .empty)
         .onTapGesture { openTray(.add) }
-        .offset(x: frame.minX, y: frame.minY)
+        .position(x: frame.midX, y: frame.midY)
         .animation(LiveTVTokens.focusSpring, value: isFocused)
     }
 
@@ -463,6 +463,7 @@ struct LiveTVMultiviewView: View {
     /// nothing redraws over the video while you watch.
     private func showLabels() {
         labelsTask?.cancel()
+        model.refreshEndedProgrammes()
         labelsVisible = true
         labelsTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
@@ -523,7 +524,16 @@ struct LiveTVMultiviewTileView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(Color.white, lineWidth: isSelected ? 6 : 0)
         )
-        .shadow(color: .black.opacity(isSelected ? 0.6 : 0), radius: 30, y: 24)
+        // Shadow from a plain shape behind, not from the video (which would
+        // redraw it every frame), and only under the selected picture.
+        .background {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color.black)
+                    .shadow(color: .black.opacity(0.6), radius: 30, y: 24)
+                    .transition(.opacity)
+            }
+        }
         .animation(LiveTVTokens.focusSpring, value: isSelected)
     }
 

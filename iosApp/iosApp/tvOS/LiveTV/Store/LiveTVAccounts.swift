@@ -43,8 +43,20 @@ final class LiveTVAccountStore: @unchecked Sendable {
         self.keychain = keychain
     }
 
+    /// Read on every redraw of some views, so decoded once and kept until
+    /// the list changes (`mutate`).
     var accounts: [LiveTVAccount] {
         lock.lock(); defer { lock.unlock() }
+        if let cachedAccounts { return cachedAccounts }
+        let decoded = decodeAccounts()
+        cachedAccounts = decoded
+        return decoded
+    }
+
+    private var cachedAccounts: [LiveTVAccount]?
+
+    /// Under `lock`.
+    private func decodeAccounts() -> [LiveTVAccount] {
         guard let data = defaults.data(forKey: Key.accounts),
               let accounts = try? JSONDecoder().decode([LiveTVAccount].self, from: data)
         else { return [] }
@@ -285,11 +297,10 @@ final class LiveTVAccountStore: @unchecked Sendable {
 
     private func mutate(_ change: (inout [LiveTVAccount]) -> Void) {
         lock.lock(); defer { lock.unlock() }
-        var list = (defaults.data(forKey: Key.accounts)).flatMap {
-            try? JSONDecoder().decode([LiveTVAccount].self, from: $0)
-        } ?? []
+        var list = decodeAccounts()
         change(&list)
         if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Key.accounts) }
+        cachedAccounts = nil
     }
 }
 #endif

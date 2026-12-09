@@ -90,14 +90,15 @@ struct LiveStatsHUD: View {
         .padding(30)
         .frame(width: compact ? 560 : 760)
         .background {
-            // CSS: rgba(16,19,24,.74) + blur 40 + saturate 1.4. The system
-            // material is the closest native blur; the tint sets the colour.
-            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
+            // The design's rgba(16,19,24,.74) over a blur, made a little more
+            // opaque instead: the panel can stay up for a whole programme,
+            // and a blur would re-render the video under it every frame.
+            // The shadow comes from this shape, not the changing figures.
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.74))
+                .fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.86))
+                .shadow(color: .black.opacity(0.5), radius: 40, y: 40)
         }
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(LiveTVTokens.Color.white(0.1), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.5), radius: 40, y: 40)
         .foregroundStyle(.white)
         .task {
             while !Task.isCancelled {

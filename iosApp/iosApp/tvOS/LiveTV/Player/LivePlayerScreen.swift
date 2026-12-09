@@ -70,6 +70,8 @@ struct LivePlayerScreen: View {
     /// its mode), then its channel becomes the first picture.
     private func enterMultiview() {
         guard let model else { return }
+        // Full screen from Multiview: back to its pictures, not a new set.
+        if multiview != nil { return closePlayer() }
         let channel = model.channel
         model.stop(keepDisplayMode: true)
         self.model = nil

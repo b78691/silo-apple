@@ -54,6 +54,8 @@ struct LiveTVGuideHero: View {
                         .foregroundStyle(LiveTVTokens.Color.white(0.72))
                         .lineLimit(1)
                 }
+                Spacer(minLength: 16)
+                LiveTVGuideClock()
             }
             .frame(height: 32)
 
@@ -274,7 +276,13 @@ struct LiveTVGuideHero: View {
         .frame(width: G.previewSize.width, height: G.previewSize.height)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(LiveTVTokens.Color.white(0.1), lineWidth: 1))
-        .shadow(color: .black.opacity(0.45), radius: 30, y: 30)
+        // The shadow comes from a plain shape behind the tile, not from the
+        // live picture (which would redraw it every frame).
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color.black)
+                .shadow(color: .black.opacity(0.45), radius: 30, y: 30)
+        )
     }
 }
 

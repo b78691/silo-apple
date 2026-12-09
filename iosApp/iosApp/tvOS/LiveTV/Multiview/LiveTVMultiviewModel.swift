@@ -319,6 +319,14 @@ final class LiveTVMultiviewModel {
             .store(in: &tile.watchers)
     }
 
+    /// The labels are about to show: programmes that have ended since they
+    /// were read are read again (local cache only).
+    func refreshEndedProgrammes(now: Date = Date()) {
+        for tile in tiles where tile.programme.map({ $0.stop <= now }) == true {
+            Task { await refreshProgramme(tile) }
+        }
+    }
+
     private func refreshProgramme(_ tile: LiveTVMultiviewTile) async {
         let channel = tile.channel
         let now = Date()
