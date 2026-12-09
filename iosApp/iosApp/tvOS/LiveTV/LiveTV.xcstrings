@@ -1882,6 +1882,28 @@
         }
       }
     },
+    "livetv.player.favouriteAdded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to Favourites"
+          }
+        }
+      }
+    },
+    "livetv.player.favouriteRemoved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from Favourites"
+          }
+        }
+      }
+    },
     "livetv.player.fwd30" : {
       "extractionState" : "manual",
       "localizations" : {

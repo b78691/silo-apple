@@ -15,7 +15,7 @@ struct LivePlayerView: View {
 
     /// `catcher` is the invisible full-screen focus owner while the controls
     /// are hidden.
-    enum Control: Hashable { case catcher, back, playPause, forward, live, previous, guide, channels, menu, close }
+    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, guide, channels, menu, close }
     enum Overlay: Equatable { case guide, channels, menu, numberPad }
     @FocusState private var focus: Control?
     @State private var hideTask: Task<Void, Never>?
@@ -194,7 +194,8 @@ struct LivePlayerView: View {
                 .transition(.opacity)
             }
         case .menu:
-            LivePlaybackMenu(model: model, onClose: { closeOverlay() }, onNumberPad: { open(.numberPad) })
+            LivePlaybackMenu(model: model, onClose: { closeOverlay() }, onNumberPad: { open(.numberPad) },
+                             onFavourite: { toggleFavourite() })
                 .padding(.top, 72)
                 .padding(.trailing, 72)
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
@@ -282,7 +283,7 @@ struct LivePlayerView: View {
             Spacer()
             if model.controlsVisible {
                 VStack(alignment: .trailing, spacing: 8) {
-                    Text(verbatim: LiveTVGuideFormat.clock(model.now))
+                    LiveTicking { Text(verbatim: LiveTVGuideFormat.clock(model.now)) }
                         .font(.liveTV(30, .semibold).monospacedDigit())
                     if let sleepAt = model.sleepAt {
                         Label(LiveTVText.string("livetv.player.sleepAt", "Stops at \(LiveTVGuideFormat.clock(sleepAt))"),
@@ -342,17 +343,19 @@ struct LivePlayerView: View {
                 .frame(height: 30)
                 .padding(.top, 36)
 
-            HStack {
-                HStack(spacing: 14) {
-                    Text(verbatim: clockWithSeconds(model.playheadTime))
-                    if model.secondsBehindNow >= 1 {
-                        Text(LiveTVText.string("livetv.player.behind", "−\(Self.mmss(model.secondsBehindNow)) behind live"))
-                            .font(.liveTV(22, .medium))
-                            .foregroundStyle(LiveTVTokens.Color.white(0.62))
+            LiveTicking {
+                HStack {
+                    HStack(spacing: 14) {
+                        Text(verbatim: clockWithSeconds(model.playheadTime))
+                        if model.secondsBehindNow >= 1 {
+                            Text(LiveTVText.string("livetv.player.behind", "−\(Self.mmss(model.secondsBehindNow)) behind live"))
+                                .font(.liveTV(22, .medium))
+                                .foregroundStyle(LiveTVTokens.Color.white(0.62))
+                        }
                     }
+                    Spacer()
+                    Text(verbatim: rightTime)
                 }
-                Spacer()
-                Text(verbatim: rightTime)
             }
             .font(.liveTV(28, .semibold).monospacedDigit())
             .padding(.top, 22)
@@ -400,16 +403,24 @@ struct LivePlayerView: View {
                                 : LiveTVText.string("livetv.player.pause", "Pause")) {
                     model.togglePlayPause()
                 }
-                roundButton("goforward.30", .forward, label: LiveTVText.string("livetv.player.fwd30", "Forward 30 seconds")) {
-                    model.skip(by: 30)
+                LiveTicking {
+                    roundButton("goforward.30", .forward, label: LiveTVText.string("livetv.player.fwd30", "Forward 30 seconds")) {
+                        model.skip(by: 30)
+                    }
+                    .opacity(model.canSkipForward ? 1 : 0.35)
+                    .disabled(!model.canSkipForward)
                 }
-                .opacity(model.canSkipForward ? 1 : 0.35)
-                .disabled(!model.canSkipForward)
 
-                liveButton.padding(.leading, 8)
+                LiveTicking { liveButton }.padding(.leading, 8)
             }
             Spacer()
             HStack(spacing: 12) {
+                roundButton(model.isFavourite ? "star.fill" : "star", .favourite,
+                            label: model.isFavourite
+                                ? LiveTVText.string("livetv.more.unfavourite", "Remove from Favourites")
+                                : LiveTVText.string("livetv.more.favourite", "Add to Favourites")) {
+                    toggleFavourite()
+                }
                 // Back to the channel watched before (Recent's previous entry).
                 roundButton("arrow.uturn.backward", .previous,
                             label: previousLabel) {
@@ -473,6 +484,22 @@ struct LivePlayerView: View {
         }
         .buttonStyle(LivePlayerControlStyle())
         .focused($focus, equals: id)
+    }
+
+    /// Adds the playing channel to its account's Favourites, or takes it
+    /// out. Through the guide when it shows that account, so its star and
+    /// its Favourites count change with it.
+    private func toggleFavourite() {
+        let channel = model.channel
+        let add = !model.isFavourite
+        if let guideModel, guideModel.source.accountID == channel.accountID {
+            if guideModel.isFavourite(channel) != add { guideModel.toggleFavourite(channel) }
+        } else {
+            LiveTVAccountStore.shared.setFavourite(channel.streamID, add, accountID: channel.accountID)
+        }
+        model.refreshFavourite()
+        flash(add ? LiveTVText.string("livetv.player.favouriteAdded", "Added to Favourites")
+                  : LiveTVText.string("livetv.player.favouriteRemoved", "Removed from Favourites"))
     }
 
     /// "Watch" on a reminder: tune to its channel here.
@@ -582,6 +609,14 @@ struct LivePlayerView: View {
             model.controlsVisible = false
         }
     }
+}
+
+/// Evaluates `content` in a view of its own, so what it reads from the
+/// model every second (the clock, the playhead) redraws only that piece and
+/// not the whole player around the video.
+private struct LiveTicking<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
 }
 
 /// The scrubber spans the current programme: solid where you can rewind,

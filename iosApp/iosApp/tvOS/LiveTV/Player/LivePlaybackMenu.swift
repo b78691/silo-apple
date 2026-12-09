@@ -10,8 +10,10 @@ struct LivePlaybackMenu: View {
     var onClose: () -> Void
     /// "Go to channel number": the player opens its number pad.
     var onNumberPad: () -> Void = {}
+    /// Adds the channel to Favourites or takes it out (the player does it).
+    var onFavourite: () -> Void = {}
 
-    enum Item: Hashable { case audio(Int), subtitle(Int?), stats, restart, numberPad, sleep(Int) }
+    enum Item: Hashable { case audio(Int), subtitle(Int?), stats, restart, numberPad, favourite, sleep(Int) }
     @FocusState private var focus: Item?
     /// Re-read engine state after a pick (the engine isn't observed here).
     @State private var revision = 0
@@ -68,6 +70,12 @@ struct LivePlaybackMenu: View {
                         .focused($focus, equals: .stats)
                     }
                     section(LiveTVText.string("livetv.menu.channel", "CHANNEL")) {
+                        row(model.isFavourite ? LiveTVText.string("livetv.more.unfavourite", "Remove from Favourites")
+                                : LiveTVText.string("livetv.more.favourite", "Add to Favourites"),
+                            detail: nil, checked: false, item: .favourite,
+                            systemImage: model.isFavourite ? "star.fill" : "star") {
+                            onFavourite()
+                        }
                         row(LiveTVText.string("livetv.menu.number", "Go to channel number"), detail: nil, checked: false,
                             item: .numberPad, systemImage: "number") {
                             onNumberPad()

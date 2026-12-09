@@ -78,6 +78,9 @@ final class LivePlayerModel {
     // Rebuffers in the last `healthWindow` seconds.
     @ObservationIgnored private var rebuffers: [Date] = []
 
+    /// The playing channel is in its account's Favourites.
+    private(set) var isFavourite = false
+
     /// The stream keeps rebuffering: the player offers a fix.
     private(set) var healthWarning = false
     static let healthWindow: TimeInterval = 90
@@ -103,6 +106,13 @@ final class LivePlayerModel {
         startedAt = clock()
         statsVisible = settings.showStatsHUD
         bindEngine()
+        refreshFavourite()
+    }
+
+    /// Re-reads whether the playing channel is a favourite (after a change
+    /// to the channel or to the favourites).
+    func refreshFavourite() {
+        isFavourite = LiveTVAccountStore.shared.favourites(channel.accountID).contains(channel.streamID)
     }
 
     // MARK: Derived
@@ -282,6 +292,10 @@ final class LivePlayerModel {
                     LiveTVAccountStore.shared.noteWatched(channel.streamID, accountID: channel.accountID)
                     await self.loadPreviousChannel()
                 }
+                // The guide sync stays paused until the picture is up: a 4K
+                // or HDR start (decoder, display switch) gets the CPU and
+                // the network to itself.
+                await self.waitForFirstFrame()
             } catch is CancellationError {
             } catch {
                 Self.logger.error("Live load failed: \(String(describing: error), privacy: .public)")
@@ -290,6 +304,17 @@ final class LivePlayerModel {
             }
         }
     }
+
+    /// Returns once the channel plays, fails or pauses, the load is replaced,
+    /// or `firstFrameWait` has passed, whichever comes first.
+    private func waitForFirstFrame() async {
+        let deadline = Date().addingTimeInterval(Self.firstFrameWait)
+        while !Task.isCancelled, phase == .starting || phase == .buffering, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    static let firstFrameWait: TimeInterval = 10
 
     private func releaseLease() {
         if let lease {
@@ -489,6 +514,7 @@ final class LivePlayerModel {
         behindLive = 0
         catchUpPosition = 0
         resetChannelState()
+        refreshFavourite()
         Task { await loadListings() }
         Task { await loadPreviousChannel() }
         loadCurrent()

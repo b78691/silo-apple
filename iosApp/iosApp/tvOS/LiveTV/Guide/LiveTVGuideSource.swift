@@ -298,20 +298,25 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
     }
 
     /// Asked on every hero redraw, so kept as a set in memory.
+    /// Read again whenever the favourites change anywhere (the player's
+    /// button, Settings › Favourites order), not only through this source.
     func isFavourite(_ channel: LiveTVChannel) -> Bool {
+        let generation = accounts.favouritesGeneration
         favouritesLock.lock(); defer { favouritesLock.unlock() }
-        if favouriteIDs == nil { favouriteIDs = Set(accounts.favourites(accountID)) }
+        if favouriteIDs == nil || favouritesGeneration != generation {
+            favouriteIDs = Set(accounts.favourites(accountID))
+            favouritesGeneration = generation
+        }
         return favouriteIDs?.contains(channel.streamID) == true
     }
 
     func setFavourite(_ channel: LiveTVChannel, _ value: Bool) {
         accounts.setFavourite(channel.streamID, value, accountID: accountID)
-        favouritesLock.lock(); defer { favouritesLock.unlock() }
-        favouriteIDs = nil
     }
 
     private let favouritesLock = NSLock()
     private var favouriteIDs: Set<Int>?
+    private var favouritesGeneration = -1
 
     func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?) {
         LiveTVFormatMemory.shared.format(accountID: accountID, streamID: channel.streamID)

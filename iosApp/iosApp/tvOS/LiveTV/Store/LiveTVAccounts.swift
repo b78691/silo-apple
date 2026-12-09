@@ -104,6 +104,7 @@ final class LiveTVAccountStore: @unchecked Sendable {
         keychain.removePassword(for: accountID)
         mutate { $0.removeAll { $0.id == accountID } }
         defaults.removeObject(forKey: Key.favourites(accountID))
+        favouritesChanged()
         defaults.removeObject(forKey: Key.lockedCategories(accountID))
         defaults.removeObject(forKey: Key.hiddenCategories(accountID))
         defaults.removeObject(forKey: Key.categoryOrder(accountID))
@@ -178,6 +179,7 @@ final class LiveTVAccountStore: @unchecked Sendable {
     /// Favourites in a new order (Settings › Favourites order).
     func setFavouritesOrder(_ streamIDs: [Int], accountID: String) {
         defaults.set(streamIDs, forKey: Key.favourites(accountID))
+        favouritesChanged()
     }
 
     /// An XMLTV address used instead of the provider's guide, or nil.
@@ -223,6 +225,21 @@ final class LiveTVAccountStore: @unchecked Sendable {
         var list = favourites(accountID).filter { $0 != streamID }
         if isFavourite { list.append(streamID) }
         defaults.set(list, forKey: Key.favourites(accountID))
+        favouritesChanged()
+    }
+
+    /// Bumped by every change to any account's favourites (the guide, the
+    /// player, Settings), so a copy kept in memory knows to read them again.
+    var favouritesGeneration: Int {
+        lock.lock(); defer { lock.unlock() }
+        return generation
+    }
+
+    private var generation = 0
+
+    private func favouritesChanged() {
+        lock.lock(); defer { lock.unlock() }
+        generation += 1
     }
 
     func lockedCategories(_ accountID: String) -> Set<String> {

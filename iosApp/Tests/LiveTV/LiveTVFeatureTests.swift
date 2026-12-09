@@ -124,6 +124,20 @@ final class LiveTVFeatureTests: XCTestCase {
         XCTAssertNil(world.accounts.channelNames(account.id)[1], "an empty name restores the provider's")
     }
 
+    func testTheGuideSeesAFavouriteAddedElsewhere() async throws {
+        let account = try await storeGuide()
+        let source = LiveTVStoreGuideSource(accountID: account.id, store: world.store, accounts: world.accounts,
+                                            settings: world.settings)
+        let found = await source.searchChannels("102", limit: 1)
+        let channel = try XCTUnwrap(found.first)
+        XCTAssertFalse(source.isFavourite(channel))
+        // The player's button writes to the account store, not through the guide.
+        world.accounts.setFavourite(channel.streamID, true, accountID: account.id)
+        XCTAssertTrue(source.isFavourite(channel))
+        world.accounts.setFavouritesOrder([], accountID: account.id)
+        XCTAssertFalse(source.isFavourite(channel))
+    }
+
     // MARK: Per-channel memory
 
     func testChannelPrefsAreKeptPerChannelAndCapped() {
