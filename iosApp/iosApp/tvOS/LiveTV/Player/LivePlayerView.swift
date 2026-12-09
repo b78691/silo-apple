@@ -26,10 +26,9 @@ struct LivePlayerView: View {
     /// The now/next banner shown after a zap while the controls are hidden.
     @State private var bannerVisible = false
     @State private var bannerTask: Task<Void, Never>?
-    /// "This channel keeps buffering" was just raised: shown over the
-    /// picture for a few seconds; after that only with the controls.
-    @State private var healthNoticeFresh = false
+    /// Ends "This channel keeps buffering" after `healthNoticeSeconds`.
     @State private var healthNoticeTask: Task<Void, Never>?
+    static let healthNoticeSeconds: Double = 10
     /// Connections in use per provider, asked only while the controls are up.
     @State private var connections = LiveConnectionsMonitor()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -51,7 +50,7 @@ struct LivePlayerView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .allowsHitTesting(false)
             }
-            if model.healthWarning && overlay == nil && (model.controlsVisible || healthNoticeFresh) {
+            if model.healthWarning && overlay == nil {
                 healthNotice
                     .frame(maxWidth: .infinity, alignment: .top)
                     .padding(.top, 64)
@@ -92,17 +91,15 @@ struct LivePlayerView: View {
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: overlay)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: bannerVisible)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: model.healthWarning)
-        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: healthNoticeFresh)
-        // The warning appears for a few seconds over the picture, then waits
-        // for the controls (where its fixes are).
+        // The warning goes 10 seconds after it appears (it comes back only if
+        // the channel keeps buffering after that).
         .onChange(of: model.healthWarning) { _, warning in
             healthNoticeTask?.cancel()
-            healthNoticeFresh = warning
             guard warning else { return }
             healthNoticeTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                try? await Task.sleep(nanoseconds: UInt64(Self.healthNoticeSeconds * 1_000_000_000))
                 guard !Task.isCancelled else { return }
-                healthNoticeFresh = false
+                model.dismissHealthWarning()
             }
         }
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: model.statsVisible)
@@ -123,6 +120,7 @@ struct LivePlayerView: View {
         .onDisappear {
             hideTask?.cancel()
             bannerTask?.cancel()
+            healthNoticeTask?.cancel()
             connections.stop()
             model.stop()
         }
