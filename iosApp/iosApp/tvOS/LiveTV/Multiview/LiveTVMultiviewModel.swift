@@ -233,7 +233,14 @@ final class LiveTVMultiviewModel {
                 tile.failure = LiveTVText.string("livetv.player.noAccount", "This channel's account is missing.")
                 return
             }
-            let max = self.maxConnections[channel.accountID]
+            // The limit may not be read yet (the first picture starts before
+            // the tray asks): read it now, so the budget uses the real one.
+            var max = self.maxConnections[channel.accountID]
+            if max == nil, let known = (try? await LiveTVStore.shared.status(for: channel.accountID))?.maxConnections {
+                self.maxConnections[channel.accountID] = known
+                max = known
+            }
+            guard !Task.isCancelled else { return }
             let lease = await LiveTVConnectionBudget.shared.acquire(
                 accountID: channel.accountID, streamID: channel.streamID, maxConnections: max
             ) { _ in }

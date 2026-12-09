@@ -45,6 +45,30 @@ struct LivePlayerScreen: View {
         .onDisappear {
             multiview?.end(keepDisplayMode: false)
         }
+        // A reminded programme starting during Multiview (the player and the
+        // guide announce theirs; without this one the reminder waited, held
+        // back every later one, and came up late on leaving Multiview).
+        .alert(LiveTVText.string("livetv.reminder.title", "Starting now"),
+               isPresented: Binding(get: { showsMultiview && LiveTVReminders.shared.due != nil },
+                                    set: { if !$0 { LiveTVReminders.shared.dismissDue() } }),
+               presenting: LiveTVReminders.shared.due) { reminder in
+            Button(LiveTVText.string("livetv.reminder.watch", "Watch")) { watchFromMultiview(reminder) }
+            Button(LiveTVText.string("livetv.reminder.dismiss", "Dismiss"), role: .cancel) {}
+        } message: { reminder in
+            Text(verbatim: "\(reminder.title) · \(reminder.channelName)")
+        }
+    }
+
+    /// Watch on a reminder in Multiview: the channel plays full screen, and
+    /// Back returns to the pictures.
+    private func watchFromMultiview(_ reminder: LiveTVReminder) {
+        LiveTVReminders.shared.dismissDue()
+        Task {
+            guard let channel = (try? await LiveTVStore.shared.channels(
+                accountID: reminder.accountID, streamIDs: [reminder.streamID]))?.first,
+                  showsMultiview else { return }
+            playFromMultiview(channel)
+        }
     }
 
     /// A player for `channel`, zapping through the guide's lineup when the

@@ -477,6 +477,9 @@ final class LiveTVGuideModel {
         if let index = categories.firstIndex(where: { $0.kind == .favourites }) {
             categories[index].count += source.isFavourite(channel) ? 1 : -1
         }
+        // Showing Favourites: the row goes (or comes) now, not at the next
+        // reload.
+        if selectedCategory?.kind == .favourites { Task { await reload() } }
     }
 
     func status(of programme: LiveTVProgramme) -> LiveTVGuideLayout.Status {

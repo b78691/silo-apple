@@ -40,9 +40,11 @@ struct LiveTVThemePicker: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
         .foregroundStyle(.white)
+        // Starts on the choice in use (set before the first layout, so it
+        // isn't lost the way an assignment in onAppear can be).
+        .defaultFocus($focus, currentID)
         .onAppear {
             if original == nil { original = (theme.background, theme.selection, theme.genreColours) }
-            focus = currentID
         }
         .onChange(of: focus) { _, id in
             guard let id, let option = options.first(where: { $0.id == id }) else { return }

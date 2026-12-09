@@ -63,7 +63,8 @@ final class LivePlayerModel {
     private(set) var reconnects = 0
 
     @ObservationIgnored let engine: AetherEngine?
-    @ObservationIgnored private let guide: LiveTVGuideSource?
+    /// The playing channel's account's guide (follows a switch to another account).
+    @ObservationIgnored private var guide: LiveTVGuideSource?
     @ObservationIgnored private let settings: LiveTVSettings
     @ObservationIgnored private let clock: () -> Date
     @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
@@ -71,6 +72,9 @@ final class LivePlayerModel {
     @ObservationIgnored private var lease: LiveTVConnectionBudget.Lease?
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectAttempt = 0
+    /// The wait before a reconnect: cancelled by a new load, a channel
+    /// change and closing, so it can't reopen a stream nobody is watching.
+    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
 
     // Format fallback: the other container, tried once when a channel fails.
     @ObservationIgnored private var formatOverride: XtreamLiveFormat?
@@ -165,6 +169,7 @@ final class LivePlayerModel {
         isStopped = true
         tickTask?.cancel()
         loadTask?.cancel()
+        reconnectTask?.cancel()
         engine?.stop(resetDisplayCriteria: !keepDisplayMode)
         if !keepDisplayMode { LiveTVDisplayCriteria.release() }
         releaseLease()
@@ -273,14 +278,19 @@ final class LivePlayerModel {
     /// Opens the current channel. A reconnect keeps its retry count, so the
     /// 2 s, 8 s, 30 s backoff still ends; anything else starts afresh.
     private func loadCurrent(isReconnect: Bool = false) {
-        guard let engine else { return }
+        guard let engine, !isStopped else { return }
         loadTask?.cancel()
+        reconnectTask?.cancel()
         phase = .starting
         if !isReconnect { reconnectAttempt = 0 }
         let channel = self.channel
         loadTask = Task { [weak self] in
             guard let self else { return }
-            if let status = try? await LiveTVStore.shared.status(for: channel.accountID) {
+            let status = try? await LiveTVStore.shared.status(for: channel.accountID)
+            // Replaced meanwhile (a fast zap): touching the engine now would
+            // stop the newer channel's load.
+            guard !Task.isCancelled else { return }
+            if let status {
                 self.cachedTimeZone = status.serverTimeZone.flatMap(TimeZone.init(identifier:))
             }
             guard let url = self.streamURL() else {
@@ -292,10 +302,16 @@ final class LivePlayerModel {
             engine.stop(resetDisplayCriteria: false)
             self.releaseLease()
             LiveTVGuidePreview.stopActive()
-            let maxConnections = (try? await LiveTVStore.shared.status(for: channel.accountID))?.maxConnections
-            self.lease = await LiveTVConnectionBudget.shared.acquire(
-                accountID: channel.accountID, streamID: channel.streamID, maxConnections: maxConnections
+            let lease = await LiveTVConnectionBudget.shared.acquire(
+                accountID: channel.accountID, streamID: channel.streamID, maxConnections: status?.maxConnections
             ) { _ in }
+            // Replaced while waiting for the slot: hand it straight back
+            // rather than overwrite the newer load's lease.
+            guard !Task.isCancelled else {
+                await LiveTVConnectionBudget.shared.release(lease)
+                return
+            }
+            self.lease = lease
             await LiveTVSyncService.shared.streamStarting()
             defer { Task { await LiveTVSyncService.shared.streamStartFinished() } }
             guard !Task.isCancelled else { return }
@@ -417,9 +433,10 @@ final class LivePlayerModel {
         reconnectAttempt += 1
         reconnects += 1
         phase = .reconnecting
-        Task { [weak self] in
+        reconnectTask?.cancel()
+        reconnectTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, !self.isStopped else { return }
             if !engine.retryLiveSourceRecovery() { self.loadCurrent(isReconnect: true) }
         }
     }
@@ -522,6 +539,11 @@ final class LivePlayerModel {
 
     /// A channel picked in the guide overlay.
     func switchTo(_ next: LiveTVChannel, lineup: [LiveTVChannel], mode: LiveTVPlaybackRequest.Mode = .live) {
+        // Another provider's channel (a reminder's Watch): its own listings
+        // and channel numbers, not the first provider's.
+        if let guide, guide.accountID != next.accountID {
+            self.guide = LiveTVStoreGuideSource(accountID: next.accountID)
+        }
         channel = next
         if !lineup.isEmpty { self.lineup = lineup }
         self.mode = mode
