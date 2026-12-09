@@ -26,6 +26,10 @@ struct LivePlayerView: View {
     /// The now/next banner shown after a zap while the controls are hidden.
     @State private var bannerVisible = false
     @State private var bannerTask: Task<Void, Never>?
+    /// "This channel keeps buffering" was just raised: shown over the
+    /// picture for a few seconds; after that only with the controls.
+    @State private var healthNoticeFresh = false
+    @State private var healthNoticeTask: Task<Void, Never>?
     /// Connections in use per provider, asked only while the controls are up.
     @State private var connections = LiveConnectionsMonitor()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -47,7 +51,7 @@ struct LivePlayerView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .allowsHitTesting(false)
             }
-            if model.healthWarning && overlay == nil {
+            if model.healthWarning && overlay == nil && (model.controlsVisible || healthNoticeFresh) {
                 healthNotice
                     .frame(maxWidth: .infinity, alignment: .top)
                     .padding(.top, 64)
@@ -77,7 +81,7 @@ struct LivePlayerView: View {
                 swipesActive: !model.controlsVisible && overlay == nil,
                 restActive: overlay == nil,
                 onSwipe: { up in model.zap(up ? -1 : 1) },
-                onRest: { fingerRested() }
+                onRest: { isRepeat in fingerRested(isRepeat: isRepeat) }
             )
             .frame(width: 0, height: 0)
         }
@@ -88,6 +92,19 @@ struct LivePlayerView: View {
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: overlay)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: bannerVisible)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: model.healthWarning)
+        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: healthNoticeFresh)
+        // The warning appears for a few seconds over the picture, then waits
+        // for the controls (where its fixes are).
+        .onChange(of: model.healthWarning) { _, warning in
+            healthNoticeTask?.cancel()
+            healthNoticeFresh = warning
+            guard warning else { return }
+            healthNoticeTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                guard !Task.isCancelled else { return }
+                healthNoticeFresh = false
+            }
+        }
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: model.statsVisible)
         .onExitCommand {
             if overlay != nil { closeOverlay() }
@@ -178,8 +195,10 @@ struct LivePlayerView: View {
 
     /// A finger resting on the remote's touch surface: brings the controls
     /// back, or keeps them up while they show.
-    private func fingerRested() {
-        if model.controlsVisible { scheduleHide() } else { showControls() }
+    /// isRepeat: the finger has stayed; it keeps the controls up, but never
+    /// brings them back after Back or the timer hid them.
+    private func fingerRested(isRepeat: Bool) {
+        if model.controlsVisible { scheduleHide() } else if !isRepeat { showControls() }
     }
 
     /// Focus moves after the update that enables its target has landed.
@@ -767,7 +786,7 @@ struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
     /// A resting finger reports (while no overlay is open).
     var restActive: Bool
     var onSwipe: (_ up: Bool) -> Void
-    var onRest: () -> Void
+    var onRest: (_ isRepeat: Bool) -> Void
 
     func makeUIView(context: Context) -> CatcherView { CatcherView() }
 
@@ -782,7 +801,7 @@ struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
         var swipesActive = false
         var restActive = false
         var onSwipe: ((Bool) -> Void)?
-        var onRest: (() -> Void)?
+        var onRest: ((Bool) -> Void)?
         private var recognizers: [UIGestureRecognizer] = []
 
         override func didMoveToWindow() {
@@ -798,9 +817,9 @@ struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
                 recognizers.append(swipe)
             }
             let rest = LiveTVRestingTouchRecognizer()
-            rest.onRest = { [weak self] in
+            rest.onRest = { [weak self] isRepeat in
                 guard let self, self.restActive else { return }
-                self.onRest?()
+                self.onRest?(isRepeat)
             }
             window.addGestureRecognizer(rest)
             recognizers.append(rest)
@@ -813,20 +832,32 @@ struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
     }
 }
 
-/// Reports a finger that touches the remote's surface and stays put (or
-/// lifts without travelling). It never recognizes, so it takes no touch away
+/// Reports a finger on the remote's touch surface that isn't swiping: once
+/// it has been still for `restDelay`, then every `repeatInterval` while it
+/// stays (so the controls stay up under a resting thumb), and on a lift
+/// that never travelled. It never recognizes, so it takes no touch away
 /// from focus movement, clicks or the swipe recognizers.
+///
+/// It used to miss rests: its timer ran only in the run loop's default
+/// mode, which doesn't run while the remote is tracking a touch, and a
+/// thumb's natural wobble passed its 40-point "swipe" limit.
 final class LiveTVRestingTouchRecognizer: UIGestureRecognizer {
-    var onRest: (() -> Void)?
+    var onRest: ((_ isRepeat: Bool) -> Void)?
     /// How long a still finger takes to count as resting.
-    static let restDelay: TimeInterval = 0.25
-    /// Travel (in the touch surface's points) beyond which a touch is a swipe.
-    static let swipeTravel: CGFloat = 40
+    static let restDelay: TimeInterval = 0.2
+    /// While the finger stays, it reports again this often.
+    static let repeatInterval: TimeInterval = 1
+    /// Travel (in the touch surface's points; a full stroke is about the
+    /// screen's width) beyond which a touch is a swipe, not a rest.
+    nonisolated static let swipeTravel: CGFloat = 140
 
     private var start: CGPoint?
     private var travelled = false
-    private var reported = false
-    private var timer: Timer?
+    private var touching = false
+    private var lastReport: Date?
+    /// Bumped by every new touch, so a check left over from an earlier one
+    /// does nothing.
+    private var generation = 0
 
     init() {
         super.init(target: nil, action: nil)
@@ -836,50 +867,71 @@ final class LiveTVRestingTouchRecognizer: UIGestureRecognizer {
         allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
     }
 
+    /// Pure decision, for tests: whether movement this far is a swipe.
+    nonisolated static func isSwipe(from start: CGPoint, to point: CGPoint) -> Bool {
+        hypot(point.x - start.x, point.y - start.y) > swipeTravel
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
         guard let touch = touches.first else { return }
+        generation += 1
         start = touch.location(in: nil)
         travelled = false
-        reported = false
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: Self.restDelay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.report() }
-        }
+        touching = true
+        lastReport = nil
+        check(after: Self.restDelay)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesMoved(touches, with: event)
         guard let touch = touches.first, let start, !travelled else { return }
-        let point = touch.location(in: nil)
-        if hypot(point.x - start.x, point.y - start.y) > Self.swipeTravel {
-            travelled = true
-            timer?.invalidate()
-        }
+        if Self.isSwipe(from: start, to: touch.location(in: nil)) { travelled = true }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        timer?.invalidate()
-        if !travelled { report() }
-        state = .failed
+        super.touchesEnded(touches, with: event)
+        // A tap or a short rest that lifted before the delay still counts.
+        if !travelled, lastReport == nil { report(isRepeat: false) }
+        finish()
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        timer?.invalidate()
-        state = .failed
+        super.touchesCancelled(touches, with: event)
+        finish()
     }
 
     override func reset() {
         super.reset()
-        timer?.invalidate()
-        timer = nil
         start = nil
         travelled = false
-        reported = false
+        touching = false
+        lastReport = nil
+        generation += 1
     }
 
-    private func report() {
-        guard !reported, !travelled else { return }
-        reported = true
-        onRest?()
+    private func finish() {
+        touching = false
+        generation += 1
+        state = .failed
+    }
+
+    /// On the main queue, which runs while a touch is being tracked (a
+    /// default-mode `Timer` doesn't).
+    private func check(after delay: TimeInterval) {
+        let expected = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.generation == expected, self.touching, !self.travelled else { return }
+                self.report(isRepeat: self.lastReport != nil)
+                self.check(after: Self.repeatInterval)
+            }
+        }
+    }
+
+    private func report(isRepeat: Bool) {
+        lastReport = Date()
+        onRest?(isRepeat)
     }
 }
 #endif

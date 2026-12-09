@@ -87,6 +87,8 @@ final class LivePlayerModel {
     private(set) var healthWarning = false
     static let healthWindow: TimeInterval = 90
     static let healthRebuffers = 3
+    /// The warning goes by itself after this long playing without a rebuffer.
+    static let healthSettle: TimeInterval = 60
 
     /// Sleep timer: playback stops at this time.
     private(set) var sleepAt: Date?
@@ -190,6 +192,7 @@ final class LivePlayerModel {
         }
         if samples.count > 60 { samples.removeFirst(samples.count - 60) }
         if let programme, playheadTime >= programme.stop { Task { await loadListings() } }
+        clearHealthWarningIfSettled()
         if let sleepAt, now >= sleepAt {
             self.sleepAt = nil
             sleepChoice = 0
@@ -644,6 +647,19 @@ final class LivePlayerModel {
         healthWarning = false
         rebuffers = []
     }
+
+    /// Called every tick: playing steadily for `healthSettle` seconds since
+    /// the last rebuffer ends the warning (it used to stay until dismissed).
+    func clearHealthWarningIfSettled() {
+        guard healthWarning, phase == .playing,
+              let last = rebuffers.last, clock().timeIntervalSince(last) >= Self.healthSettle
+        else { return }
+        healthWarning = false
+        rebuffers = []
+    }
+
+    /// Tests: a rebuffer while playing, as the engine reports it.
+    func noteRebufferForTesting() { noteRebuffer() }
 
     /// A new channel starts with a clean slate.
     private func resetChannelState() {
