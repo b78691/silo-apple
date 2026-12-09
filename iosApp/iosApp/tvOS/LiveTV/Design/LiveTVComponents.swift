@@ -148,6 +148,22 @@ struct LiveTVChannelBadge: View {
     }
 }
 
+/// The catch-up mark on a channel's logo: a clock turning back, on a small
+/// dark disc so it reads over any logo.
+struct LiveTVCatchUpClock: View {
+    var size: CGFloat = 26
+
+    var body: some View {
+        Image(systemName: "clock.arrow.circlepath")
+            .font(.system(size: size * 0.58, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.92)))
+            .overlay(Circle().strokeBorder(LiveTVTokens.Color.white(0.35), lineWidth: 1.5))
+            .accessibilityLabel(Text(LiveTVText.catchUpBadge))
+    }
+}
+
 /// A thin rounded progress bar.
 struct LiveTVProgressBar: View {
     var fraction: Double

@@ -438,14 +438,20 @@ struct LiveTVGuideView: View {
         .background(Capsule().fill(LiveTVTokens.Color.white(0.07)))
     }
 
+    /// The day under the visible part of the track: scrolling back on Today
+    /// reads Yesterday, then the weekday.
     private var dayLabel: some View {
-        let date = model.layout.origin
+        let date = model.dayOffset == 0 ? model.visibleDate : model.anchor
+        let calendar = Calendar.current
         let name: String
-        switch model.dayOffset {
-        case 0: name = LiveTVText.today
-        case 1: name = LiveTVText.tomorrow
-        case -1: name = LiveTVText.yesterday
-        default: name = date.formatted(.dateTime.weekday(.wide).locale(AppLanguage.formattingLocale))
+        if calendar.isDate(date, inSameDayAs: model.now) {
+            name = LiveTVText.today
+        } else if calendar.isDateInTomorrow(date) {
+            name = LiveTVText.tomorrow
+        } else if calendar.isDateInYesterday(date) {
+            name = LiveTVText.yesterday
+        } else {
+            name = date.formatted(.dateTime.weekday(.wide).locale(AppLanguage.formattingLocale))
         }
         let dayText = date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)
             .locale(AppLanguage.formattingLocale))

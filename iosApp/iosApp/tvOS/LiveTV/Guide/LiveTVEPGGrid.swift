@@ -128,6 +128,12 @@ struct LiveTVEPGGrid: View {
         .frame(height: G.rowHeight)
     }
 
+    /// The channel keeps an archive and catch-up is on (Settings › Display ›
+    /// Show catch-up badges hides the clock).
+    static func showsCatchUp(_ channel: LiveTVChannel, settings: LiveTVSettings = .shared) -> Bool {
+        channel.hasArchive && channel.archiveDays > 0 && settings.catchUpEnabled && settings.showCatchUpBadges
+    }
+
     private func channelCell(_ channel: LiveTVChannel) -> some View {
         let isOn = isActive && model.heroChannel?.streamID == channel.streamID
         return Button {
@@ -142,18 +148,19 @@ struct LiveTVEPGGrid: View {
                     .minimumScaleFactor(0.7)
                     .frame(width: 40, alignment: .leading)
                 LiveTVChannelLogo(channel: channel)
+                    // Catch-up: a clock on the logo's corner.
+                    .overlay(alignment: .bottomTrailing) {
+                        if Self.showsCatchUp(channel) {
+                            LiveTVCatchUpClock().offset(x: 8, y: 6)
+                        }
+                    }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(LiveTVChannelStyle.displayName(channel.name))
                         .font(.liveTV(21, .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                    HStack(spacing: 6) {
-                        if let quality = LiveTVChannelStyle.qualityBadge(channel.name) {
-                            LiveTVChannelBadge(text: quality)
-                        }
-                        if channel.hasArchive, LiveTVSettings.shared.showCatchUpBadges {
-                            LiveTVChannelBadge(text: LiveTVText.catchUpBadge)
-                        }
+                    if let quality = LiveTVChannelStyle.qualityBadge(channel.name) {
+                        LiveTVChannelBadge(text: quality)
                     }
                 }
                 Spacer(minLength: 0)
@@ -238,7 +245,7 @@ struct LiveTVEPGGrid: View {
                 time: model.isLoaded(channel) ? LiveTVText.noListings : "",
                 continues: false, progress: nil, isPast: false
             )
-            .frame(width: max(trackWidth + scroll - 8, 200), height: G.rowHeight, alignment: .topLeading)
+            .frame(width: max(trackWidth - 8, 200), height: G.rowHeight, alignment: .topLeading)
         }
         .buttonStyle(LiveTVCellStyle(status: .upcoming))
         .focused(focus, equals: .cell(id))

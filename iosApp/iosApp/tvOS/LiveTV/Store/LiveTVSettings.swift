@@ -59,9 +59,10 @@ final class LiveTVSettings: @unchecked Sendable {
         }
     }
 
-    /// Days of past listings kept (catch-up and "started before" cells).
+    /// Days of past listings kept (the guide scrolls back two days for
+    /// catch-up; "started before" cells).
     var epgPastDays: Int {
-        get { min(max(int(Key.epgPastDays, default: 1), 0), 7) }
+        get { min(max(int(Key.epgPastDays, default: 2), 0), 7) }
         set { defaults.set(min(max(newValue, 0), 7), forKey: Key.epgPastDays) }
     }
 

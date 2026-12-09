@@ -3,8 +3,9 @@ import Foundation
 
 /// A channel's catch-up archive for the Catch-up browser: the listings the
 /// guide already holds, and, when the archive reaches further back than the
-/// guide keeps (one day by default), the provider's archive table for that
-/// one channel. At most one request per channel per app run.
+/// guide keeps (two days by default) or the guide has no past of its own,
+/// the provider's archive table for that one channel. At most one request
+/// per channel per app run. The guide uses it too, when it scrolls back.
 actor LiveTVArchiveListings {
     static let shared = LiveTVArchiveListings()
 
@@ -20,7 +21,11 @@ actor LiveTVArchiveListings {
                                                  from: oldest, to: now))?[channel.guideKey] ?? []
         var all = local
         let guideReach = now.addingTimeInterval(-TimeInterval(settings.epgPastDays) * 86_400)
-        if oldest < guideReach.addingTimeInterval(-3600) {
+        // The archive reaches past what the guide keeps, or the guide's own
+        // past is missing (a provider whose XMLTV starts today).
+        let wanted = max(oldest, guideReach)
+        let localReachesBack = local.map { $0.start }.min().map { $0 <= wanted.addingTimeInterval(3 * 3600) } ?? false
+        if oldest < guideReach.addingTimeInterval(-3600) || !localReachesBack {
             all += await providerArchive(channel, store: store, accounts: accounts, settings: settings)
         }
         // The provider's rows count as guide rows here, so the two merge by

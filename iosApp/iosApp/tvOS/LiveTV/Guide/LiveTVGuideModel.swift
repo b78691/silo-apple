@@ -73,16 +73,37 @@ final class LiveTVGuideModel {
         self.clock = clock
         let now = clock()
         self.now = now
-        layout = LiveTVGuideLayout(origin: LiveTVGuideLayout.origin(for: now))
+        let anchor = LiveTVGuideLayout.origin(for: now)
+        let layout = LiveTVGuideLayout(origin: anchor.addingTimeInterval(-Self.pastSpan))
+        self.anchor = anchor
+        self.layout = layout
+        scrollX = layout.x(for: anchor)
     }
+
+    /// How far back Today's timeline reaches: Left from the programme on now
+    /// keeps going into the past (catch-up plays what the archive has).
+    static let pastSpan: TimeInterval = 2 * 86_400
+
+    /// Where the day opens: now's half hour on Today, the day's start after.
+    private(set) var anchor: Date
+
+    /// The scroll that puts `anchor` at the left edge.
+    var homeScrollX: CGFloat { layout.x(for: anchor) }
+
+    /// The width of a day on the track.
+    private var dayWidth: CGFloat { CGFloat(24 * 60) * layout.pointsPerMinute }
+
+    /// The date at the left edge of the visible track (the toolbar's day).
+    var visibleDate: Date { layout.date(atX: scrollX) }
 
     var selectedCategory: LiveTVGuideCategory? {
         categories.first { $0.id == selectedCategoryID }
     }
 
-    /// The day window the rows load: the whole day around the origin.
+    /// The window the rows load: from the start of the track (two days back
+    /// on Today) to a day past the anchor.
     private var dayWindow: DateInterval {
-        DateInterval(start: layout.origin.addingTimeInterval(-6 * 3600), duration: 30 * 3600)
+        DateInterval(start: layout.origin.addingTimeInterval(-6 * 3600), end: anchor.addingTimeInterval(24 * 3600))
     }
 
     // MARK: Loading
@@ -114,7 +135,7 @@ final class LiveTVGuideModel {
         listings = [:]
         requestedKeys = []
         loadOrder = []
-        scrollX = 0
+        scrollX = homeScrollX
         await loadRows(Array(loaded.prefix(12)))
         updateHeroToFirstLive()
     }
@@ -259,17 +280,34 @@ final class LiveTVGuideModel {
         now = clock()
     }
 
+    /// The toolbar's ‹ ›. On Today they move a day along its timeline (back
+    /// as far as two days ago, forward to now) before changing the page; on
+    /// a later day they page.
     func shiftDay(by delta: Int) async {
+        if dayOffset == 0 {
+            if delta < 0 {
+                scrollX = max(scrollX - dayWidth, 0)
+                return
+            }
+            if scrollX < homeScrollX - 1 {
+                scrollX = min(scrollX + dayWidth, homeScrollX)
+                return
+            }
+        }
         await setDay(dayOffset + delta)
     }
 
-    func setDay(_ requested: Int) async {
-        let next = min(max(requested, -1), 6)
-        guard next != dayOffset else { return }
+    /// Today (0, with the past two days to its left) or a day ahead (1…6).
+    /// `force` rebuilds Today on a new anchor (Jump to Now after time has
+    /// moved on).
+    func setDay(_ requested: Int, force: Bool = false) async {
+        let next = min(max(requested, 0), 6)
+        guard force || next != dayOffset else { return }
         dayOffset = next
         let base = LiveTVGuideLayout.origin(for: clock())
-        layout = LiveTVGuideLayout(origin: base.addingTimeInterval(TimeInterval(next) * 86_400))
-        scrollX = 0
+        anchor = base.addingTimeInterval(TimeInterval(next) * 86_400)
+        layout = LiveTVGuideLayout(origin: next == 0 ? anchor.addingTimeInterval(-Self.pastSpan) : anchor)
+        scrollX = homeScrollX
         listings = [:]
         requestedKeys = []
         loadOrder = []
@@ -277,8 +315,12 @@ final class LiveTVGuideModel {
     }
 
     func jumpToNow() async {
-        await setDay(0)
-        scrollX = 0
+        // The same anchor: just scroll home. Time moved on: rebuild Today.
+        if dayOffset == 0, LiveTVGuideLayout.origin(for: clock()) == anchor {
+            scrollX = homeScrollX
+        } else {
+            await setDay(0, force: true)
+        }
         enterGrid()
     }
 
@@ -320,7 +362,22 @@ final class LiveTVGuideModel {
                 ?? programmes(for: channel).first { $0.start <= id.start && id.start < $0.stop }
             scrollToShow(heroProgramme)
             fillMissingListings(for: channel)
-        case .channel:
+            if id.start < anchor { fillPastFromArchive(for: channel) }
+        case .channel(let streamID):
+            // Left from a programme with more of the past to its left: the
+            // focus engine may pick the channel column (the earlier cell is
+            // off screen); go back to the programme before instead.
+            if scrollX > 1, let channel = heroChannel, channel.streamID == streamID, let current = heroProgramme,
+               let previous = programmes(for: channel).last(where: { $0.start < current.start }) {
+                scrollToShow(previous)
+                let target = LiveTVGuideFocus.cell(LiveTVGuideCellID(streamID: streamID, start: previous.start))
+                // After the track has redrawn with the earlier cell in it.
+                Task { @MainActor [weak self] in
+                    await Task.yield()
+                    self?.requestFocus(target)
+                }
+                return
+            }
             // Left from the first column: the sidebar comes back.
             mode = .sidebar
             if let id = selectedCategoryID { requestFocus(.category(id)) }
@@ -424,6 +481,31 @@ final class LiveTVGuideModel {
     // MARK: Missing listings
 
     @ObservationIgnored private var fillTask: Task<Void, Never>?
+    /// Rows already filled from their catch-up archive this session.
+    @ObservationIgnored private var archiveFilled: Set<String> = []
+
+    /// Moving back in time on a catch-up channel whose guide doesn't reach
+    /// the start of the track: its past comes from the provider's archive
+    /// table (one request per channel per app run, shared with the Catch-up
+    /// browser), merged into the row.
+    private func fillPastFromArchive(for channel: LiveTVChannel) {
+        guard dayOffset == 0, channel.hasArchive, channel.archiveDays > 0, LiveTVSettings.shared.catchUpEnabled,
+              isLoaded(channel), !archiveFilled.contains(channel.guideKey)
+        else { return }
+        let earliest = programmes(for: channel).first?.start ?? anchor
+        guard earliest > layout.origin.addingTimeInterval(3600) else { return }
+        archiveFilled.insert(channel.guideKey)
+        let origin = layout.origin
+        Task { [weak self] in
+            guard let self else { return }
+            let archive = await LiveTVArchiveListings.shared.listings(
+                for: channel, now: self.clock(), store: .shared, accounts: .shared, settings: .shared)
+            guard !archive.isEmpty, self.layout.origin == origin, self.isLoaded(channel) else { return }
+            var updated = self.listings
+            updated[channel.guideKey] = LiveTVProgramme.normalised(self.programmes(for: channel) + archive)
+            self.listings = updated
+        }
+    }
 
     /// "Fill in missing guide": resting on a row with no listings asks the
     /// provider for that one channel (debounced and cached by
