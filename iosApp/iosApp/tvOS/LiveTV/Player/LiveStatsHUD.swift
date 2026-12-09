@@ -271,7 +271,13 @@ struct LiveStatsSnapshot {
             peak = series.max()
             low = series.min()
         }
-        protocolName = LiveTVSettings.shared.streamFormat == .hls ? "HLS · .m3u8" : "MPEG-TS · .ts"
+        // What this channel actually plays in (its remembered format or the
+        // fallback), not just the setting.
+        if case .catchUp = model.mode {
+            protocolName = "Catch-up · timeshift"
+        } else {
+            protocolName = model.currentFormat == .hls ? "HLS · .m3u8" : "MPEG-TS · .ts"
+        }
         guard let engine = model.engine else {
             // Demo: the values drawn in design 05.
             buffer = 12.8; dropped = 5

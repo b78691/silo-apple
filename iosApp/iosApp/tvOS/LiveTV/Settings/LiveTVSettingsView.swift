@@ -645,7 +645,7 @@ struct LiveTVSettingsView: View {
             return [
                 SettingsGroup(title: t("livetv.settings.stream", "STREAM"), rows: [
                     Row(id: "fmt", label: t("livetv.settings.streamFormat", "Stream format"),
-                        sub: t("livetv.settings.streamFormatSub", "MPEG-TS can start faster on some providers"),
+                        sub: t("livetv.settings.streamFormatSub", "MPEG-TS has the shortest delay behind live; a channel that only plays as HLS switches by itself"),
                         kind: .value(s.streamFormat == .hls ? "HLS (.m3u8)" : "MPEG-TS (.ts)") { choice = .format(s) }),
                     Row(id: "buffer", label: t("livetv.settings.buffer", "Buffer size"),
                         kind: .value(s.largeBuffer ? t("livetv.settings.large", "Large") : t("livetv.settings.normal", "Normal")) {

@@ -44,6 +44,17 @@ final class LiveTVThemeTests: XCTestCase {
         XCTAssertEqual(LiveTVTheme(settings: settings).background, .silo)
     }
 
+    /// Lowest delay by default: the raw stream, the fast join, no extra
+    /// cushion, the normal buffer. A choice the user made is kept.
+    func testDefaultsFavourTheLowestDelay() {
+        let settings = makeSettings()
+        XCTAssertEqual(settings.streamFormat, .mpegTS)
+        XCTAssertEqual(settings.networkBufferSeconds, 0)
+        XCTAssertFalse(settings.largeBuffer)
+        settings.streamFormat = .hls
+        XCTAssertEqual(settings.streamFormat, .hls)
+    }
+
     func testAnUnknownSavedValueFallsBackToDefault() {
         let settings = makeSettings()
         settings.defaults.set("sparkles", forKey: "livetv.guideBackground")

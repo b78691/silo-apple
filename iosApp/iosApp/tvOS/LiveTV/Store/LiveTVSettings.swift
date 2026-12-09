@@ -91,7 +91,7 @@ final class LiveTVSettings: @unchecked Sendable {
     }
 
     var streamFormat: XtreamLiveFormat {
-        get { defaults.string(forKey: Key.streamFormat).flatMap(XtreamLiveFormat.init(rawValue:)) ?? .hls }
+        get { defaults.string(forKey: Key.streamFormat).flatMap(XtreamLiveFormat.init(rawValue:)) ?? .mpegTS }
         set { defaults.set(newValue.rawValue, forKey: Key.streamFormat) }
     }
 

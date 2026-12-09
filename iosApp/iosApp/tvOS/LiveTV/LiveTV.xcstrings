@@ -3692,7 +3692,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MPEG-TS can start faster on some providers"
+            "value" : "MPEG-TS has the shortest delay behind live; a channel that only plays as HLS switches by itself"
           }
         }
       }

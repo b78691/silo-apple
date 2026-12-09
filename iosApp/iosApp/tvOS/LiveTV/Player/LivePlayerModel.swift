@@ -591,7 +591,7 @@ final class LivePlayerModel {
 
     /// The container this load asks for: the one that worked last on the
     /// channel, or the other one while trying it, else the setting's.
-    private var currentFormat: XtreamLiveFormat {
+    var currentFormat: XtreamLiveFormat {
         if let formatOverride { return formatOverride }
         if let remembered = channelPrefs.format.flatMap(XtreamLiveFormat.init(rawValue:)) { return remembered }
         return settings.streamFormat
