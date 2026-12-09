@@ -147,7 +147,7 @@ enum TVRootDestination: Hashable {
     case recommendations
     case libraryType(TVLibraryTabType)
     case calendar
-    case liveTV // LIVETV-HOOK: Live TV tab (tvOS/LiveTV/UPSTREAM_TOUCHPOINTS.md)
+    case liveTV // LIVETV-HOOK: Live TV tab (LiveTV-Design/UPSTREAM_TOUCHPOINTS.md)
 
     var title: LocalizedStringResource {
         switch self {

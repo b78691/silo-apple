@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\livetv-sync.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\livetv-sync.ps1 -AllTests
 #
-# Remotes (set up in Phase 0, see iosApp/iosApp/tvOS/LiveTV/UPSTREAM_TOUCHPOINTS.md):
+# Remotes (set up in Phase 0, see LiveTV-Design/UPSTREAM_TOUCHPOINTS.md):
 #   origin   = your fork (push here)
 #   upstream = Silo-Server/silo-apple (never pushed to)
 
@@ -48,7 +48,7 @@ if ($LASTEXITCODE -ne 0) {
     if ($unresolved) {
         Write-Host "Merge conflicts to resolve by hand:" -ForegroundColor Yellow
         $unresolved | ForEach-Object { Write-Host "  $_" }
-        Write-Host "Hooks are listed in iosApp/iosApp/tvOS/LiveTV/UPSTREAM_TOUCHPOINTS.md."
+        Write-Host "Hooks are listed in LiveTV-Design/UPSTREAM_TOUCHPOINTS.md."
         Write-Host "Fix them, 'git add' the files, 'git commit', then run this script again."
         exit 1
     }

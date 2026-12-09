@@ -72,7 +72,7 @@ Read this whole brief before touching anything, then follow the phases at the en
   2. the TrueHD change in §4,
   3. anything else **only after asking me first**.
 - Every hook: as few lines as possible, isolated on its own lines (so a 3-way merge rarely touches them),
-  tagged with a `// LIVETV-HOOK:` comment, and listed in `iosApp/iosApp/tvOS/LiveTV/UPSTREAM_TOUCHPOINTS.md`
+  tagged with a `// LIVETV-HOOK:` comment, and listed in `LiveTV-Design/UPSTREAM_TOUCHPOINTS.md`
   (file, line range, why, how to re-apply if upstream moves it).
 - Never edit generated files (`Silo.xcodeproj`); `project.yml` is the source of truth. Do not bump or
   change the pinned AetherEngine revision or any other dependency.
