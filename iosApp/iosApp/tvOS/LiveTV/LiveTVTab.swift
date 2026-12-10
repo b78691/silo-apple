@@ -40,7 +40,7 @@ final class LiveTVOnAir {
 /// or the player), so it means "on air" rather than being decoration.
 struct LiveTVTabDot: ViewModifier {
     let root: TVRootDestination
-    @Environment(.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         if root == .liveTV {
