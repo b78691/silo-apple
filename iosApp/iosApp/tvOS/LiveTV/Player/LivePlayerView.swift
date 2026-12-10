@@ -21,6 +21,7 @@ struct LivePlayerView: View {
     enum Overlay: Equatable { case guide, channels, menu, numberPad }
     @FocusState private var focus: Control?
     @State private var hideTask: Task<Void, Never>?
+    @State private var focusTask: Task<Void, Never>?
     @State private var overlay: Overlay?
     @State private var guideFocusToken = 0
     /// The now/next banner shown after a zap while the controls are hidden.
@@ -112,13 +113,16 @@ struct LivePlayerView: View {
         }
         .onPlayPauseCommand { model.togglePlayPause(); showControls() }
         .onAppear {
+            LiveTVOnAir.shared.playerOpen = true
             model.start()
-            focus = .playPause
+            moveFocus(to: .playPause)
             scheduleHide()
             updateConnections()
         }
         .onDisappear {
+            LiveTVOnAir.shared.playerOpen = false
             hideTask?.cancel()
+            focusTask?.cancel()
             bannerTask?.cancel()
             healthNoticeTask?.cancel()
             connections.stop()
@@ -200,11 +204,33 @@ struct LivePlayerView: View {
     }
 
     /// Focus moves after the update that enables its target has landed.
+    ///
+    /// The controls are switched on in the same update that switches the
+    /// catcher off, and the focus engine can refuse a target that isn't
+    /// enabled yet: a single attempt sometimes landed nowhere, leaving no
+    /// focus at all (the controls showed but nothing could be moved or
+    /// pressed). So it tries again until focus is where it belongs, for
+    /// about a second at most, and stops as soon as the user has moved it.
     private func moveFocus(to target: Control) {
-        Task { @MainActor in
-            await Task.yield()
-            focus = target
+        focusTask?.cancel()
+        focusTask = Task { @MainActor in
+            for wait in Self.focusRetries {
+                if wait == 0 { await Task.yield() } else { try? await Task.sleep(nanoseconds: wait * 1_000_000) }
+                guard !Task.isCancelled, overlay == nil else { return }
+                if Self.focusSettled(focus, target: target) { return }
+                focus = target
+            }
         }
+    }
+
+    /// Milliseconds before each attempt (0: the next run-loop turn).
+    static let focusRetries: [UInt64] = [0, 40, 100, 200, 350, 600]
+
+    /// Focus is in the right place for `target`: on the catcher while the
+    /// controls are hidden, on any control while they show.
+    nonisolated static func focusSettled(_ focus: Control?, target: Control) -> Bool {
+        guard let focus else { return false }
+        return target == .catcher ? focus == .catcher : focus != .catcher
     }
 
     // MARK: Overlays
@@ -485,6 +511,8 @@ struct LivePlayerView: View {
             }
         }
         .focusSection()
+        // Focus entering the row without a target of its own lands on Play/Pause.
+        .defaultFocus($focus, .playPause)
     }
 
     private var previousLabel: String {
@@ -635,7 +663,7 @@ struct LivePlayerView: View {
 
     private func showControls() {
         if model.controlsVisible {
-            focus = .playPause
+            moveFocus(to: .playPause)
         } else {
             model.controlsVisible = true // focus follows in onChange
         }

@@ -219,13 +219,11 @@ final class LiveTVTheme: @unchecked Sendable {
     }
 
     /// A programme cell's fill when programme colours tint the whole cell.
+    /// The same whether the programme has ended, is on or is still to come:
+    /// a cell not in focus looks the same wherever it sits on the timeline.
     func genreFill(_ genre: LiveTVGenre, status: LiveTVGuideLayout.Status) -> Color? {
         guard genreColours == .tint, let color = LiveTVGenreStyle.color(genre) else { return nil }
-        switch status {
-        case .past: return color.opacity(0.14)
-        case .live: return color.opacity(0.32)
-        case .upcoming: return color.opacity(0.22)
-        }
+        return color.opacity(0.24)
     }
 }
 

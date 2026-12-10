@@ -48,6 +48,81 @@ struct LiveTVGuideView: View {
     @State private var notice: String?
     @State private var noticeTask: Task<Void, Never>?
 
+    /// A focus move that waits for its target to be enabled (see `moveFocus`).
+    @State private var focusTask: Task<Void, Never>?
+    /// Puts focus back when it has gone nowhere (see `rescueFocus`).
+    @State private var rescueTask: Task<Void, Never>?
+    /// Where focus last was, for `rescueFocus`.
+    @State private var lastFocus: LiveTVGuideFocus?
+    /// `isTopMenuFocused` and `isCovered` as they are now, for the tasks
+    /// above (a task holds a copy of the view, with the values it had).
+    @State private var live = LiveFlags()
+    struct LiveFlags: Equatable { var topMenu = false; var covered = false }
+
+    /// Moves focus to `target`, trying again until it lands.
+    ///
+    /// A target that is being switched on in the same update (the groups
+    /// list as the guide goes back to it, a row that has just been drawn)
+    /// can refuse focus on the first try, which left focus where it was:
+    /// Back had to be pressed twice to reach the groups. It tries again for
+    /// about a second, and stops as soon as focus is on that kind of item
+    /// (the user may already have moved on from it).
+    private func moveFocus(to target: LiveTVGuideFocus) {
+        focusTask?.cancel()
+        focus = target
+        focusTask = Task { @MainActor in
+            for wait in [0, 40, 100, 200, 350, 600] as [UInt64] {
+                if wait == 0 { await Task.yield() } else { try? await Task.sleep(nanoseconds: wait * 1_000_000) }
+                guard !Task.isCancelled, !live.topMenu else { return }
+                if let focus, Self.sameKind(focus, target) { return }
+                focus = target
+            }
+        }
+    }
+
+    nonisolated static func sameKind(_ a: LiveTVGuideFocus, _ b: LiveTVGuideFocus) -> Bool {
+        switch (a, b) {
+        case (.category, .category), (.channel, .channel), (.cell, .cell), (.toolbar, .toolbar), (.hero, .hero): return true
+        default: return false
+        }
+    }
+
+    /// Back, or the ‹ group button: the groups list, on the selected group.
+    private func showGroups() {
+        model.mode = .sidebar
+        guard let id = model.selectedCategoryID ?? model.categories.first?.id else { return }
+        moveFocus(to: .category(id))
+    }
+
+    /// Nothing over the guide that holds focus of its own.
+    private var ownsFocus: Bool {
+        !live.covered && !live.topMenu && scenePhase == .active && held == nil && !showMore && !showFilter
+            && !showAccounts && !showSearch && catchUpChannel == nil && renameChannel == nil && groupChannel == nil
+            && newGroupChannel == nil && pinCategory == nil && LiveTVReminders.shared.due == nil
+    }
+
+    /// Focus went nowhere (a row it was on was redrawn away, a button it was
+    /// on was switched off): after a moment, if it is still nowhere and
+    /// nothing else has it, it goes back to where it was, or to the group or
+    /// the programme on now.
+    private func rescueFocus() {
+        rescueTask?.cancel()
+        rescueTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled, focus == nil, ownsFocus else { return }
+            let fallback: LiveTVGuideFocus
+            if isGrid, let channel = model.heroChannel ?? model.channels.first {
+                fallback = .cell(model.entryCell(on: channel))
+            } else {
+                fallback = .category(model.selectedCategoryID ?? model.categories.first?.id ?? "")
+            }
+            focus = lastFocus ?? fallback
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled, focus == nil, ownsFocus else { return }
+            moveFocus(to: fallback)
+        }
+    }
+
     private func showNotice(_ text: String) {
         noticeTask?.cancel()
         notice = text
@@ -113,6 +188,7 @@ struct LiveTVGuideView: View {
             grid
             emptyState
             fades
+            syncToast
             if let notice {
                 Label(notice, systemImage: "star.fill")
                     .font(.liveTV(22, .semibold))
@@ -131,17 +207,32 @@ struct LiveTVGuideView: View {
                 .allowsHitTesting(false)
         }
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: notice)
+        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: monitor.activity(model.source.accountID) != nil)
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
         .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.sidebarDuration), value: model.mode)
-        .onChange(of: focus) { _, new in model.focusMoved(to: new) }
+        .onChange(of: focus) { _, new in
+            model.focusMoved(to: new)
+            if let new { lastFocus = new; rescueTask?.cancel() } else { rescueFocus() }
+        }
         .onChange(of: previewKey) { _, _ in preview.show(previewChannel) }
-        .onAppear { preview.show(previewChannel) }
-        .onDisappear { preview.stop(releasingEngine: true) }
+        .onAppear {
+            preview.show(previewChannel)
+            live = LiveFlags(topMenu: isTopMenuFocused, covered: isCovered)
+        }
+        .onChange(of: LiveFlags(topMenu: isTopMenuFocused, covered: isCovered)) { _, flags in
+            live = flags
+            if flags.topMenu || flags.covered { focusTask?.cancel(); rescueTask?.cancel() }
+        }
+        .onDisappear {
+            preview.stop(releasingEngine: true)
+            focusTask?.cancel()
+            rescueTask?.cancel()
+        }
         .onChange(of: model.focusRequest) { _, request in
             // Never pull focus out of the top bar.
             guard let request, !isTopMenuFocused else { return }
-            focus = request.target
+            moveFocus(to: request.target)
         }
         .fullScreenCover(item: $pinCategory) { category in
             LiveTVPINView(mode: .verify) { unlocked in
@@ -194,9 +285,10 @@ struct LiveTVGuideView: View {
             Button(LiveTVText.string("livetv.group.new", "New group…")) { newGroupChannel = channel }
         }
         .onExitCommand {
-            if isGrid {
-                model.mode = .sidebar
-                if let id = model.selectedCategoryID { focus = .category(id) }
+            // In the guide (or on its toolbar or hero), Back goes straight to
+            // the groups; from the groups, to the top bar.
+            if isGrid || !Self.isCategory(focus) {
+                showGroups()
             } else {
                 onTopMenuFocusRequest?()
             }
@@ -213,9 +305,13 @@ struct LiveTVGuideView: View {
             guard !isTopMenuFocused else { return }
             await Task.yield()
             guard !Task.isCancelled, !isTopMenuFocused else { return }
-            model.mode = .sidebar
-            focus = .category(model.selectedCategoryID ?? model.categories.first?.id ?? "")
+            showGroups()
         }
+    }
+
+    nonisolated static func isCategory(_ focus: LiveTVGuideFocus?) -> Bool {
+        if case .category = focus { return true }
+        return false
     }
 
     // MARK: Background
@@ -258,6 +354,12 @@ struct LiveTVGuideView: View {
                 .frame(width: 1920, height: 64, alignment: .leading)
                 .contentShape(Rectangle())
                 .focusSection()
+                // The page's top edge: Up goes to the Live TV tab itself. Left
+                // to the focus engine, it went to whichever tab was straight
+                // above (Series), which opened that tab's menu over the guide.
+                .onMoveCommand { direction in
+                    if direction == .up, !isOverlay { onTopMenuFocusRequest?() }
+                }
                 .padding(.top, G.heroTop + G.heroHeight - 64)
         }
         .confirmationDialog(LiveTVText.more, isPresented: $showMore) {
@@ -319,8 +421,7 @@ struct LiveTVGuideView: View {
     private var toolbar: some View {
         HStack(spacing: 12) {
             Button {
-                model.mode = .sidebar
-                if let id = model.selectedCategoryID { focus = .category(id) }
+                showGroups()
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "chevron.left").font(.system(size: 18, weight: .bold))
@@ -345,12 +446,10 @@ struct LiveTVGuideView: View {
 
             Spacer()
 
-            if let activity = monitor.activity(model.source.accountID) {
-                syncStatus(activity)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-            } else if let notice = model.accountNotice {
+            // (A sync's progress is a toast in the corner, `syncToast`: in
+            // the toolbar it pushed the buttons along as it came and went.)
+            if let notice = model.accountNotice {
                 noticePill(notice)
-                    .transition(.opacity)
             }
 
             if showsAccountSwitcher {
@@ -407,7 +506,6 @@ struct LiveTVGuideView: View {
         .frame(width: 1920, height: G.toolbarHeight)
         .padding(.top, G.toolbarTop)
         .focusSection()
-        .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: monitor.activity(model.source.accountID))
         // Up from the toolbar always reaches the hero's buttons (Watch, ★, ⋯),
         // even where the focus engine finds nothing straight above.
         .onMoveCommand { direction in
@@ -548,21 +646,38 @@ struct LiveTVGuideView: View {
         }
     }
 
-    /// "Updating channels…" / "Loading TV guide · 40%" while a sync runs.
-    private func syncStatus(_ activity: LiveTVSyncActivity) -> some View {
-        HStack(spacing: 10) {
-            ProgressView().tint(.white).scaleEffect(0.7)
-            Text(activity.text)
-                .font(.liveTV(19, .medium))
-                .monospacedDigit()
-                .lineLimit(1)
+    /// "Updating channels…" / "Loading TV guide · 40%" while a sync runs: a
+    /// toast in the bottom-right corner, over the guide and outside its
+    /// layout, so nothing moves when it comes and goes. Only its arrival and
+    /// departure fade; the figures change in place, without a cross-fade
+    /// between old and new (which made them hard to read).
+    @ViewBuilder
+    private var syncToast: some View {
+        if let activity = monitor.activity(model.source.accountID) {
+            HStack(spacing: 14) {
+                ProgressView().tint(.white).scaleEffect(0.75)
+                Text(activity.text)
+                    .font(.liveTV(20, .semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .contentTransition(.identity)
+                    .transaction { $0.animation = nil }
+            }
+            .foregroundStyle(.white)
+            .padding(.leading, 18)
+            .padding(.trailing, 26)
+            .frame(height: 60)
+            .background(Capsule().fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.92)))
+            .overlay(Capsule().strokeBorder(LiveTVTokens.Color.white(0.1), lineWidth: 1))
+            .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+            .padding(.trailing, G.pageMargin)
+            .padding(.bottom, 56)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .transition(.opacity.combined(with: .offset(y: 24)))
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .combine)
+            .zIndex(20)
         }
-        .foregroundStyle(LiveTVTokens.Color.white(0.8))
-        .padding(.horizontal, 18)
-        .frame(height: G.toolbarHeight)
-        .background(Capsule().fill(LiveTVTokens.Color.white(0.07)))
-        .layoutPriority(-1)
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: Empty state
@@ -572,16 +687,24 @@ struct LiveTVGuideView: View {
     private var emptyState: some View {
         if model.channels.isEmpty, !model.isLoading {
             let syncing = monitor.activity(model.source.accountID) != nil
+            // A card in the middle of the space the rows would fill, wrapping
+            // onto a second line rather than running off the edge.
             VStack(spacing: 14) {
                 if syncing { ProgressView().tint(.white) }
                 Text(emptyMessage(syncing: syncing))
                     .font(.liveTV(24, .medium))
-                    .foregroundStyle(LiveTVTokens.Color.white(0.7))
+                    .foregroundStyle(LiveTVTokens.Color.white(0.8))
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 1920 - G.sidebarGridLeft - G.pageMargin, height: 1080 - G.gridTop - 160)
+            .frame(maxWidth: 640)
+            .padding(.horizontal, 40)
+            .padding(.vertical, 30)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LiveTVTokens.Color.white(0.06)))
+            .frame(width: 1920 - G.sidebarGridLeft - G.pageMargin - G.rightFadeWidth,
+                   height: 1080 - G.gridTop - G.rulerHeight - 120)
             .padding(.leading, G.sidebarGridLeft)
-            .padding(.top, G.gridTop)
+            .padding(.top, G.gridTop + G.rulerHeight)
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
         }

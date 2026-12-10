@@ -3,6 +3,13 @@ import SwiftUI
 
 /// The programme grid: time ruler, red now-line, and one row per channel.
 ///
+/// The now-line is drawn by each row, behind its programmes, plus a short
+/// stem under the ruler's time: it scrolls with the cells in the same
+/// animation (as one line over the whole grid it moved on its own and lagged
+/// or overshot them), it stops where the rows stop (it ran through "No
+/// favourites yet" and down empty space), and a focused programme covers it
+/// rather than having it cut through its title.
+///
 /// Native focus graph (docs/tvos-focus.md): every programme is a real
 /// button, rows sit in a lazy stack, and each row renders only the cells
 /// near the visible time window (plus a lead on both sides, so the focus
@@ -45,9 +52,9 @@ struct LiveTVEPGGrid: View, Equatable {
                 ruler
                     .frame(height: G.rulerHeight)
                     .padding(.leading, trackOffset)
+                    .zIndex(1)
                 rows
             }
-            nowLine
         }
         .frame(width: width, alignment: .topLeading)
     }
@@ -71,6 +78,12 @@ struct LiveTVEPGGrid: View, Equatable {
             if model.dayOffset == 0 {
                 let x = layout.x(for: model.now) - scroll
                 if x >= 0 && x <= trackWidth {
+                    // The stem from the time down to the first row.
+                    Rectangle()
+                        .fill(LiveTVTokens.Color.live)
+                        .frame(width: LiveTVGuideRow.nowLineWidth, height: G.rulerHeight - 20 + G.rowsTopGap)
+                        .alignmentGuide(.leading) { _ in -(x - LiveTVGuideRow.nowLineWidth / 2) }
+                        .alignmentGuide(.top) { _ in -20 }
                     Text(verbatim: LiveTVGuideFormat.clock(model.now))
                         .font(.liveTV(17, .bold))
                         .foregroundStyle(.white)
@@ -86,32 +99,11 @@ struct LiveTVEPGGrid: View, Equatable {
             }
         }
         .frame(width: trackWidth, height: G.rulerHeight, alignment: .topLeading)
-        // A rectangle clip 40 pt wider and 10 pt taller than the ruler.
-        .padding(.horizontal, 40).padding(.vertical, 10)
+        // A rectangle clip 40 pt wider and 14 pt taller than the ruler.
+        .padding(.horizontal, 40).padding(.vertical, 14)
         .clipped()
-        .padding(.horizontal, -40).padding(.vertical, -10)
+        .padding(.horizontal, -40).padding(.vertical, -14)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: scroll)
-    }
-
-    // MARK: Now line
-
-    @ViewBuilder
-    private var nowLine: some View {
-        if model.dayOffset == 0 {
-            let x = model.layout.x(for: model.now) - model.scrollX
-            if x >= 0 && x <= trackWidth {
-                Rectangle()
-                    .fill(LiveTVTokens.Color.live)
-                    .frame(width: 2)
-                    .shadow(color: LiveTVTokens.Color.live, radius: 6)
-                    .padding(.top, 36)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.leading, trackOffset + x - 1)
-                    .allowsHitTesting(false)
-                    .zIndex(5)
-                    .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: model.scrollX)
-            }
-        }
     }
 
     // MARK: Rows
@@ -162,6 +154,7 @@ struct LiveTVGuideRow: View, Equatable {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
+    static let nowLineWidth: CGFloat = 3
 
     static func == (a: Self, b: Self) -> Bool {
         a.model === b.model && a.channel == b.channel && a.isActive == b.isActive
@@ -230,7 +223,19 @@ struct LiveTVGuideRow: View, Equatable {
         let from = layout.date(atX: scroll - 600)
         let to = layout.date(atX: scroll + trackWidth + 1_200)
         let programmes = model.programmes(for: channel).filter { $0.stop > from && $0.start < to }
+        let nowX = layout.x(for: now) - scroll
         return ZStack(alignment: .topLeading) {
+            // This row's piece of the now-line, behind the cells; it also
+            // spans the gap above the row, so the pieces join up.
+            if model.dayOffset == 0, nowX >= 0, nowX <= trackWidth {
+                Rectangle()
+                    .fill(LiveTVTokens.Color.live)
+                    .frame(width: Self.nowLineWidth, height: G.rowHeight + G.rowGap)
+                    .alignmentGuide(.leading) { _ in -(nowX - Self.nowLineWidth / 2) }
+                    .alignmentGuide(.top) { _ in G.rowGap }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             if programmes.isEmpty {
                 placeholderCell(layout: layout, loaded: loaded)
             }
@@ -271,7 +276,7 @@ struct LiveTVGuideRow: View, Equatable {
                     : LiveTVGuideFormat.range(p.start, p.stop),
                 continues: continues,
                 progress: status == .live ? LiveTVGuideLayout.progress(start: p.start, stop: p.stop, now: now) : nil,
-                isPast: status == .past,
+                isPast: false,
                 accent: theme.genreBar(p.genre),
                 reminded: status == .upcoming && LiveTVReminders.shared.isSet(
                     accountID: channel.accountID, streamID: channel.streamID, start: p.start),
@@ -358,7 +363,8 @@ struct LiveTVProgrammeCellLabel: View {
     }
 }
 
-/// The inset progress bar of an airing cell; dark on a focused (white) cell.
+/// The inset progress bar of an airing cell, shown only while it is focused
+/// (the hero above shows it too): unfocused, every cell looks the same.
 struct LiveTVCellProgress: View {
     var fraction: Double
     @Environment(\.isFocused) private var isFocused
@@ -366,14 +372,18 @@ struct LiveTVCellProgress: View {
     var body: some View {
         LiveTVProgressBar(
             fraction: fraction, height: 4,
-            track: isFocused ? Color.black.opacity(0.12) : LiveTVTokens.Color.white(0.18),
-            fill: isFocused ? Color.liveTVSelectionText : .white
+            track: Color.black.opacity(0.12),
+            fill: Color.liveTVSelectionText
         )
+        .opacity(isFocused ? 1 : 0)
     }
 }
 
-/// Programme cell: past 3.5% fill with 55% text, live 11%, upcoming 6%;
-/// focused white with dark text, scale 1.045 and a soft lift.
+/// Programme cell: one look for every cell not in focus, whether it has
+/// ended, is on or is still to come (it used to change with the time: dimmer
+/// to the left of now, brighter with a progress bar at now, which read as
+/// cells changing state as the guide scrolled); focused, the selection
+/// colour with dark text, scale 1.045 and a soft lift.
 struct LiveTVCellStyle: ButtonStyle {
     var status: LiveTVGuideLayout.Status
     /// Where the focus lift grows from: the leading edge for a programme that
@@ -381,6 +391,8 @@ struct LiveTVCellStyle: ButtonStyle {
     var anchor: UnitPoint = .center
     /// The genre's fill when programme colours tint whole cells.
     var genreFill: Color? = nil
+    /// Every unfocused cell's fill (of the theme's surface colour).
+    static let restingFill: Double = 0.08
 
     func makeBody(configuration: Configuration) -> some View {
         StyledBody(configuration: configuration, status: status, anchor: anchor, genreFill: genreFill)
@@ -416,18 +428,11 @@ struct LiveTVCellStyle: ButtonStyle {
 
         /// Unfocused (focused, the selection draws).
         private var fill: Color {
-            if let genreFill { return genreFill }
-            let theme = LiveTVTheme.shared
-            switch status {
-            case .past: return theme.surface(0.035)
-            case .live: return theme.surface(0.11)
-            case .upcoming: return theme.surface(0.06)
-            }
+            genreFill ?? LiveTVTheme.shared.surface(LiveTVCellStyle.restingFill)
         }
 
         private var foreground: Color {
-            if isFocused { return .liveTVSelectionText }
-            return status == .past ? LiveTVTokens.Color.white(0.55) : .white
+            isFocused ? .liveTVSelectionText : .white
         }
     }
 }

@@ -24,18 +24,35 @@ extension LiveTVText {
     static var tabResource: LocalizedStringResource { resource("livetv.tab", "Live TV") }
 }
 
-/// The small red live dot before "Live TV" in the top bar (10 pt, 10 pt gap).
+/// Whether a live picture is playing: the guide's preview tile, or the
+/// full-screen player.
+@MainActor
+@Observable
+final class LiveTVOnAir {
+    static let shared = LiveTVOnAir()
+    var previewPlaying = false
+    var playerOpen = false
+    var isLive: Bool { previewPlaying || playerOpen }
+}
+
+/// The small red live dot before "Live TV" in the top bar (10 pt, 10 pt
+/// gap), shown only while a live picture is playing (the guide's preview,
+/// or the player), so it means "on air" rather than being decoration.
 struct LiveTVTabDot: ViewModifier {
     let root: TVRootDestination
+    @Environment(.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         if root == .liveTV {
-            HStack(spacing: 10) {
+            let live = LiveTVOnAir.shared.isLive
+            HStack(spacing: live ? 10 : 0) {
                 Circle()
                     .fill(LiveTVTokens.Color.live)
-                    .frame(width: 10, height: 10)
+                    .frame(width: live ? 10 : 0, height: 10)
+                    .opacity(live ? 1 : 0)
                 content
             }
+            .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: live)
         } else {
             content
         }

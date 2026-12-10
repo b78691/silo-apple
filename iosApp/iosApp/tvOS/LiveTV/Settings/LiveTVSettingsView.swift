@@ -43,7 +43,15 @@ struct LiveTVSettingsView: View {
 
             title.padding(.leading, 88).padding(.top, 160)
             sections.padding(.leading, 88).padding(.top, 252)
-            detail.frame(width: 1920 - 668 - 88).padding(.leading, 668).padding(.top, 252)
+            detail
+                .frame(width: 1920 - 668 - 88, height: 1080 - 252, alignment: .top)
+                // Scrolled content stops just above the pane instead of going
+                // up under the title and Silo's top bar (Movies, Series…).
+                // Room is left around it for a focused row's lift.
+                .padding(.horizontal, 30).padding(.top, 20)
+                .clipped()
+                .padding(.horizontal, -30).padding(.top, -20)
+                .padding(.leading, 668).padding(.top, 252)
 
             LinearGradient(colors: [LiveTVTokens.Color.backgroundBottom.opacity(0), LiveTVTokens.Color.backgroundBottom],
                            startPoint: .top, endPoint: .bottom)
@@ -76,6 +84,8 @@ struct LiveTVSettingsView: View {
             ForEach(choice?.options ?? [], id: \.label) { option in
                 Button(option.label) { option.apply(); model.changed() }
             }
+        } message: {
+            if let message = choice?.message { Text(message) }
         }
         .confirmationDialog(LiveTVText.string("livetv.settings.removeTitle", "Remove this account?"),
                             isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }),
@@ -441,17 +451,32 @@ struct LiveTVSettingsView: View {
 
     private func infoRow(_ row: Row, value: String) -> some View {
         HStack(spacing: 24) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.label).font(.liveTV(22, .medium))
-                if let sub = row.sub { Text(sub).font(.liveTV(16)).opacity(0.6) }
-            }
-            .padding(.vertical, 12)
+            rowLabel(row)
             Spacer(minLength: 12)
-            Text(value).font(.liveTV(21)).lineLimit(1).opacity(0.6)
+            rowValue(value).opacity(0.6).layoutPriority(1)
         }
         .padding(.horizontal, 24)
         .frame(minHeight: 64)
         .accessibilityElement(children: .combine)
+    }
+
+    /// A row's name and its explanation; the explanation wraps rather than
+    /// pushing the value off the row.
+    private func rowLabel(_ row: Row) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.label).font(.liveTV(22, .medium)).lineLimit(1).minimumScaleFactor(0.85)
+            if let sub = row.sub {
+                Text(sub).font(.liveTV(16)).opacity(0.6).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 12)
+    }
+
+    /// A row's value, in full: it takes the width it needs (shrinking a
+    /// little before it would be cut) and the label gives way.
+    private func rowValue(_ value: String) -> some View {
+        Text(value).font(.liveTV(21)).lineLimit(1).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 520, alignment: .trailing)
     }
 
     private func buttonRow(_ row: Row) -> some View {
@@ -463,23 +488,20 @@ struct LiveTVSettingsView: View {
             }
         } label: {
             HStack(spacing: 24) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.label).font(.liveTV(22, .medium))
-                    if let sub = row.sub { Text(sub).font(.liveTV(16)).opacity(0.6) }
-                }
-                .padding(.vertical, 12)
+                rowLabel(row)
                 Spacer(minLength: 12)
                 switch row.kind {
                 case .toggle(let on, _):
                     LiveTVSwitch(isOn: on)
                 case .value(let value, _):
                     HStack(spacing: 10) {
-                        Text(value).font(.liveTV(21)).lineLimit(1)
+                        rowValue(value)
                         Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold))
                     }
                     .opacity(0.72)
+                    .layoutPriority(1)
                 case .info(let value):
-                    Text(value).font(.liveTV(21)).lineLimit(1).opacity(0.6)
+                    rowValue(value).opacity(0.6).layoutPriority(1)
                 }
             }
             .padding(.horizontal, 24)
@@ -648,11 +670,12 @@ struct LiveTVSettingsView: View {
                         sub: t("livetv.settings.streamFormatSub", "MPEG-TS has the shortest delay behind live; a channel that only plays as HLS switches by itself"),
                         kind: .value(s.streamFormat == .hls ? "HLS (.m3u8)" : "MPEG-TS (.ts)") { choice = .format(s) }),
                     Row(id: "buffer", label: t("livetv.settings.buffer", "Buffer size"),
+                        sub: t("livetv.settings.bufferSub", "Seconds of video kept ready: Normal ≈ 4–6 s behind live, Large 18 s+ and steadier"),
                         kind: .value(s.largeBuffer ? t("livetv.settings.large", "Large") : t("livetv.settings.normal", "Normal")) {
                             choice = .buffer(s)
                         }),
                     Row(id: "netBuffer", label: t("livetv.settings.networkBuffer", "Network buffer"),
-                        sub: t("livetv.settings.networkBufferSub", "Plays a little behind live to ride out a slow connection"),
+                        sub: t("livetv.settings.networkBufferSub", "Keeps the picture at least this many seconds behind live, to play through short drops"),
                         kind: .value(Self.secondsLabel(s.networkBufferSeconds)) { choice = .networkBuffer(s) }),
                     Row(id: "reconnect", label: t("livetv.settings.reconnect", "Auto-reconnect"),
                         sub: t("livetv.settings.reconnectSub", "Retry if the stream drops"),
@@ -725,6 +748,8 @@ struct LiveTVChoice {
     struct Option { var label: String; var apply: () -> Void }
     var title: String
     var options: [Option]
+    /// What the choice means in practice, shown above the options.
+    var message: String? = nil
 
     static func userAgent(_ s: LiveTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.userAgent", "User agent"), options: [
@@ -775,14 +800,37 @@ struct LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.networkBuffer", "Network buffer"),
                      options: LiveTVSettings.networkBufferChoices.map { seconds in
                          Option(label: LiveTVSettingsView.secondsLabel(seconds)) { s.networkBufferSeconds = seconds }
-                     })
+                     },
+                     message: LiveTVText.string("livetv.settings.networkBufferInfo", """
+                     Seconds of video, not megabytes. The picture is kept at least this many seconds behind live, \
+                     so a short drop in the connection is played through from what's already downloaded instead of stopping. \
+                     Channels also take about that long to start.
+
+                     0 seconds (off): no extra delay, the lowest delay behind live. \
+                     With Buffer size on Large (18 seconds or more already), 3, 5 or 10 seconds change nothing.
+                     """))
     }
 
     static func buffer(_ s: LiveTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.buffer", "Buffer size"), options: [
-            Option(label: LiveTVText.string("livetv.settings.normal", "Normal")) { s.largeBuffer = false },
-            Option(label: LiveTVText.string("livetv.settings.large", "Large")) { s.largeBuffer = true },
-        ])
+            Option(label: LiveTVText.string("livetv.settings.normalLong", "Normal: about 4–6 seconds behind live")) {
+                s.largeBuffer = false
+            },
+            Option(label: LiveTVText.string("livetv.settings.largeLong", "Large: 18 seconds or more behind live")) {
+                s.largeBuffer = true
+            },
+        ], message: LiveTVText.string("livetv.settings.bufferInfo", """
+        Measured in seconds of video, not megabytes: how much of the stream the player keeps downloaded ahead of \
+        what you see.
+
+        Normal (default): the stream is cut at every keyframe, about every 1–2 seconds, and plays about three of \
+        those pieces behind the provider. Channels start in a second or two and you're close to live, but a \
+        connection that stalls for longer than a few seconds makes the picture stop and buffer.
+
+        Large: pieces of about 4–6 seconds with at least 18 seconds held in hand. Channels take a few seconds \
+        longer to start and you're 18 seconds or more behind live, but the connection can stall for that long \
+        before the picture stops. Try it if a channel keeps buffering.
+        """))
     }
 
     static func startup(_ s: LiveTVSettings) -> LiveTVChoice {

@@ -24,7 +24,9 @@ import os
 @Observable
 final class LiveTVGuidePreview {
     /// The stream whose picture is on screen (its first frame has arrived).
-    private(set) var playingStreamID: Int?
+    private(set) var playingStreamID: Int? {
+        didSet { LiveTVOnAir.shared.previewPlaying = playingStreamID != nil }
+    }
 
     /// How long focus rests on a channel before its picture starts.
     static let restDelay: UInt64 = 900_000_000
