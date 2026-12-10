@@ -102,7 +102,7 @@ final class SportsCenter {
                 if let hit = await cache.cached(league: league, day: day) { byKey["\(league.rawValue)|\(day)"] = hit }
             }
         }
-        publish(byKey.values.flatMap { $0.fixtures })
+        publish(Self.freshestFirst(byKey.values))
 
         // 2. Stale days from ESPN, four at a time.
         let stale = SportsLeague.allCases.flatMap { league in
@@ -130,11 +130,20 @@ final class SportsCenter {
             }
         }
         if failures > 0 { Self.logger.info("Sports: \(failures) scoreboard request(s) failed") }
-        publish(byKey.values.flatMap { $0.fixtures })
+        publish(Self.freshestFirst(byKey.values))
         failed = fixtures.isEmpty && failures > 0
 
         // 3. Channels from the guide.
         await matchIfNeeded(force: force)
+    }
+
+    /// Every cached day's fixtures, the most recently fetched day first: a
+    /// Formula 1 weekend comes back for each day it has a session, so the
+    /// same session can be in two days, and the newer copy must win.
+    nonisolated static func freshestFirst(
+        _ days: Dictionary<String, (fixtures: [SportsFixture], fetchedAt: Date)>.Values
+    ) -> [SportsFixture] {
+        days.sorted { $0.fetchedAt > $1.fetchedAt }.flatMap { $0.fixtures }
     }
 
     private func publish(_ list: [SportsFixture]) {
@@ -247,6 +256,7 @@ final class SportsCenter {
         "fox", "tsn", "peacock", "nbc", "usa network", "optus", "stan", "kayo", "football", "futbol", "futebol",
         "calcio", "fussball", "laliga", "liga", "ligue", "bundesliga", "serie a", "eredivisie", "canal", "match",
         "arena", "ppv", "event", "basket", "nfl", "nhl", "redzone", "hockey", "ncaa", "college", "abc", "cbs",
+        "f1", "formula", "motor", "racing", "grand prix",
     ]
 
     nonisolated static func looksLikeSports(name: String, group: String?) -> Bool {

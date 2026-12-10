@@ -3,9 +3,10 @@ import Foundation
 
 /// The competitions the Sports hub follows, in the order its league row
 /// lists them: European football first (the Premier League and the
-/// Champions League leading), then the North American leagues.
+/// Champions League leading), Formula 1, then the North American leagues.
 enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
     case premierLeague, championsLeague, laLiga, serieA, bundesliga, ligue1, eredivisie
+    case formula1
     case nba, nfl, nhl, collegeBasketball
 
     var id: String { rawValue }
@@ -20,6 +21,7 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
         case .bundesliga: return "soccer/ger.1"
         case .ligue1: return "soccer/fra.1"
         case .eredivisie: return "soccer/ned.1"
+        case .formula1: return "racing/f1"
         case .nba: return "basketball/nba"
         case .nfl: return "football/nfl"
         case .nhl: return "hockey/nhl"
@@ -40,6 +42,9 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
     /// league. College ones are not ("Wildcats"); the school's name is.
     var nicknamesAreUnique: Bool { isNorthAmerican && self != .collegeBasketball }
 
+    /// Sessions of a race weekend, not two teams: see `SportsRace`.
+    var isMotorsport: Bool { self == .formula1 }
+
     var name: String {
         switch self {
         case .premierLeague: return LiveTVText.string("livetv.sports.league.pl", "Premier League")
@@ -49,6 +54,7 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
         case .bundesliga: return "Bundesliga"
         case .ligue1: return "Ligue 1"
         case .eredivisie: return "Eredivisie"
+        case .formula1: return "Formula 1"
         case .nba: return "NBA"
         case .nfl: return "NFL"
         case .nhl: return "NHL"
@@ -67,6 +73,7 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
         case .bundesliga: return ["bundesliga"]
         case .ligue1: return ["ligue 1", "ligue1"]
         case .eredivisie: return ["eredivisie"]
+        case .formula1: return ["formula 1", "formula one", "f1", "grand prix"]
         case .nba: return ["nba"]
         case .nfl: return ["nfl"]
         case .nhl: return ["nhl"]
@@ -105,13 +112,104 @@ struct SportsFixture: Codable, Hashable, Sendable, Identifiable {
     var homeScore: String?
     var awayScore: String?
     var venue: String?
+    /// A Formula 1 session: the Grand Prix, which session, and who leads.
+    /// `home` and `away` then both hold the Grand Prix (as a "team" with
+    /// the F1 mark), so code that only needs a colour or crest still works.
+    var race: SportsRace? = nil
 
     var isLive: Bool { state == .live }
     var hasScore: Bool { state == .live || state == .finished }
 
     /// "Arsenal v Chelsea" (football) or "Bucks @ Grizzlies" (North America).
     var title: String {
-        league.isNorthAmerican ? "\(away.shortName) @ \(home.shortName)" : "\(home.shortName) v \(away.shortName)"
+        if let race { return "\(race.grandPrix) · \(race.sessionName)" }
+        return league.isNorthAmerican ? "\(away.shortName) @ \(home.shortName)" : "\(home.shortName) v \(away.shortName)"
+    }
+}
+
+/// One session of a Formula 1 weekend.
+struct SportsRace: Codable, Hashable, Sendable {
+    /// "Monaco GP", "Abu Dhabi GP" (the title sponsor dropped).
+    var grandPrix: String
+    /// ESPN's session code: FP1, FP2, FP3, SS (sprint qualifying), SR
+    /// (sprint), Qual, Race.
+    var session: String
+    /// The top three so far or at the end ("M. Verstappen"), once it starts.
+    var leaders: [String] = []
+
+    var sessionName: String {
+        switch session.uppercased() {
+        case "FP1": return LiveTVText.string("livetv.sports.f1.fp1", "Practice 1")
+        case "FP2": return LiveTVText.string("livetv.sports.f1.fp2", "Practice 2")
+        case "FP3": return LiveTVText.string("livetv.sports.f1.fp3", "Practice 3")
+        case "SS", "SQ": return LiveTVText.string("livetv.sports.f1.sprintQualifying", "Sprint Qualifying")
+        case "SR", "SPRINT": return LiveTVText.string("livetv.sports.f1.sprint", "Sprint")
+        case "QUAL", "Q": return LiveTVText.string("livetv.sports.f1.qualifying", "Qualifying")
+        case "RACE": return LiveTVText.string("livetv.sports.f1.race", "Race")
+        default: return session
+        }
+    }
+
+    /// How guides name the session (normalised).
+    var guideWords: [String] {
+        switch session.uppercased() {
+        case "FP1": return ["practice 1", "first practice", "fp1"]
+        case "FP2": return ["practice 2", "second practice", "fp2"]
+        case "FP3": return ["practice 3", "third practice", "fp3"]
+        case "SS", "SQ": return ["sprint qualifying", "sprint shootout"]
+        case "SR", "SPRINT": return ["sprint"]
+        case "QUAL", "Q": return ["qualifying"]
+        default: return ["race"]
+        }
+    }
+
+    /// The Grand Prix without its title sponsor: ESPN writes "Etihad Airways
+    /// Abu Dhabi GP"; guides write "Abu Dhabi Grand Prix".
+    static func grandPrixName(_ espnShortName: String) -> String {
+        let name = espnShortName.trimmingCharacters(in: .whitespaces)
+        let lower = name.lowercased()
+        for place in places.sorted(by: { $0.count > $1.count }) where lower.hasSuffix("\(place.lowercased()) gp") {
+            return "\(place) GP"
+        }
+        return name
+    }
+
+    /// The race names on the calendar, as they come before "GP".
+    static let places = [
+        "Australian", "Chinese", "Japanese", "Bahrain", "Saudi Arabian", "Miami", "Emilia Romagna", "Monaco",
+        "Spanish", "Barcelona-Catalunya", "Canadian", "Austrian", "British", "Belgian", "Hungarian", "Dutch",
+        "Italian", "Madrid", "Azerbaijan", "Singapore", "United States", "Mexico City", "São Paulo", "Brazilian",
+        "Las Vegas", "Qatar", "Abu Dhabi", "Portuguese", "Turkish", "French", "German", "Russian",
+    ]
+
+    /// The F1 mark, standing in for both teams of a session.
+    static func team(grandPrix: String, city: String?) -> SportsTeam {
+        SportsTeam(id: "f1", name: grandPrix.replacingOccurrences(of: " GP", with: " Grand Prix"),
+                   shortName: grandPrix, abbreviation: "F1", location: city,
+                   colorHex: "e10600", alternateColorHex: "ffffff",
+                   logoURL: "https://a.espncdn.com/i/teamlogos/leagues/500/f1.png")
+    }
+}
+
+/// One line of a fixture on a card: a team and its score, or for a race
+/// the Grand Prix, then the session and who leads it.
+struct SportsFixtureLine: Hashable {
+    /// Its crest (none on a race's session line).
+    var team: SportsTeam?
+    var text: String
+    var trailing: String?
+}
+
+extension SportsFixture {
+    func lines(hideScores: Bool) -> [SportsFixtureLine] {
+        if let race {
+            let leader = hasScore && !hideScores ? race.leaders.first.map { "P1 \($0)" } : nil
+            return [SportsFixtureLine(team: home, text: race.grandPrix, trailing: nil),
+                    SportsFixtureLine(team: nil, text: race.sessionName, trailing: leader)]
+        }
+        let score = hasScore && !hideScores ? (homeScore ?? "0", awayScore ?? "0") : nil
+        return [SportsFixtureLine(team: home, text: home.shortName, trailing: score?.0),
+                SportsFixtureLine(team: away, text: away.shortName, trailing: score?.1)]
     }
 }
 

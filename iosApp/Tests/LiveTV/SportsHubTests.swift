@@ -81,10 +81,70 @@ final class SportsHubTests: XCTestCase {
         XCTAssertTrue(url.query?.contains("dates=20261213") == true)
     }
 
+    // MARK: Formula 1
+
+    func testFormula1WeekendBecomesOneFixturePerSession() throws {
+        // The shape of ESPN's racing/f1 scoreboard (checked 2026-12-10).
+        let json = """
+        {"events":[{"id":"600057451","date":"2026-12-04T09:30Z","shortName":"Etihad Airways Abu Dhabi GP",
+          "circuit":{"fullName":"Yas Marina Circuit","address":{"city":"Abu Dhabi"}},
+          "competitions":[
+            {"id":"401839146","date":"2026-12-05T14:00Z","type":{"abbreviation":"Qual"},
+             "status":{"type":{"name":"STATUS_FINAL","state":"post","completed":true,"shortDetail":"Final"}},
+             "competitors":[{"order":2,"athlete":{"displayName":"Kimi Antonelli","shortName":"K. Antonelli"}},
+                            {"order":1,"athlete":{"displayName":"Isack Hadjar","shortName":"I. Hadjar"}}]},
+            {"id":"401839147","date":"2026-12-06T13:00Z","type":{"abbreviation":"Race"},
+             "status":{"type":{"name":"STATUS_SCHEDULED","state":"pre","completed":false}},
+             "competitors":[]}]}]}
+        """
+        let sessions = try SportsScoreboardClient.parse(Data(json.utf8), league: .formula1)
+        XCTAssertEqual(sessions.count, 2)
+        let qualifying = sessions[0]
+        XCTAssertEqual(qualifying.id, "formula1:401839146")
+        XCTAssertEqual(qualifying.kickoff, ISO8601DateFormatter().date(from: "2026-12-05T14:00:00Z"))
+        XCTAssertEqual(qualifying.state, .finished)
+        XCTAssertEqual(qualifying.race?.grandPrix, "Abu Dhabi GP", "the title sponsor is dropped")
+        XCTAssertEqual(qualifying.race?.sessionName, "Qualifying")
+        XCTAssertEqual(qualifying.race?.leaders, ["I. Hadjar", "K. Antonelli"], "in finishing order")
+        XCTAssertEqual(qualifying.venue, "Yas Marina Circuit")
+        XCTAssertEqual(qualifying.title, "Abu Dhabi GP · Qualifying")
+        XCTAssertEqual(sessions[1].race?.leaders, [], "no order before it starts")
+
+        let lines = qualifying.lines(hideScores: false)
+        XCTAssertEqual(lines.map(\.text), ["Abu Dhabi GP", "Qualifying"])
+        XCTAssertEqual(lines[1].trailing, "P1 I. Hadjar")
+        XCTAssertNil(qualifying.lines(hideScores: true)[1].trailing, "Hide scores hides the result too")
+    }
+
+    func testGrandPrixNamesLoseTheirSponsor() {
+        XCTAssertEqual(SportsRace.grandPrixName("Qatar Airways Australian GP"), "Australian GP")
+        XCTAssertEqual(SportsRace.grandPrixName("Heineken Chinese GP"), "Chinese GP")
+        XCTAssertEqual(SportsRace.grandPrixName("Monaco GP"), "Monaco GP")
+        XCTAssertEqual(SportsRace.grandPrixName("Qatar GP"), "Qatar GP")
+        XCTAssertEqual(SportsRace.grandPrixName("Some New GP"), "Some New GP", "an unknown race keeps ESPN's name")
+    }
+
+    func testFormula1MatchesGuideListingsByPlaceAndSession() {
+        let start = ISO8601DateFormatter().date(from: "2026-06-07T13:00:00Z")!
+        let team = SportsRace.team(grandPrix: "Monaco GP", city: "Monte Carlo")
+        let race = SportsFixture(id: "formula1:1", league: .formula1, kickoff: start, home: team, away: team,
+                                 state: .scheduled, race: SportsRace(grandPrix: "Monaco GP", session: "Race"))
+        let prepared = SportsMatcher.prepare(race)
+        func listing(_ title: String, at offset: TimeInterval) -> LiveTVProgramme {
+            LiveTVProgramme(channelKey: "k", start: start.addingTimeInterval(offset),
+                            stop: start.addingTimeInterval(offset + 3 * 3600), title: title)
+        }
+        let live = listing("Formula 1: Monaco Grand Prix - Race", at: -30 * 60)
+        XCTAssertEqual(SportsMatcher.strength(of: live, text: SportsMatcher.text(of: live), for: prepared), .certain)
+        let qualifying = listing("Formula 1: Monaco Grand Prix - Qualifying", at: -30 * 60)
+        XCTAssertNil(SportsMatcher.strength(of: qualifying, text: SportsMatcher.text(of: qualifying), for: prepared),
+                     "another session on air at race time isn't the race")
+    }
+
     func testFootballFirstThenNorthAmerica() {
         XCTAssertEqual(SportsLeague.allCases.map(\.espnPath), [
             "soccer/eng.1", "soccer/uefa.champions", "soccer/esp.1", "soccer/ita.1", "soccer/ger.1", "soccer/fra.1",
-            "soccer/ned.1", "basketball/nba", "football/nfl", "hockey/nhl", "basketball/mens-college-basketball",
+            "soccer/ned.1", "racing/f1", "basketball/nba", "football/nfl", "hockey/nhl", "basketball/mens-college-basketball",
         ])
         XCTAssertEqual(Array(SportsLeague.allCases.prefix(2)), [.premierLeague, .championsLeague])
         XCTAssertEqual(SportsLeague.allCases.filter(\.isNorthAmerican), [.nba, .nfl, .nhl, .collegeBasketball])

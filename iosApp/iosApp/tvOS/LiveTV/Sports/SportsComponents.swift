@@ -123,7 +123,6 @@ struct SportsFixtureCardLabel: View {
     static let size = CGSize(width: 320, height: 206)
 
     var body: some View {
-        let score = SportsFormat.score(fixture, hidden: hideScores)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 SportsStatusLabel(fixture: fixture, size: 24)
@@ -133,8 +132,10 @@ struct SportsFixtureCardLabel: View {
             }
             .frame(height: 30)
             VStack(alignment: .leading, spacing: 8) {
-                teamRow(fixture.home, score?.home)
-                teamRow(fixture.away, score?.away)
+                ForEach(fixture.lines(hideScores: hideScores), id: \.self) { line in
+                    SportsFixtureLineView(line: line, crest: 36, font: .liveTV(22, .semibold),
+                                          trailingFont: .liveTV(24, .bold))
+                }
             }
             HStack(spacing: 10) {
                 if let best {
@@ -157,20 +158,59 @@ struct SportsFixtureCardLabel: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func teamRow(_ team: SportsTeam, _ score: String?) -> some View {
-        HStack(spacing: 12) {
-            SportsCrest(team: team, size: 36)
-            Text(team.shortName).font(.liveTV(22, .semibold)).lineLimit(1)
+}
+
+/// One line of a fixture (`SportsFixture.lines`): crest, name and score; for
+/// a race's session line a chequered flag, the session and the leader.
+struct SportsFixtureLineView: View {
+    var line: SportsFixtureLine
+    var crest: CGFloat
+    var font: Font
+    var trailingFont: Font
+
+    var body: some View {
+        HStack(spacing: crest * 0.33) {
+            if let team = line.team {
+                SportsCrest(team: team, size: crest)
+            } else {
+                Image(systemName: "flag.checkered")
+                    .font(.system(size: crest * 0.48, weight: .bold))
+                    .frame(width: crest, height: crest)
+                    .opacity(0.8)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: line.text).font(font).lineLimit(1)
             Spacer(minLength: 4)
-            if let score {
-                Text(verbatim: score).font(.liveTV(24, .bold).monospacedDigit())
+            if let trailing = line.trailing {
+                Text(verbatim: trailing).font(trailingFont.monospacedDigit()).lineLimit(1)
             }
         }
     }
 }
 
+/// A race session's top three ("1  M. Verstappen"), for the hero and Where
+/// to watch.
+struct SportsPodium: View {
+    var leaders: [String]
+    var size: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: size * 0.35) {
+            ForEach(Array(leaders.prefix(3).enumerated()), id: \.offset) { index, name in
+                HStack(spacing: size * 0.6) {
+                    Text(verbatim: "\(index + 1)").font(.liveTV(size, .heavy).monospacedDigit()).opacity(0.7)
+                        .frame(width: size * 0.9, alignment: .trailing)
+                    Text(verbatim: name).font(.liveTV(size, .bold)).lineLimit(1)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The scoreline over video in the player: both crests, the score (or
-/// "v" with scores hidden) and the clock.
+/// "v" with scores hidden) and the clock; for a race, the Grand Prix, the
+/// session and the leader.
 struct SportsScoreChip: View {
     var fixture: SportsFixture
     var hideScores: Bool
@@ -178,10 +218,18 @@ struct SportsScoreChip: View {
     var body: some View {
         let score = SportsFormat.score(fixture, hidden: hideScores)
         HStack(spacing: 14) {
-            SportsCrest(team: fixture.home, size: 36)
-            Text(verbatim: score.map { "\($0.home) – \($0.away)" } ?? "v")
-                .font(.liveTV(28, .heavy).monospacedDigit())
-            SportsCrest(team: fixture.away, size: 36)
+            if let race = fixture.race {
+                SportsCrest(team: fixture.home, size: 36)
+                Text(verbatim: "\(race.grandPrix) · \(race.sessionName)").font(.liveTV(24, .bold))
+                if !hideScores, let leader = race.leaders.first {
+                    Text(verbatim: "P1 \(leader)").font(.liveTV(22, .semibold)).opacity(0.85)
+                }
+            } else {
+                SportsCrest(team: fixture.home, size: 36)
+                Text(verbatim: score.map { "\($0.home) – \($0.away)" } ?? "v")
+                    .font(.liveTV(28, .heavy).monospacedDigit())
+                SportsCrest(team: fixture.away, size: 36)
+            }
             if let status = fixture.statusText {
                 HStack(spacing: 6) {
                     Circle().fill(LiveTVTokens.Color.live).frame(width: 8, height: 8)

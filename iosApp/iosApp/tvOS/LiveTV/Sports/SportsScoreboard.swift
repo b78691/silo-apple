@@ -52,22 +52,44 @@ struct SportsScoreboardClient: Sendable {
     private struct Event: Decodable {
         var id: String
         var date: String
+        var shortName: String?
         var competitions: [Competition]?
         var status: Status?
+        /// Formula 1: the track.
+        var circuit: Venue?
     }
 
     private struct Competition: Decodable {
+        var id: String?
+        /// Formula 1: each session has its own start.
+        var date: String?
+        var type: SessionType?
         var competitors: [Competitor]?
         var status: Status?
         var venue: Venue?
     }
 
-    private struct Venue: Decodable { var fullName: String? }
+    private struct SessionType: Decodable { var abbreviation: String? }
+
+    private struct Venue: Decodable {
+        var fullName: String?
+        var address: Address?
+    }
+
+    private struct Address: Decodable { var city: String? }
 
     private struct Competitor: Decodable {
         var homeAway: String?
         var score: String?
         var team: Team?
+        /// Formula 1: the driver and their place.
+        var order: Int?
+        var athlete: Athlete?
+    }
+
+    private struct Athlete: Decodable {
+        var displayName: String?
+        var shortName: String?
     }
 
     private struct Team: Decodable {
@@ -95,7 +117,48 @@ struct SportsScoreboardClient: Sendable {
 
     static func parse(_ data: Data, league: SportsLeague) throws -> [SportsFixture] {
         let feed = try JSONDecoder().decode(Feed.self, from: data)
+        if league.isMotorsport {
+            return (feed.events ?? []).flatMap { sessions(from: $0, league: league) }
+        }
         return (feed.events ?? []).compactMap { fixture(from: $0, league: league) }
+    }
+
+    private static func fixtureState(of statusType: StatusType?) -> SportsFixture.State {
+        switch statusType?.state {
+        case "in": return .live
+        case "post":
+            let name = statusType?.name ?? ""
+            return name.contains("POSTPONED") || name.contains("CANCELED") || name.contains("CANCELLED")
+                ? .postponed : .finished
+        default:
+            return (statusType?.name ?? "").contains("POSTPONED") ? .postponed : .scheduled
+        }
+    }
+
+    /// A Formula 1 weekend: one fixture per session (practice, sprint
+    /// qualifying, sprint, qualifying, race), each with its own start and the
+    /// top three once it starts. Both "teams" are the Grand Prix.
+    private static func sessions(from event: Event, league: SportsLeague) -> [SportsFixture] {
+        let grandPrix = SportsRace.grandPrixName(event.shortName ?? "Grand Prix")
+        let circuit = event.circuit ?? event.competitions?.first?.venue
+        let team = SportsRace.team(grandPrix: grandPrix, city: circuit?.address?.city)
+        return (event.competitions ?? []).compactMap { session in
+            guard let start = parseDate(session.date ?? event.date) else { return nil }
+            let code = session.type?.abbreviation ?? "Race"
+            let statusType = session.status?.type
+            let state = fixtureState(of: statusType)
+            let leaders = state == .live || state == .finished
+                ? (session.competitors ?? []).sorted { ($0.order ?? .max) < ($1.order ?? .max) }.prefix(3)
+                    .compactMap { $0.athlete?.shortName ?? $0.athlete?.displayName }
+                : []
+            return SportsFixture(
+                id: "\(league.rawValue):\(session.id ?? "\(event.id)-\(code)")", league: league, kickoff: start,
+                home: team, away: team, state: state,
+                statusText: state == .live ? statusType?.shortDetail : (state == .finished ? "Final" : nil),
+                homeScore: nil, awayScore: nil, venue: circuit?.fullName,
+                race: SportsRace(grandPrix: grandPrix, session: code, leaders: leaders)
+            )
+        }
     }
 
     private static func fixture(from event: Event, league: SportsLeague) -> SportsFixture? {
@@ -107,16 +170,7 @@ struct SportsScoreboardClient: Sendable {
               let home = team(homeSide.team), let away = team(awaySide.team)
         else { return nil }
         let statusType = (competition.status ?? event.status)?.type
-        let state: SportsFixture.State
-        switch statusType?.state {
-        case "in": state = .live
-        case "post":
-            let name = statusType?.name ?? ""
-            state = name.contains("POSTPONED") || name.contains("CANCELED") || name.contains("CANCELLED")
-                ? .postponed : .finished
-        default:
-            state = (statusType?.name ?? "").contains("POSTPONED") ? .postponed : .scheduled
-        }
+        let state = fixtureState(of: statusType)
         let hasScore = state == .live || state == .finished
         return SportsFixture(
             id: "\(league.rawValue):\(event.id)", league: league, kickoff: kickoff, home: home, away: away,

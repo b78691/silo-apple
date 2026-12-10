@@ -18,7 +18,7 @@ visual design, in every Live TV theme, is the "Silo Sports Hub" canvas. As built
 
 A Live TV screen that answers one question: **which game is on, and which of my channels shows it?**
 Scope: European football first (Premier League, Champions League, LaLiga, Serie A, Bundesliga,
-Ligue 1, Eredivisie), then the NBA, NFL, NHL and men's college basketball. The league row lists them
+Ligue 1, Eredivisie), Formula 1, then the NBA, NFL, NHL and men's college basketball. The league row lists them
 in that order (`SportsLeague.allCases`). Everything lives in `tvOS/LiveTV/Sports/**`;
 no upstream hook beyond what Live TV already has.
 
@@ -48,6 +48,7 @@ feature: the provider's XMLTV already lists the games, it just isn't joined up.
 | Bundesliga | `soccer/ger.1` |
 | Ligue 1 | `soccer/fra.1` |
 | Eredivisie | `soccer/ned.1` (`soccer/por.1` if Portugal instead) |
+| Formula 1 | `racing/f1`: one event per Grand Prix with a competition per session (FP1-3, SS sprint qualifying, SR sprint, Qual, Race), each with its own start and drivers by `order`. A date returns the weekend when it has a session that day. Each session is a fixture with `race` set; both "teams" are the Grand Prix with the F1 mark, and cards show the session and P1 (hidden with Hide scores). Guide listings match on the place ("Monaco Grand Prix") and the session word. |
 | NBA | `basketball/nba` |
 | NFL | `football/nfl` |
 | NHL | `hockey/nhl` |
@@ -94,7 +95,7 @@ country after it.
 
 ### The hub
 ```
- SPORTS               [All] PL  UCL  LaLiga  Serie A  Bundesliga  Ligue 1  Eredivisie  NBA  NFL  NHL  NCAAB ›  (scrolls)
+ SPORTS               [All] PL  UCL  LaLiga  Serie A  Bundesliga  Ligue 1  Eredivisie  F1  NBA  NFL  NHL  NCAAB ›  (scrolls)
  ┌──────────────── LIVE NOW (hero cards, team-colour gradient) ────────────────┐
  │  ARS  2 - 1  CHE   67'        ▶ Sky Sports Main Event  🇬🇧  +4 channels    │
  └──────────────────────────────────────────────────────────────────────────────┘

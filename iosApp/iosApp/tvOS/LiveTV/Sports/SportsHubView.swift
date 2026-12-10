@@ -266,22 +266,26 @@ struct SportsHubView: View {
                 }
             }
             Spacer(minLength: 0)
-            HStack(spacing: 0) {
-                HStack(spacing: 24) {
-                    SportsCrest(team: fixture.home, size: 104, ringed: true)
-                    Text(fixture.home.shortName).font(.liveTV(40, .bold)).tracking(-0.8).lineLimit(1).minimumScaleFactor(0.7)
+            if let race = fixture.race {
+                heroRace(fixture, race)
+            } else {
+                HStack(spacing: 0) {
+                    HStack(spacing: 24) {
+                        SportsCrest(team: fixture.home, size: 104, ringed: true)
+                        Text(fixture.home.shortName).font(.liveTV(40, .bold)).tracking(-0.8).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(verbatim: score.map { "\($0.home) – \($0.away)" } ?? "v")
+                        .font(.liveTV(score == nil ? 64 : 108, .heavy).monospacedDigit())
+                        .tracking(-2)
+                        .padding(.horizontal, 32)
+                        .contentTransition(.numericText())
+                    HStack(spacing: 24) {
+                        Text(fixture.away.shortName).font(.liveTV(40, .bold)).tracking(-0.8).lineLimit(1).minimumScaleFactor(0.7)
+                        SportsCrest(team: fixture.away, size: 104, ringed: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(verbatim: score.map { "\($0.home) – \($0.away)" } ?? "v")
-                    .font(.liveTV(score == nil ? 64 : 108, .heavy).monospacedDigit())
-                    .tracking(-2)
-                    .padding(.horizontal, 32)
-                    .contentTransition(.numericText())
-                HStack(spacing: 24) {
-                    Text(fixture.away.shortName).font(.liveTV(40, .bold)).tracking(-0.8).lineLimit(1).minimumScaleFactor(0.7)
-                    SportsCrest(team: fixture.away, size: 104, ringed: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             Spacer(minLength: 0)
             HStack(spacing: 16) {
@@ -311,6 +315,24 @@ struct SportsHubView: View {
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(LiveTVTokens.Color.white(0.12), lineWidth: 1))
         .shadow(color: .black.opacity(0.45), radius: 24, y: 22)
         .focusSection()
+    }
+
+    /// A Formula 1 session in the hero: the Grand Prix and session on the
+    /// left, the top three on the right once it has started.
+    private func heroRace(_ fixture: SportsFixture, _ race: SportsRace) -> some View {
+        HStack(alignment: .center, spacing: 28) {
+            SportsCrest(team: fixture.home, size: 104, ringed: true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: fixture.home.name).font(.liveTV(44, .bold)).tracking(-0.8)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(verbatim: ([race.sessionName] + [fixture.venue].compactMap { $0 }).joined(separator: " · "))
+                    .font(.liveTV(24, .semibold)).opacity(0.8).lineLimit(1)
+            }
+            Spacer(minLength: 20)
+            if fixture.hasScore, !center.hideScores, !race.leaders.isEmpty {
+                SportsPodium(leaders: race.leaders, size: 24)
+            }
+        }
     }
 
     /// Watch on the best channel (live), Remind me (coming up), or nothing
@@ -355,8 +377,7 @@ struct SportsHubView: View {
     }
 
     private func sideCard(_ fixture: SportsFixture) -> some View {
-        let score = SportsFormat.score(fixture, hidden: center.hideScores)
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 if fixture.isLive { LiveTVStatusPill(kind: .live, height: 24, fontSize: 13, dotSize: 6) }
                 Text(verbatim: fixture.league.name.uppercased()).font(.liveTV(15, .bold)).tracking(1.4).opacity(0.72)
@@ -369,8 +390,10 @@ struct SportsHubView: View {
             }
             Spacer(minLength: 0)
             VStack(spacing: 10) {
-                sideTeam(fixture.home, score?.home)
-                sideTeam(fixture.away, score?.away)
+                ForEach(fixture.lines(hideScores: center.hideScores), id: \.self) { line in
+                    SportsFixtureLineView(line: line, crest: 40, font: .liveTV(24, .semibold),
+                                          trailingFont: .liveTV(line.team == nil ? 22 : 30, .bold))
+                }
             }
         }
         .padding(.horizontal, 24)
@@ -384,20 +407,11 @@ struct SportsHubView: View {
         )
     }
 
-    private func sideTeam(_ team: SportsTeam, _ score: String?) -> some View {
-        HStack(spacing: 14) {
-            SportsCrest(team: team, size: 40)
-            Text(team.shortName).font(.liveTV(24, .semibold)).lineLimit(1)
-            Spacer()
-            if let score { Text(verbatim: score).font(.liveTV(30, .bold).monospacedDigit()) }
-        }
-    }
-
     // MARK: Toolbar
 
     private var toolbar: some View {
         HStack(spacing: 10) {
-            // Eleven leagues don't fit beside the buttons: the row scrolls as
+            // Twelve leagues don't fit beside the buttons: the row scrolls as
             // focus moves along it. The inset leaves room for the focus lift.
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {

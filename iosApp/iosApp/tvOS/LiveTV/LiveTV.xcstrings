@@ -4445,6 +4445,83 @@
         }
       }
     },
+    "livetv.sports.f1.fp1" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Practice 1"
+          }
+        }
+      }
+    },
+    "livetv.sports.f1.fp2" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Practice 2"
+          }
+        }
+      }
+    },
+    "livetv.sports.f1.fp3" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Practice 3"
+          }
+        }
+      }
+    },
+    "livetv.sports.f1.qualifying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualifying"
+          }
+        }
+      }
+    },
+    "livetv.sports.f1.race" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race"
+          }
+        }
+      }
+    },
+    "livetv.sports.f1.sprint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprint"
+          }
+        }
+      }
+    },
+    "livetv.sports.f1.sprintQualifying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprint Qualifying"
+          }
+        }
+      }
+    },
     "livetv.sports.failed" : {
       "extractionState" : "manual",
       "localizations" : {

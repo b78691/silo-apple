@@ -99,16 +99,32 @@ struct SportsMatchView: View {
             }
             .padding(.top, 26)
 
-            HStack(spacing: 0) {
-                team(fixture.home)
-                Text(verbatim: score.map { "\($0.home) – \($0.away)" } ?? "v")
-                    .font(.liveTV(score == nil ? 56 : 92, .heavy).monospacedDigit())
-                    .tracking(-2)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 40)
-                team(fixture.away)
+            if let race = fixture.race {
+                HStack(alignment: .top, spacing: 28) {
+                    SportsCrest(team: fixture.home, size: 104, ringed: true)
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: fixture.home.name).font(.liveTV(40, .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(verbatim: race.sessionName).font(.liveTV(26, .semibold)).opacity(0.8)
+                        }
+                        if fixture.hasScore, !center.hideScores, !race.leaders.isEmpty {
+                            SportsPodium(leaders: race.leaders, size: 24)
+                        }
+                    }
+                }
+                .padding(.top, 34)
+            } else {
+                HStack(spacing: 0) {
+                    team(fixture.home)
+                    Text(verbatim: score.map { "\($0.home) – \($0.away)" } ?? "v")
+                        .font(.liveTV(score == nil ? 56 : 92, .heavy).monospacedDigit())
+                        .tracking(-2)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 40)
+                    team(fixture.away)
+                }
+                .padding(.top, 34)
             }
-            .padding(.top, 34)
 
             HStack(spacing: 14) {
                 if fixture.isLive, let best {

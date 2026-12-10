@@ -67,15 +67,15 @@ struct SportsLiveGamesPanel: View {
     }
 
     private func card(_ fixture: SportsFixture, _ best: SportsChannelGroup) -> some View {
-        let score = SportsFormat.score(fixture, hidden: center.hideScores)
-        return VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(verbatim: fixture.league.name.uppercased()).font(.liveTV(13, .bold)).tracking(1.3).opacity(0.7)
                 Spacer()
                 SportsStatusLabel(fixture: fixture, size: 17)
             }
-            line(fixture.home, score?.home)
-            line(fixture.away, score?.away)
+            ForEach(fixture.lines(hideScores: center.hideScores), id: \.self) { line in
+                SportsFixtureLineView(line: line, crest: 28, font: .liveTV(20, .semibold), trailingFont: .liveTV(22, .bold))
+            }
             HStack(spacing: 8) {
                 SportsCountryChip(country: best.country, size: 11)
                 Text(best.name).font(.liveTV(15)).opacity(0.7).lineLimit(1)
@@ -84,15 +84,6 @@ struct SportsLiveGamesPanel: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
         .frame(width: 392, alignment: .leading)
-    }
-
-    private func line(_ team: SportsTeam, _ score: String?) -> some View {
-        HStack(spacing: 10) {
-            SportsCrest(team: team, size: 28)
-            Text(team.shortName).font(.liveTV(20, .semibold)).lineLimit(1)
-            Spacer()
-            if let score { Text(verbatim: score).font(.liveTV(22, .bold).monospacedDigit()) }
-        }
     }
 }
 #endif

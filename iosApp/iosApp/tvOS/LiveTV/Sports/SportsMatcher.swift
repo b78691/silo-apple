@@ -179,7 +179,14 @@ struct SportsMatcher: Sendable {
     }
 
     static func prepare(_ fixture: SportsFixture) -> Prepared {
-        Prepared(fixture: fixture,
+        if let race = fixture.race {
+            // "Formula 1: Monaco Grand Prix - Race": the place and the
+            // session stand for the two teams.
+            let place = race.grandPrix.hasSuffix(" GP") ? String(race.grandPrix.dropLast(3)) : race.grandPrix
+            let names = [place + " grand prix", place + " gp", place].map(SportsText.normalise)
+            return Prepared(fixture: fixture, home: names, away: race.guideWords, keywords: fixture.league.guideKeywords)
+        }
+        return Prepared(fixture: fixture,
                  home: SportsTeamNames.variants(for: fixture.home, league: fixture.league),
                  away: SportsTeamNames.variants(for: fixture.away, league: fixture.league),
                  keywords: fixture.league.guideKeywords)
@@ -287,7 +294,7 @@ enum SportsCountryDetector {
 
     /// Broadcasters found in only one of the countries.
     private static let brands: [(String, SportsCountry)] = [
-        ("sky sports", .uk), ("tnt sports", .uk), ("premier sports", .uk), ("bt sport", .uk),
+        ("sky sports f1", .uk), ("sky sports", .uk), ("tnt sports", .uk), ("premier sports", .uk), ("bt sport", .uk),
         ("peacock", .us), ("nbc sports", .us), ("usa network", .us), ("nba tv", .us), ("nfl network", .us),
         ("nhl network", .us), ("nfl redzone", .us), ("redzone", .us), ("espn deportes", .us),
         ("fs1", .us), ("cbs sports", .us), ("tsn", .ca), ("sportsnet", .ca), ("movistar", .es), ("m laliga", .es),
