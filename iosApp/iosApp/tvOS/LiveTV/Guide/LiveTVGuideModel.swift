@@ -107,7 +107,7 @@ final class LiveTVGuideModel {
     /// Half an hour of the past stays visible left of the focused programme
     /// (and left of now when the guide opens on Today), so the programme
     /// before is on screen: Left reaches it the way Right reaches the next.
-    static let leftLead: CGFloat = 30 * LiveTVTokens.Guide.pointsPerMinute
+    nonisolated static let leftLead: CGFloat = 30 * LiveTVTokens.Guide.pointsPerMinute
 
     /// Where the day opens: now's half hour on Today, the day's start after.
     private(set) var anchor: Date
@@ -329,6 +329,7 @@ final class LiveTVGuideModel {
 
     func tick() {
         now = clock()
+        followNowIfIdle()
     }
 
     /// The toolbar's ‹ ›. On Today they move a day along its timeline (back
@@ -405,6 +406,7 @@ final class LiveTVGuideModel {
 
     func focusMoved(to focus: LiveTVGuideFocus?) {
         guard let focus else { return }
+        lastMove = clock()
         switch focus {
         case .cell(let id):
             mode = .grid
@@ -494,18 +496,58 @@ final class LiveTVGuideModel {
     /// view doesn't scroll the track.
     func scrollToShow(_ programme: LiveTVProgramme?, viewport: CGFloat = 1920 - 88 - 314, keepIfVisible: Bool = false) {
         guard let programme, let cell = layout.cell(start: programme.start, stop: programme.stop) else { return }
-        if keepIfVisible {
-            let visibleEnd = scrollX + viewport - LiveTVTokens.Guide.rightFadeWidth
-            let shown = min(cell.x + cell.width, visibleEnd) - max(cell.x, scrollX)
-            if shown >= min(cell.width, 120) { return }
+        let target = Self.trackScroll(toShow: cell.x, width: cell.width, scroll: scrollX,
+                                      visible: viewport - LiveTVTokens.Guide.rightFadeWidth, fromAnotherRow: keepIfVisible)
+        if abs(target - scrollX) > 0.5 { scrollX = target }
+    }
+
+    /// How far the track scrolls for the cell focus has moved to.
+    ///
+    /// The timeline is the viewer's reference, so it moves as little and as
+    /// rarely as possible. Up/Down never moves it while the programme
+    /// landed on shows at all (a programme on now that began hours ago is
+    /// in view by its end, title at the left edge): it used to scroll to that
+    /// programme's start, which threw "now" to the far right and made the
+    /// guide jump back and forth from row to row. Left/Right move it only
+    /// when the new programme can't be read where it is: going forward, just
+    /// far enough to show it (a long one from its start, half an hour in);
+    /// going back, with half an hour of the programme before it in view.
+    nonisolated static func trackScroll(toShow x: CGFloat, width: CGFloat, scroll: CGFloat, visible: CGFloat,
+                                        fromAnotherRow: Bool, lead: CGFloat = leftLead) -> CGFloat {
+        let end = x + width
+        let shown = min(end, scroll + visible) - max(x, scroll)
+        if fromAnotherRow, shown > 0 { return scroll }
+        // Enough of it in view to read and press.
+        if shown >= min(width, 360) { return scroll }
+        if x < scroll {
+            // Back: the programme whole with the half hour before it, or a long
+            // one's last part.
+            if width <= visible - lead { return max(x - lead, 0) }
+            return max(end - visible * 0.6, 0)
         }
-        var target = LiveTVGuideLayout.scroll(toShow: cell.x, width: cell.width, viewport: viewport, current: scrollX)
-        // Moving back: keep half an hour of the programme before in view, so
-        // the next Left has something on screen to land on.
-        if cell.x < scrollX + Self.leftLead / 2, layout.date(atX: cell.x) > layout.origin {
-            target = max(cell.x - Self.leftLead, 0)
-        }
-        if target != scrollX { scrollX = target }
+        // Forward: as little as shows it whole; a long one from its start.
+        if width <= visible - lead { return max(end - visible, 0) }
+        return max(x - lead, 0)
+    }
+
+    // MARK: Following the clock
+
+    /// When focus last moved: a guide left alone follows the clock.
+    @ObservationIgnored private var lastMove = Date.distantPast
+    /// Left alone this long on Today, the timeline moves on with the time.
+    static let followNowAfter: TimeInterval = 60
+
+    /// Today, left alone near now: as the half hour turns, the track moves
+    /// with it, so the now-line stays half an hour in from the left instead
+    /// of creeping to the right edge over an evening. A guide scrolled away
+    /// into the past or the future is left where it is.
+    private func followNowIfIdle() {
+        guard dayOffset == 0, now.timeIntervalSince(lastMove) >= Self.followNowAfter else { return }
+        let nearNow = scrollX >= homeScrollX - 2 * Self.leftLead && scrollX <= homeScrollX + Self.leftLead
+        let current = LiveTVGuideLayout.origin(for: now)
+        guard current != anchor else { return }
+        anchor = current
+        if nearNow, abs(scrollX - homeScrollX) > 0.5 { scrollX = homeScrollX }
     }
 
     /// Bumped on every favourite change so views reading it redraw.

@@ -56,6 +56,8 @@ struct LiveTVGuideView: View {
     @State private var rescueTask: Task<Void, Never>?
     /// Where focus last was, for `rescueFocus`.
     @State private var lastFocus: LiveTVGuideFocus?
+    /// The programme focus was last on: Down from the toolbar goes back to it.
+    @State private var lastCell: LiveTVGuideCellID?
     /// `isTopMenuFocused` and `isCovered` as they are now, for the tasks
     /// above (a task holds a copy of the view, with the values it had).
     @State private var live = LiveFlags()
@@ -215,6 +217,7 @@ struct LiveTVGuideView: View {
         .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.sidebarDuration), value: model.mode)
         .onChange(of: focus) { _, new in
             model.focusMoved(to: new)
+            if case .cell(let id)? = new { lastCell = id }
             if let new { lastFocus = new; rescueTask?.cancel() } else { rescueFocus() }
         }
         .onChange(of: previewKey) { _, _ in preview.show(previewChannel) }
@@ -287,9 +290,14 @@ struct LiveTVGuideView: View {
             Button(LiveTVText.string("livetv.group.new", "New group…")) { newGroupChannel = channel }
         }
         .onExitCommand {
-            // In the guide (or on its toolbar or hero), Back goes straight to
-            // the groups; from the groups, to the top bar.
-            if isGrid || !Self.isCategory(focus) {
+            // Back from a programme goes straight up to the toolbar (Sports,
+            // Search, the filter, the day, Settings), however far down the
+            // guide is: walking Up row by row took ages. From the toolbar or
+            // the hero, Back goes to the groups; from the groups, to the top
+            // bar. Over the player, Back still heads out (groups, then away).
+            if !isOverlay, isGrid, case .cell = focus {
+                moveFocus(to: .toolbar("crumb"))
+            } else if isGrid || !Self.isCategory(focus) {
                 showGroups()
             } else {
                 onTopMenuFocusRequest?()
@@ -517,9 +525,16 @@ struct LiveTVGuideView: View {
         .padding(.top, G.toolbarTop)
         .focusSection()
         // Up from the toolbar always reaches the hero's buttons (Watch, ★, ⋯),
-        // even where the focus engine finds nothing straight above.
+        // even where the focus engine finds nothing straight above. Down goes
+        // back to the programme focus came from (Back brought it up here),
+        // not the first row in view.
         .onMoveCommand { direction in
-            if direction == .up { focus = .hero("primary") }
+            switch direction {
+            case .up: focus = .hero("primary")
+            case .down:
+                if isGrid, let lastCell { moveFocus(to: .cell(lastCell)) }
+            default: break
+            }
         }
     }
 

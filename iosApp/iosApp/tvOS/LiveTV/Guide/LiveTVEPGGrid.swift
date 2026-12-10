@@ -241,8 +241,9 @@ struct LiveTVGuideRow: View, Equatable {
             }
             ForEach(programmes, id: \.start) { programme in
                 if let cell = layout.cell(start: programme.start, stop: programme.stop) {
-                    programmeCell(programme, cell: cell, now: now, scroll: scroll)
-                        .alignmentGuide(.leading) { _ in -(cell.x - scroll) }
+                    let shown = Self.onScreen(cell, scroll: scroll, trackWidth: trackWidth)
+                    programmeCell(programme, cell: cell, shown: shown, now: now, scroll: scroll)
+                        .alignmentGuide(.leading) { _ in -(shown.x - scroll) }
                 }
             }
         }
@@ -257,12 +258,25 @@ struct LiveTVGuideRow: View, Equatable {
         .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: loaded)
     }
 
-    private func programmeCell(_ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell, now: Date, scroll: CGFloat) -> some View {
-        // A programme that began left of the visible track keeps its text at
-        // the track's edge (with ‹ and "Started 06:00"), never cut off; at
-        // most until the text would leave the cell's right end.
-        let hidden = min(max(scroll - cell.x, 0), max(cell.width - 260, 0))
-        let continues = cell.startsBeforeWindow || hidden > 0
+    /// The part of a cell that is on screen, as the cell's frame: a programme
+    /// running off either edge is drawn (and offered to the focus engine)
+    /// from the track's edge, so Up/Down picks the programme under what can
+    /// be seen, never one hours off screen because a long programme's full
+    /// width reached it. Cells wholly off screen keep their real place, so
+    /// Left/Right can still reach the next one.
+    nonisolated static func onScreen(_ cell: LiveTVGuideLayout.Cell, scroll: CGFloat, trackWidth: CGFloat) -> (x: CGFloat, width: CGFloat) {
+        let end = cell.x + cell.width
+        let left = scroll, right = scroll + trackWidth
+        guard end > left, cell.x < right else { return (cell.x, cell.width) }
+        let x = max(cell.x, left)
+        return (x, max(min(end, right) - x, 1))
+    }
+
+    private func programmeCell(_ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell, shown: (x: CGFloat, width: CGFloat),
+                               now: Date, scroll: CGFloat) -> some View {
+        // A programme that began left of the visible track starts at the
+        // track's edge with ‹ and "Started 06:00".
+        let continues = cell.startsBeforeWindow || shown.x > cell.x
         let status = LiveTVGuideLayout.status(start: p.start, stop: p.stop, now: now)
         let id = LiveTVGuideCellID(streamID: channel.streamID, start: p.start)
         let theme = LiveTVTheme.shared
@@ -275,14 +289,17 @@ struct LiveTVGuideRow: View, Equatable {
                     ? LiveTVText.started(LiveTVGuideFormat.clock(p.start)) + " – " + LiveTVGuideFormat.clock(p.stop)
                     : LiveTVGuideFormat.range(p.start, p.stop),
                 continues: continues,
-                progress: status == .live ? LiveTVGuideLayout.progress(start: p.start, stop: p.stop, now: now) : nil,
+                // Over the part drawn, so the bar ends at the now-line.
+                progress: status == .live
+                    ? LiveTVGuideLayout.progress(start: model.layout.date(atX: shown.x),
+                                                 stop: model.layout.date(atX: shown.x + shown.width), now: now)
+                    : nil,
                 isPast: false,
                 accent: theme.genreBar(p.genre),
                 reminded: status == .upcoming && LiveTVReminders.shared.isSet(
-                    accountID: channel.accountID, streamID: channel.streamID, start: p.start),
-                leadingInset: hidden
+                    accountID: channel.accountID, streamID: channel.streamID, start: p.start)
             )
-            .frame(width: cell.width, height: G.rowHeight, alignment: .topLeading)
+            .frame(width: shown.width, height: G.rowHeight, alignment: .topLeading)
         }
         .buttonStyle(LiveTVCellStyle(status: status, anchor: continues ? .leading : .center,
                                      genreFill: theme.genreFill(p.genre, status: status)))
