@@ -19,6 +19,8 @@ struct LiveTVGuideView: View {
     var isTopMenuFocused: Bool = false
     var onTopMenuFocusRequest: (() -> Void)?
     var onOpenSettings: () -> Void = {}
+    /// The Sports hub (nil: no button, as in the player's overlay).
+    var onOpenSports: (() -> Void)? = nil
     /// Every account: with two or more, the toolbar offers a switcher.
     var accounts: [LiveTVAccount] = []
     var onSwitchAccount: ((String) -> Void)?
@@ -454,6 +456,14 @@ struct LiveTVGuideView: View {
 
             if showsAccountSwitcher {
                 accountSwitcher
+            }
+
+            if !isOverlay, let onOpenSports {
+                Button(action: onOpenSports) {
+                    LiveTVPillLabel(systemImage: "sportscourt.fill", title: LiveTVText.string("livetv.sports.title", "Sports"))
+                }
+                .buttonStyle(LiveTVFocusStyle())
+                .focused($focus, equals: .toolbar("sports"))
             }
 
             if !isOverlay {

@@ -21,6 +21,8 @@ struct LiveTVPlaybackRequest: Identifiable, Equatable {
     var mode: Mode
     /// Opens in Multiview with this channel (the guide's Add to Multiview).
     var startsInMultiview = false
+    /// More pictures for that Multiview (Sports' Watch all live).
+    var multiviewExtras: [LiveTVChannel] = []
 }
 
 /// One second of HUD telemetry.

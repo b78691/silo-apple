@@ -17,7 +17,7 @@ struct LiveTVRootView: View {
     var isTopMenuFocused: Bool = false
     var onTopMenuFocusRequest: (() -> Void)?
 
-    enum Screen: Equatable { case guide, settings, addAccount, editAccount(LiveTVAccount) }
+    enum Screen: Equatable { case guide, sports, settings, addAccount, editAccount(LiveTVAccount) }
 
     @State private var accounts = LiveTVAccountStore.shared.accounts
     @State private var activeID = LiveTVAccountStore.shared.activeAccount?.id
@@ -60,6 +60,8 @@ struct LiveTVRootView: View {
                 )
             case .guide:
                 guide
+            case .sports:
+                sports
             }
         }
         .task {
@@ -91,6 +93,7 @@ struct LiveTVRootView: View {
                 isTopMenuFocused: isTopMenuFocused,
                 onTopMenuFocusRequest: onTopMenuFocusRequest,
                 onOpenSettings: { screen = .settings },
+                onOpenSports: { screen = .sports },
                 accounts: accounts,
                 onSwitchAccount: { switchAccount(to: $0) },
                 onWatch: { channel, programme, fromStart in
@@ -124,9 +127,33 @@ struct LiveTVRootView: View {
         }
     }
 
+    /// The Sports hub. Its games play in the same player as the guide's,
+    /// with the guide's overlay; Back returns to the guide.
+    @ViewBuilder
+    private var sports: some View {
+        if let model {
+            SportsHubView(
+                onClose: { returnToGuide() },
+                onWatch: { channel, lineup in
+                    playback = LiveTVPlaybackRequest(channel: channel, lineup: lineup, mode: .live)
+                },
+                onMultiview: { channels in
+                    guard let first = channels.first else { return }
+                    playback = LiveTVPlaybackRequest(channel: first, lineup: [], mode: .live, startsInMultiview: true,
+                                                     multiviewExtras: Array(channels.dropFirst()))
+                }
+            )
+            .fullScreenCover(item: $playback) { request in
+                LivePlayerScreen(request: request, guideModel: model) { playback = nil }
+            }
+        } else {
+            guide
+        }
+    }
+
     private var reminderShown: Binding<Bool> {
         Binding(
-            get: { reminders.due != nil && playback == nil && screen == .guide },
+            get: { reminders.due != nil && playback == nil && (screen == .guide || screen == .sports) },
             set: { if !$0 { reminders.dismissDue() } }
         )
     }

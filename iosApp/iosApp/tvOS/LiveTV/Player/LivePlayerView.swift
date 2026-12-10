@@ -17,8 +17,11 @@ struct LivePlayerView: View {
 
     /// `catcher` is the invisible full-screen focus owner while the controls
     /// are hidden.
-    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, multiview, guide, channels, menu, close }
-    enum Overlay: Equatable { case guide, channels, menu, numberPad }
+    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, channels, menu, close }
+    enum Overlay: Equatable { case guide, channels, menu, numberPad, sports }
+    /// Sports: the score of the game on this channel and the other games on.
+    private let sports = SportsCenter.shared
+    @State private var sportsFollowing = false
     @FocusState private var focus: Control?
     @State private var hideTask: Task<Void, Never>?
     @State private var focusTask: Task<Void, Never>?
@@ -114,6 +117,13 @@ struct LivePlayerView: View {
         .onPlayPauseCommand { model.togglePlayPause(); showControls() }
         .onAppear {
             LiveTVOnAir.shared.playerOpen = true
+            // Scores for the game on this channel, once Sports has been set up.
+            sports.reloadPreferences()
+            if sports.country != nil, !sportsFollowing {
+                sportsFollowing = true
+                sports.beginLiveUpdates()
+                Task { await sports.load() }
+            }
             model.start()
             moveFocus(to: .playPause)
             scheduleHide()
@@ -127,6 +137,10 @@ struct LivePlayerView: View {
             healthNoticeTask?.cancel()
             connections.stop()
             model.stop()
+            if sportsFollowing {
+                sportsFollowing = false
+                sports.endLiveUpdates()
+            }
         }
         .onChange(of: model.controlsVisible) { _, _ in updateConnections() }
         // Another provider's channel: its line moves to the top, and the
@@ -262,6 +276,15 @@ struct LivePlayerView: View {
                 .padding(.trailing, 72)
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
+        case .sports:
+            SportsLiveGamesPanel(playing: model.channel, onPick: { channel, lineup in
+                model.switchTo(channel, lineup: lineup)
+                closeOverlay()
+            }, onClose: { closeOverlay() })
+                .padding(.top, 72)
+                .padding(.trailing, 72)
+                .frame(maxWidth: .infinity, alignment: .topTrailing)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
         case .numberPad:
             LiveTVNumberPad { number in
                 closeOverlay()
@@ -393,6 +416,16 @@ struct LivePlayerView: View {
                         }
                     }
                 }
+                // The game's score, just above the title (it doesn't move the
+                // scrubber or the buttons).
+                .overlay(alignment: .topLeading) {
+                    if case .live = model.mode, let game = sports.liveFixture(on: model.channel) {
+                        SportsScoreChip(fixture: game, hideScores: sports.hideScores)
+                            .fixedSize()
+                            .offset(y: -76)
+                            .transition(.opacity)
+                    }
+                }
                 Spacer(minLength: 40)
                 if let next = model.upNext {
                     HStack(spacing: 12) {
@@ -497,6 +530,11 @@ struct LivePlayerView: View {
                 }
                 .opacity(model.previousChannel == nil ? 0.35 : 1)
                 .disabled(model.previousChannel == nil)
+                // Other games on now (Sports), only when there are some.
+                if !sports.gamesToSwitchTo(from: model.channel).isEmpty {
+                    roundButton("sportscourt.fill", .sports,
+                                label: LiveTVText.string("livetv.sports.liveGames", "Live games")) { open(.sports) }
+                }
                 if let onMultiview {
                     pillButton("square.grid.2x2", LiveTVText.string("livetv.player.multiview", "Multiview"), .multiview) {
                         onMultiview()

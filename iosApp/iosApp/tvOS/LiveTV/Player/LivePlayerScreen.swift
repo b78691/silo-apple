@@ -37,7 +37,7 @@ struct LivePlayerScreen: View {
         .onAppear {
             guard model == nil, multiview == nil else { return }
             if request.startsInMultiview {
-                startMultiview(with: request.channel)
+                startMultiview(with: request.channel, adding: request.multiviewExtras)
             } else {
                 model = LivePlayerModel(request: request, engine: try? AetherEngine(), guide: guideModel.source)
             }
@@ -82,12 +82,19 @@ struct LivePlayerScreen: View {
                                engine: try? AetherEngine(), guide: source)
     }
 
-    private func startMultiview(with channel: LiveTVChannel) {
+    private func startMultiview(with channel: LiveTVChannel, adding extras: [LiveTVChannel] = []) {
         let next = LiveTVMultiviewModel()
         next.add(channel)
         multiview = next
-        multiviewOpensTray = true
+        multiviewOpensTray = extras.isEmpty
         showsMultiview = true
+        guard !extras.isEmpty else { return }
+        // Sports' Watch all live: the other games join once each provider's
+        // connection limit is known, so none goes over it.
+        Task { @MainActor in
+            await next.loadLimits()
+            for extra in extras where next.refusal(for: extra) == nil { next.add(extra) }
+        }
     }
 
     /// The player's Multiview button: its stream closes first (the TV keeps

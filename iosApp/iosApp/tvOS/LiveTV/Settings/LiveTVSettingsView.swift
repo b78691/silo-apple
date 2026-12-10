@@ -638,6 +638,16 @@ struct LiveTVSettingsView: View {
                     Row(id: "hideEmpty", label: t("livetv.settings.hideEmpty", "Hide channels with no guide data"),
                         kind: .toggle(s.hideChannelsWithoutGuide) { s.hideChannelsWithoutGuide = $0 }),
                 ]),
+                SettingsGroup(title: t("livetv.settings.sports", "SPORTS"), rows: [
+                    Row(id: "sportsCountry", label: t("livetv.settings.sportsCountry", "Your country"),
+                        sub: t("livetv.settings.sportsCountrySub", "Its channels are listed first for every match"),
+                        kind: .value(s.sportsCountry?.name ?? t("livetv.settings.notSet", "Not set")) {
+                            choice = .sportsCountry(s)
+                        }),
+                    Row(id: "sportsScores", label: t("livetv.settings.sportsHideScores", "Hide scores"),
+                        sub: t("livetv.settings.sportsHideScoresSub", "Spoiler-free: no scores in Sports or in the player"),
+                        kind: .toggle(s.sportsHideScores) { s.sportsHideScores = $0 }),
+                ]),
             ]
         case .playback:
             let feature: [Row] = [
@@ -755,6 +765,12 @@ struct LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.userAgent", "User agent"), options: [
             "Silo/1.0", "VLC/3.0.20 LibVLC/3.0.20", "IPTVSmartersPlayer", "Mozilla/5.0",
         ].map { ua in Option(label: ua) { s.userAgent = ua } })
+    }
+
+    static func sportsCountry(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.sportsCountry", "Your country"),
+                     options: SportsCountry.allCases.map { c in Option(label: c.name) { s.sportsCountry = c } },
+                     message: LiveTVText.string("livetv.settings.sportsCountrySub", "Its channels are listed first for every match"))
     }
 
     static func timeShift(_ s: LiveTVSettings) -> LiveTVChoice {

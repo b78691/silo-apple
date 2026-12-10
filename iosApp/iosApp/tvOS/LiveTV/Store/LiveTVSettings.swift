@@ -252,6 +252,19 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "livetv.preferredAudioLanguage") }
     }
 
+    /// Sports: the country whose channels are listed first (nil until the
+    /// viewer has picked one; the hub asks on its first open).
+    var sportsCountry: SportsCountry? {
+        get { defaults.string(forKey: "livetv.sportsCountry").flatMap(SportsCountry.init(rawValue:)) }
+        set { defaults.set(newValue?.rawValue, forKey: "livetv.sportsCountry") }
+    }
+
+    /// Sports: scores hidden everywhere (spoiler-free).
+    var sportsHideScores: Bool {
+        get { bool("livetv.sportsHideScores", default: false) }
+        set { defaults.set(newValue, forKey: "livetv.sportsHideScores") }
+    }
+
     /// The channel last played on each account ("Open last watched channel").
     static func lastChannelKey(_ accountID: String) -> String { "livetv.lastChannel.\(accountID)" }
 

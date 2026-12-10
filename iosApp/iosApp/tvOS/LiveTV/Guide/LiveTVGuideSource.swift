@@ -195,6 +195,18 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         return result
     }
 
+    /// Every channel the guide can show (locked and hidden ones left out, the
+    /// user's names applied) with its provider group's name. For Sports.
+    func visibleChannelsWithGroups() async -> [(channel: LiveTVChannel, group: String?)] {
+        let categories = (try? await store.categories(accountID: accountID)) ?? []
+        let locked = lockedCategoryIDs(categories)
+        let hiddenChannels = accounts.hiddenChannels(accountID)
+        let names = Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        return renamed((try? await store.allChannels(accountID: accountID)) ?? [])
+            .filter { !isLocked($0, locked) && !hiddenChannels.contains($0.streamID) }
+            .map { ($0, $0.categoryID.flatMap { names[$0] }) }
+    }
+
     /// Programmes whose title matches `text` that are airing, coming up, or
     /// can still be replayed, with their channels. For Search.
     func searchProgrammes(_ text: String, now: Date, limit: Int = 60) async -> [(LiveTVChannel, LiveTVProgramme)] {
