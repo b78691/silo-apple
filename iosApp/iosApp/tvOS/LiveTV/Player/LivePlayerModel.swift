@@ -284,11 +284,24 @@ final class LivePlayerModel {
         phase = .starting
         if !isReconnect { reconnectAttempt = 0 }
         let channel = self.channel
+        // One stream per connection slot: close the old one now, before
+        // anything is awaited (and the guide's preview, which may hold the
+        // account's only one). Closing it inside the task, after the status
+        // read, kept the old channel's connection open for as long as that
+        // read queued behind the guide sync, and a run of fast zaps (each
+        // cancelling the last before it got that far) kept it open for the
+        // whole run. This is the newest load, so nothing newer can be stopped.
+        engine.stop(resetDisplayCriteria: false)
+        LiveTVGuidePreview.stopActive()
+        let previousLease = lease
+        lease = nil
         loadTask = Task { [weak self] in
+            // Handed back before the new slot is asked for, so the budget
+            // never counts the closed stream against the new one.
+            if let previousLease { await LiveTVConnectionBudget.shared.release(previousLease) }
             guard let self else { return }
             let status = try? await LiveTVStore.shared.status(for: channel.accountID)
-            // Replaced meanwhile (a fast zap): touching the engine now would
-            // stop the newer channel's load.
+            // Replaced meanwhile (a fast zap): the newer load owns the engine.
             guard !Task.isCancelled else { return }
             if let status {
                 self.cachedTimeZone = status.serverTimeZone.flatMap(TimeZone.init(identifier:))
@@ -297,11 +310,6 @@ final class LivePlayerModel {
                 self.phase = .failed(LiveTVText.string("livetv.player.noAccount", "This channel's account is missing."))
                 return
             }
-            // One stream per connection slot: close the old one first (and
-            // the guide's preview, which may hold the account's only one).
-            engine.stop(resetDisplayCriteria: false)
-            self.releaseLease()
-            LiveTVGuidePreview.stopActive()
             let lease = await LiveTVConnectionBudget.shared.acquire(
                 accountID: channel.accountID, streamID: channel.streamID, maxConnections: status?.maxConnections
             ) { _ in }
@@ -330,6 +338,9 @@ final class LivePlayerModel {
                 await self.waitForFirstFrame()
             } catch is CancellationError {
             } catch {
+                // A load the next one stopped: its error is not this channel's,
+                // and a format retry from here would restart the wrong load.
+                guard !Task.isCancelled else { return }
                 Self.logger.error("Live load failed: \(String(describing: error), privacy: .public)")
                 if self.tryOtherFormat() { return }
                 self.phase = .failed(await self.failureMessage())
