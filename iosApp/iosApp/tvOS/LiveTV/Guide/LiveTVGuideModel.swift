@@ -84,6 +84,12 @@ final class LiveTVGuideModel {
     private(set) var now: Date
     /// Horizontal scroll of the programme track, in points from `layout.origin`.
     var scrollX: CGFloat = 0
+    /// Focus is moving quickly (a held or fast-swiped direction): the track
+    /// scrolls in a short animation so it keeps up with the selector.
+    private(set) var scrollIsQuick = false
+    /// The programme focus was last on, for telling a move along a row from
+    /// a move from another row.
+    @ObservationIgnored private var lastCellID: LiveTVGuideCellID?
     private(set) var layout: LiveTVGuideLayout
     /// Bumped to ask the view to move focus (Jump to Now, entering the grid).
     private(set) var focusRequest: LiveTVGuideFocusRequest?
@@ -406,7 +412,9 @@ final class LiveTVGuideModel {
 
     func focusMoved(to focus: LiveTVGuideFocus?) {
         guard let focus else { return }
-        lastMove = clock()
+        let moved = clock()
+        let quick = moved.timeIntervalSince(lastMove) < Self.quickMoveInterval
+        lastMove = moved
         switch focus {
         case .cell(let id):
             mode = .grid
@@ -414,7 +422,9 @@ final class LiveTVGuideModel {
             let channel = channels[index]
             // Up/Down onto a programme already in view leaves the track where
             // it is (a programme on now usually starts off screen to the left).
-            let sameRow = heroChannel?.streamID == channel.streamID
+            let sameRow = lastCellID?.streamID == channel.streamID
+            lastCellID = id
+            if scrollIsQuick != quick { scrollIsQuick = quick }
             heroChannel = channel
             heroProgramme = programmes(for: channel).first { $0.start == id.start }
                 ?? programmes(for: channel).first { $0.start <= id.start && id.start < $0.stop }
@@ -501,6 +511,16 @@ final class LiveTVGuideModel {
         if abs(target - scrollX) > 0.5 { scrollX = target }
     }
 
+    /// Moves closer together than this count as moving quickly.
+    nonisolated static let quickMoveInterval: TimeInterval = 0.45
+    /// Going forward, this much of what follows stays in view past the
+    /// programme with focus, so the selector never sits on the screen's edge
+    /// and the next programme is already on screen for the next press.
+    nonisolated static let lookAhead: CGFloat = 20 * LiveTVTokens.Guide.pointsPerMinute
+    /// From another row, a programme counts as in view only with this much
+    /// showing; a sliver at the edge scrolls like a move along the row.
+    nonisolated static let minimumShown: CGFloat = 160
+
     /// How far the track scrolls for the cell focus has moved to.
     ///
     /// The timeline is the viewer's reference, so it moves as little and as
@@ -508,25 +528,29 @@ final class LiveTVGuideModel {
     /// landed on shows at all (a programme on now that began hours ago is
     /// in view by its end, title at the left edge): it used to scroll to that
     /// programme's start, which threw "now" to the far right and made the
-    /// guide jump back and forth from row to row. Left/Right move it only
-    /// when the new programme can't be read where it is: going forward, just
-    /// far enough to show it (a long one from its start, half an hour in);
-    /// going back, with half an hour of the programme before it in view.
+    /// guide jump back and forth from row to row (a sliver at the edge does
+    /// scroll). Left/Right move it only when the new programme isn't wholly
+    /// in view (a long one: readable): going forward, far enough to show it
+    /// with 20 minutes of what follows (a long one from its start, half an
+    /// hour in); going back, with half an hour of the programme before it.
     nonisolated static func trackScroll(toShow x: CGFloat, width: CGFloat, scroll: CGFloat, visible: CGFloat,
                                         fromAnotherRow: Bool, lead: CGFloat = leftLead) -> CGFloat {
         let end = x + width
         let shown = min(end, scroll + visible) - max(x, scroll)
-        if fromAnotherRow, shown > 0 { return scroll }
-        // Enough of it in view to read and press.
-        if shown >= min(width, 360) { return scroll }
+        if fromAnotherRow, shown >= min(width, minimumShown) { return scroll }
+        // In view: all of a programme that fits on screen (a selector cut
+        // off at the edge reads as lost), or enough of a long one to read.
+        let fits = width <= visible - lead - lookAhead
+        if shown >= (fits ? width - 1 : 360) { return scroll }
         if x < scroll {
             // Back: the programme whole with the half hour before it, or a long
             // one's last part.
-            if width <= visible - lead { return max(x - lead, 0) }
+            if fits { return max(x - lead, 0) }
             return max(end - visible * 0.6, 0)
         }
-        // Forward: as little as shows it whole; a long one from its start.
-        if width <= visible - lead { return max(end - visible, 0) }
+        // Forward: as little as shows it whole with a look ahead past it; a
+        // long one from its start.
+        if fits { return max(end + lookAhead - visible, 0) }
         return max(x - lead, 0)
     }
 

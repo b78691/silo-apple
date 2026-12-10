@@ -38,6 +38,11 @@ struct LiveTVEPGGrid: View, Equatable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
 
+    /// Matches the rows' scroll (LiveTVGuideRow.scrollAnimation).
+    private var scrollAnimation: Animation? {
+        reduceMotion ? nil : LiveTVTokens.ease(model.scrollIsQuick ? 0.14 : 0.3)
+    }
+
     /// The closures and the focus binding don't change what is drawn.
     static func == (a: Self, b: Self) -> Bool {
         a.model === b.model && a.isActive == b.isActive && a.width == b.width
@@ -103,7 +108,7 @@ struct LiveTVEPGGrid: View, Equatable {
         .padding(.horizontal, 40).padding(.vertical, 14)
         .clipped()
         .padding(.horizontal, -40).padding(.vertical, -14)
-        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: scroll)
+        .animation(scrollAnimation, value: scroll)
     }
 
     // MARK: Rows
@@ -155,6 +160,12 @@ struct LiveTVGuideRow: View, Equatable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
     static let nowLineWidth: CGFloat = 3
+
+    /// The track follows focus: briskly while focus moves quickly, so the
+    /// selector never runs off the screen ahead of it.
+    private var scrollAnimation: Animation? {
+        reduceMotion ? nil : LiveTVTokens.ease(model.scrollIsQuick ? 0.14 : 0.3)
+    }
 
     static func == (a: Self, b: Self) -> Bool {
         a.model === b.model && a.channel == b.channel && a.isActive == b.isActive
@@ -220,7 +231,7 @@ struct LiveTVGuideRow: View, Equatable {
         let now = model.now
         let loaded = model.isLoaded(channel)
         // Cells overlapping the visible window, plus a lead either side.
-        let from = layout.date(atX: scroll - 600)
+        let from = layout.date(atX: scroll - 1_200)
         let to = layout.date(atX: scroll + trackWidth + 1_200)
         let programmes = model.programmes(for: channel).filter { $0.stop > from && $0.start < to }
         let nowX = layout.x(for: now) - scroll
@@ -253,7 +264,7 @@ struct LiveTVGuideRow: View, Equatable {
         .padding(.vertical, 60)
         .clipped()
         .padding(.vertical, -60)
-        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.35), value: scroll)
+        .animation(scrollAnimation, value: scroll)
         // Listings arriving (a row coming into view, another day) fade in.
         .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: loaded)
     }

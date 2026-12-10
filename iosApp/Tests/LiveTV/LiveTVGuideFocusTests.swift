@@ -25,11 +25,36 @@ final class LiveTVGuideFocusTests: XCTestCase {
                                                     fromAnotherRow: false), 0)
     }
 
-    func testRightScrollsJustEnoughToShowTheNextProgramme() {
-        // Off the right edge: its end comes to the edge, no further.
+    func testRightShowsTheNextProgrammeWithALookAhead() {
+        // Off the right edge: it comes into view with 20 minutes of what
+        // follows, so the selector isn't on the edge and the next press has
+        // a programme on screen to go to.
         let target = LiveTVGuideModel.trackScroll(toShow: 1_400, width: 288, scroll: 0, visible: visible,
                                                   fromAnotherRow: false)
-        XCTAssertEqual(target, 1_400 + 288 - visible, accuracy: 0.5)
+        XCTAssertEqual(target, 1_400 + 288 + LiveTVGuideModel.lookAhead - visible, accuracy: 0.5)
+    }
+
+    func testAProgrammeCutOffByTheEdgeScrolls() {
+        // Moving right fast used to leave the selector half off screen: a
+        // programme that fits counted as shown with 360 pt in view.
+        let target = LiveTVGuideModel.trackScroll(toShow: 900, width: 576, scroll: 0, visible: visible,
+                                                  fromAnotherRow: false)
+        XCTAssertEqual(target, 900 + 576 + LiveTVGuideModel.lookAhead - visible, accuracy: 0.5)
+        // Going back onto one cut off at the left edge.
+        let back = LiveTVGuideModel.trackScroll(toShow: 1_800, width: 576, scroll: 2_000, visible: visible,
+                                                fromAnotherRow: false)
+        XCTAssertEqual(back, 1_800 - lead, accuracy: 0.5)
+    }
+
+    func testASliverFromAnotherRowScrolls() {
+        // Up/Down onto a programme with a few points showing at the edge:
+        // the track brings it into view instead of leaving focus off screen.
+        let target = LiveTVGuideModel.trackScroll(toShow: 1_330, width: 288, scroll: 0, visible: visible,
+                                                  fromAnotherRow: true)
+        XCTAssertGreaterThan(target, 0)
+        // With enough showing, the timeline stays put.
+        XCTAssertEqual(LiveTVGuideModel.trackScroll(toShow: 1_000, width: 576, scroll: 0, visible: visible,
+                                                    fromAnotherRow: true), 0)
     }
 
     func testLeftKeepsHalfAnHourBeforeTheProgramme() {
