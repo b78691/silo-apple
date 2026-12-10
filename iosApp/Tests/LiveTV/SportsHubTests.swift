@@ -81,10 +81,33 @@ final class SportsHubTests: XCTestCase {
         XCTAssertTrue(url.query?.contains("dates=20261213") == true)
     }
 
-    func testOnlySixEuropeanLeaguesAndTheNBA() {
+    func testFootballFirstThenNorthAmerica() {
         XCTAssertEqual(SportsLeague.allCases.map(\.espnPath), [
-            "basketball/nba", "soccer/eng.1", "soccer/esp.1", "soccer/ita.1", "soccer/ger.1", "soccer/fra.1", "soccer/ned.1",
+            "soccer/eng.1", "soccer/uefa.champions", "soccer/esp.1", "soccer/ita.1", "soccer/ger.1", "soccer/fra.1",
+            "soccer/ned.1", "basketball/nba", "football/nfl", "hockey/nhl", "basketball/mens-college-basketball",
         ])
+        XCTAssertEqual(Array(SportsLeague.allCases.prefix(2)), [.premierLeague, .championsLeague])
+        XCTAssertEqual(SportsLeague.allCases.filter(\.isNorthAmerican), [.nba, .nfl, .nhl, .collegeBasketball])
+    }
+
+    func testNorthAmericanGamesReadAwayAtHome() {
+        let bills = team("Buffalo Bills", short: "Bills")
+        let chiefs = team("Kansas City Chiefs", short: "Chiefs")
+        XCTAssertEqual(fixture(chiefs, bills, league: .nfl).title, "Bills @ Chiefs")
+        XCTAssertEqual(fixture(chiefs, bills, league: .championsLeague).title, "Chiefs v Bills")
+    }
+
+    func testCollegeTeamsAreKnownBySchoolNotMascot() {
+        var duke = team("Duke Blue Devils", short: "Duke")
+        duke.location = "Duke"
+        var spartans = team("Michigan State Spartans", short: "Michigan St")
+        spartans.location = "Michigan State"
+        let dukeNames = SportsTeamNames.variants(for: duke, league: .collegeBasketball)
+        XCTAssertTrue(dukeNames.contains("duke"))
+        XCTAssertFalse(dukeNames.contains("devils"), "college nicknames are shared")
+        XCTAssertTrue(SportsTeamNames.variants(for: spartans, league: .collegeBasketball).contains("michigan state"))
+        XCTAssertTrue(SportsTeamNames.variants(for: team("Toronto Maple Leafs", short: "Maple Leafs"), league: .nhl)
+            .contains("maple leafs"))
     }
 
     // MARK: Names

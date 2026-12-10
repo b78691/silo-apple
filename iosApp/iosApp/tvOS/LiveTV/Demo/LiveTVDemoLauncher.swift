@@ -40,6 +40,8 @@ struct LiveTVDemoShell: View {
     var body: some View {
         if ["03", "04", "05"].contains(state) {
             LiveTVDemoPlayer(state: state)
+        } else if ["11", "12", "13"].contains(state) {
+            LiveTVDemoSports(state: state)
         } else if let section = Self.settingsSection(state) {
             ZStack(alignment: .top) {
                 LiveTVDemoSettings(section: section)

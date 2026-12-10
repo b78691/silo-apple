@@ -135,10 +135,13 @@ enum SportsTeamNames {
         names.insert(SportsText.normalise(team.shortName))
         let stripped = full.split(separator: " ").filter { !fillers.contains(String($0)) }.joined(separator: " ")
         if !stripped.isEmpty { names.insert(stripped) }
-        if league.isBasketball {
-            // "Grizzlies": the nickname alone is unique in the NBA. The city
-            // alone is not ("Los Angeles").
+        if league.nicknamesAreUnique {
+            // "Grizzlies", "Leafs": the nickname alone is unique in its
+            // league. The city alone is not ("Los Angeles").
             if let nickname = full.split(separator: " ").last { names.insert(String(nickname)) }
+        } else if league == .collegeBasketball, let school = team.location {
+            // "Michigan State": guides name the school, not the mascot.
+            names.insert(SportsText.normalise(school))
         }
         for key in [full, stripped] {
             for alias in aliases[key] ?? [] { names.insert(SportsText.normalise(alias)) }
@@ -285,7 +288,8 @@ enum SportsCountryDetector {
     /// Broadcasters found in only one of the countries.
     private static let brands: [(String, SportsCountry)] = [
         ("sky sports", .uk), ("tnt sports", .uk), ("premier sports", .uk), ("bt sport", .uk),
-        ("peacock", .us), ("nbc sports", .us), ("usa network", .us), ("nba tv", .us), ("espn deportes", .us),
+        ("peacock", .us), ("nbc sports", .us), ("usa network", .us), ("nba tv", .us), ("nfl network", .us),
+        ("nhl network", .us), ("nfl redzone", .us), ("redzone", .us), ("espn deportes", .us),
         ("fs1", .us), ("cbs sports", .us), ("tsn", .ca), ("sportsnet", .ca), ("movistar", .es), ("m laliga", .es),
         ("sky sport bundesliga", .de), ("sky sport calcio", .it), ("sky sport uno", .it), ("canal sport", .fr),
         ("ligue 1", .fr), ("ziggo sport", .nl), ("espn nl", .nl), ("sport tv", .pt), ("bein sports mena", .mena),

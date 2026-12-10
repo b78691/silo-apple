@@ -19,7 +19,7 @@ final class SportsCenter {
     static let shared = SportsCenter()
 
     /// Days ahead the hub lists (the feed is kept from yesterday, US Eastern,
-    /// where late NBA games are filed, to six days ahead: `days(around:)`).
+    /// where late US games are filed, to six days ahead: `days(around:)`).
     static let futureDays = 6
 
     private(set) var fixtures: [SportsFixture] = []
@@ -43,6 +43,8 @@ final class SportsCenter {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var liveTask: Task<Void, Never>?
     @ObservationIgnored private var liveClients = 0
+    /// Demo mode's fixed fixtures and channels: nothing loads or refreshes.
+    @ObservationIgnored private var isDemo = false
     /// The guide revisions the current matches were made from.
     @ObservationIgnored private var matchedRevisions: [String: Int]?
     @ObservationIgnored private var matchedFixtureIDs: Set<String> = []
@@ -72,6 +74,7 @@ final class SportsCenter {
     /// stale days from the network, then the guide matches if the guide or
     /// the fixtures changed. One load at a time.
     func load(force: Bool = false) async {
+        if isDemo { return }
         if let loadTask {
             await loadTask.value
             if !force { return }
@@ -191,7 +194,7 @@ final class SportsCenter {
     /// Today's (and yesterday's, for late games) scoreboard again, for the
     /// leagues with a game on or due to have started.
     func refreshLive() async {
-        guard loadTask == nil else { return }
+        guard !isDemo, loadTask == nil else { return }
         let now = clock()
         let active = fixtures.filter {
             $0.isLive || ($0.state == .scheduled && $0.kickoff <= now.addingTimeInterval(120)
@@ -243,7 +246,7 @@ final class SportsCenter {
         "sport", "espn", "dazn", "bein", "tnt", "nba", "eurosport", "premier", "movistar", "ziggo", "viaplay",
         "fox", "tsn", "peacock", "nbc", "usa network", "optus", "stan", "kayo", "football", "futbol", "futebol",
         "calcio", "fussball", "laliga", "liga", "ligue", "bundesliga", "serie a", "eredivisie", "canal", "match",
-        "arena", "ppv", "event", "basket",
+        "arena", "ppv", "event", "basket", "nfl", "nhl", "redzone", "hockey", "ncaa", "college", "abc", "cbs",
     ]
 
     nonisolated static func looksLikeSports(name: String, group: String?) -> Bool {
@@ -284,6 +287,27 @@ final class SportsCenter {
         }
         return result
     }
+
+    #if DEBUG
+    /// Demo mode (screenshots): fixed fixtures and the channels showing
+    /// them, with no request to ESPN or the guide.
+    func installDemo(fixtures: [SportsFixture], broadcasts: [String: [SportsBroadcast]], country: SportsCountry) {
+        isDemo = true
+        loadTask?.cancel()
+        publish(fixtures)
+        var newGroups: [String: [SportsChannelGroup]] = [:]
+        var index: [String: [String]] = [:]
+        for (id, list) in broadcasts {
+            newGroups[id] = SportsChannelGroup.make(list)
+            for b in list { index["(b.channel.accountID)#(b.channel.streamID)", default: []].append(id) }
+        }
+        groups = newGroups
+        channelIndex = index
+        self.country = country
+        hideScores = false
+        failed = false
+    }
+    #endif
 
     // MARK: Reading
 

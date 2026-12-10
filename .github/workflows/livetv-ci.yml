@@ -219,7 +219,8 @@ jobs:
           for pair in "01:01-guide-categories-focused" "02:02-guide-epg-focused" \
                       "03:03-player-live" "04:04-player-behind-live" "05:05-stats-hud" \
                       "06:06-settings-accounts" "07:07-settings-tv-guide" "08:08-settings-channels" \
-                      "09:09-settings-playback" "10:10-settings-parental"; do
+                      "09:09-settings-playback" "10:10-settings-parental" \
+                      "11:11-sports-hub" "12:12-sports-where-to-watch" "13:13-sports-country-picker"; do
             state="${pair%%:*}"; name="${pair#*:}"
             xcrun simctl terminate "$udid" org.siloserver.silo 2>/dev/null || true
             xcrun simctl launch "$udid" org.siloserver.silo -LiveTVDemo -LiveTVDemoState "$state"

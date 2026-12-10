@@ -4489,6 +4489,17 @@
         }
       }
     },
+    "livetv.sports.league.ncaab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "College Basketball"
+          }
+        }
+      }
+    },
     "livetv.sports.league.pl" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4496,6 +4507,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Premier League"
+          }
+        }
+      }
+    },
+    "livetv.sports.league.ucl" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Champions League"
           }
         }
       }

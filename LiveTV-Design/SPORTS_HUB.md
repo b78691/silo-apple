@@ -17,8 +17,9 @@ visual design, in every Live TV theme, is the "Silo Sports Hub" canvas. As built
   per-channel listings index, one day at a time.
 
 A Live TV screen that answers one question: **which game is on, and which of my channels shows it?**
-Scope: the NBA and the top six European football leagues by UEFA association coefficient (Premier
-League, LaLiga, Serie A, Bundesliga, Ligue 1, Eredivisie). Everything lives in `tvOS/LiveTV/Sports/**`;
+Scope: European football first (Premier League, Champions League, LaLiga, Serie A, Bundesliga,
+Ligue 1, Eredivisie), then the NBA, NFL, NHL and men's college basketball. The league row lists them
+in that order (`SportsLeague.allCases`). Everything lives in `tvOS/LiveTV/Sports/**`;
 no upstream hook beyond what Live TV already has.
 
 ## 1. What other apps do (and what we take)
@@ -40,13 +41,17 @@ feature: the provider's XMLTV already lists the games, it just isn't joined up.
 
 | League | Path |
 | --- | --- |
-| NBA | `basketball/nba` |
 | Premier League | `soccer/eng.1` |
+| Champions League | `soccer/uefa.champions` |
 | LaLiga | `soccer/esp.1` |
 | Serie A | `soccer/ita.1` |
 | Bundesliga | `soccer/ger.1` |
 | Ligue 1 | `soccer/fra.1` |
 | Eredivisie | `soccer/ned.1` (`soccer/por.1` if Portugal instead) |
+| NBA | `basketball/nba` |
+| NFL | `football/nfl` |
+| NHL | `hockey/nhl` |
+| College Basketball | `basketball/mens-college-basketball` (the feed's default: games with a ranked or featured team, about a handful a night; `groups=50` would list all ~50 Division I games) |
 
 Checked live on 2026-12-10: returns teams, crest URLs, team colours, kickoff (UTC), status, live score
 and clock. Notes from the probe:
@@ -89,7 +94,7 @@ country after it.
 
 ### The hub
 ```
- SPORTS                                       [All] NBA  PL  LaLiga  Serie A  Bundesliga  Ligue 1  Eredivisie
+ SPORTS               [All] PL  UCL  LaLiga  Serie A  Bundesliga  Ligue 1  Eredivisie  NBA  NFL  NHL  NCAAB ›  (scrolls)
  ┌──────────────── LIVE NOW (hero cards, team-colour gradient) ────────────────┐
  │  ARS  2 - 1  CHE   67'        ▶ Sky Sports Main Event  🇬🇧  +4 channels    │
  └──────────────────────────────────────────────────────────────────────────────┘

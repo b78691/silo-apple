@@ -1,37 +1,58 @@
 #if os(tvOS)
 import Foundation
 
-/// The competitions the Sports hub follows: the NBA and the top six
-/// European football leagues by UEFA association coefficient.
+/// The competitions the Sports hub follows, in the order its league row
+/// lists them: European football first (the Premier League and the
+/// Champions League leading), then the North American leagues.
 enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
-    case nba, premierLeague, laLiga, serieA, bundesliga, ligue1, eredivisie
+    case premierLeague, championsLeague, laLiga, serieA, bundesliga, ligue1, eredivisie
+    case nba, nfl, nhl, collegeBasketball
 
     var id: String { rawValue }
 
     /// The path in ESPN's public scoreboard (`/apis/site/v2/sports/{path}/scoreboard`).
     var espnPath: String {
         switch self {
-        case .nba: return "basketball/nba"
         case .premierLeague: return "soccer/eng.1"
+        case .championsLeague: return "soccer/uefa.champions"
         case .laLiga: return "soccer/esp.1"
         case .serieA: return "soccer/ita.1"
         case .bundesliga: return "soccer/ger.1"
         case .ligue1: return "soccer/fra.1"
         case .eredivisie: return "soccer/ned.1"
+        case .nba: return "basketball/nba"
+        case .nfl: return "football/nfl"
+        case .nhl: return "hockey/nhl"
+        case .collegeBasketball: return "basketball/mens-college-basketball"
         }
     }
 
-    var isBasketball: Bool { self == .nba }
+    /// A North American league: games read "Away @ Home" and a club is
+    /// known by its city and nickname.
+    var isNorthAmerican: Bool {
+        switch self {
+        case .nba, .nfl, .nhl, .collegeBasketball: return true
+        default: return false
+        }
+    }
+
+    /// Pro clubs' nicknames ("Grizzlies", "Maple Leafs") are unique in their
+    /// league. College ones are not ("Wildcats"); the school's name is.
+    var nicknamesAreUnique: Bool { isNorthAmerican && self != .collegeBasketball }
 
     var name: String {
         switch self {
-        case .nba: return "NBA"
         case .premierLeague: return LiveTVText.string("livetv.sports.league.pl", "Premier League")
+        case .championsLeague: return LiveTVText.string("livetv.sports.league.ucl", "Champions League")
         case .laLiga: return "LaLiga"
         case .serieA: return "Serie A"
         case .bundesliga: return "Bundesliga"
         case .ligue1: return "Ligue 1"
         case .eredivisie: return "Eredivisie"
+        case .nba: return "NBA"
+        case .nfl: return "NFL"
+        case .nhl: return "NHL"
+        case .collegeBasketball: return LiveTVText.string("livetv.sports.league.ncaab", "College Basketball")
         }
     }
 
@@ -39,13 +60,17 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
     /// listing that names one team and the competition is a weaker match.
     var guideKeywords: [String] {
         switch self {
-        case .nba: return ["nba"]
         case .premierLeague: return ["premier league", "epl"]
+        case .championsLeague: return ["champions league", "ucl"]
         case .laLiga: return ["laliga", "la liga", "liga ea sports", "primera division"]
         case .serieA: return ["serie a"]
         case .bundesliga: return ["bundesliga"]
         case .ligue1: return ["ligue 1", "ligue1"]
         case .eredivisie: return ["eredivisie"]
+        case .nba: return ["nba"]
+        case .nfl: return ["nfl"]
+        case .nhl: return ["nhl"]
+        case .collegeBasketball: return ["college basketball", "ncaa basketball", "ncaab", "ncaa"]
         }
     }
 }
@@ -57,7 +82,7 @@ struct SportsTeam: Codable, Hashable, Sendable {
     /// "Man United", "Grizzlies".
     var shortName: String
     var abbreviation: String
-    /// "Memphis" (NBA), the club's town (football).
+    /// "Memphis" (pro), "Duke" (college), the club's town (football).
     var location: String?
     /// `RRGGBB`, no `#`.
     var colorHex: String?
@@ -84,9 +109,9 @@ struct SportsFixture: Codable, Hashable, Sendable, Identifiable {
     var isLive: Bool { state == .live }
     var hasScore: Bool { state == .live || state == .finished }
 
-    /// "Arsenal v Chelsea" (football) or "Bucks @ Grizzlies" (NBA).
+    /// "Arsenal v Chelsea" (football) or "Bucks @ Grizzlies" (North America).
     var title: String {
-        league.isBasketball ? "\(away.shortName) @ \(home.shortName)" : "\(home.shortName) v \(away.shortName)"
+        league.isNorthAmerican ? "\(away.shortName) @ \(home.shortName)" : "\(home.shortName) v \(away.shortName)"
     }
 }
 
@@ -128,7 +153,7 @@ enum SportsCountry: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .uk: return "Sky Sports, TNT Sports, Premier Sports"
         case .ie: return "Sky Sports, Premier Sports, Virgin Media"
-        case .us: return "Peacock, ESPN, NBA TV, beIN Sports"
+        case .us: return "ESPN, NFL Network, NBA TV, Peacock"
         case .ca: return "TSN, Sportsnet, fuboTV"
         case .es: return "DAZN, Movistar Plus+"
         case .it: return "DAZN, Sky Sport"

@@ -397,8 +397,19 @@ struct SportsHubView: View {
 
     private var toolbar: some View {
         HStack(spacing: 10) {
-            leaguePill(nil)
-            ForEach(SportsLeague.allCases) { leaguePill($0) }
+            // Eleven leagues don't fit beside the buttons: the row scrolls as
+            // focus moves along it. The inset leaves room for the focus lift.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    leaguePill(nil)
+                    ForEach(SportsLeague.allCases) { leaguePill($0) }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+            }
+            .padding(.horizontal, -14)
+            .padding(.vertical, -14)
+            .focusSection()
             Spacer(minLength: 20)
             Button { center.hideScores.toggle() } label: {
                 LiveTVPillLabel(systemImage: center.hideScores ? "eye" : "eye.slash",
