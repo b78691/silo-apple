@@ -295,13 +295,58 @@ jobs:
       - name: Xcode 26.6 type-checker workaround (CI checkout only)
         if: matrix.runner != 'xcode-27'
         run: |
+          # The footer pill inside `ForEach` (line 457) is the only thing
+          # Xcode 26.6 can't type-check, even with its ternaries typed. Here
+          # it moves into a helper built in typed steps: the same view, the
+          # same behaviour, in this checkout only.
           f=iosApp/iosApp/tvOS/Screens/Home/TVHomeCustomizeOverlay.swift
-          perl -0pi -e 's/\.accessibilityAddTraits\(isSelected \? \[\.isButton, \.isSelected\] : \.isButton\)/.accessibilityAddTraits(isSelected ? AccessibilityTraits([.isButton, .isSelected]) : AccessibilityTraits.isButton)/' "$f"
-          grep -n "accessibilityAddTraits(isSelected" "$f" || echo "::warning::pattern not found"
-          # The footer's untyped number ternaries are what Xcode 26.6 gives up
-          # on (line 457, the only error it reports): give them their type.
-          perl -0pi -e 's/lineWidth: isSelected \? 2 : 1/lineWidth: isSelected ? CGFloat(2) : CGFloat(1)/g; s/\.scaleEffect\(isSelected \? 1\.04 : 1\.0\)/.scaleEffect(isSelected ? CGFloat(1.04) : CGFloat(1.0))/g; s/\.animation\(reduceMotion \? nil : SiloTheme\.springAnimation, value: isSelected\)/.animation(reduceMotion ? Optional<Animation>.none : Optional(SiloTheme.springAnimation), value: isSelected)/g' "$f"
-          grep -n "CGFloat(1.04)\|CGFloat(2)\|Optional<Animation>" "$f" || echo "::warning::footer patterns not found"
+          pill="$RUNNER_TEMP/footerPill.swift"
+          cat > "$pill" <<'SWIFT'
+              // CI-only (Xcode 26.6 fallback build): the footer pill in typed steps.
+              @ViewBuilder
+              private func footerPill(_ action: FooterAction) -> some View {
+                  let isSelected: Bool = highlighted == .footer(action)
+                  let fill: Color = isSelected ? Color.white : (action == .done ? Color.white.opacity(0.18) : Color.white.opacity(0.10))
+                  let stroke: Color = isSelected ? Color.white : Color.white.opacity(0.16)
+                  let lineWidth: CGFloat = isSelected ? 2 : 1
+                  let scale: CGFloat = isSelected ? 1.04 : 1.0
+                  let textColor: Color = isSelected ? Color.black : Color.white.opacity(0.9)
+                  let animation: Animation? = reduceMotion ? nil : SiloTheme.springAnimation
+                  let traits: AccessibilityTraits = isSelected ? [.isButton, .isSelected] : .isButton
+                  let label = HStack(spacing: 10) {
+                      Image(systemName: footerIcon(for: action))
+                          .font(.system(size: 20, weight: .semibold))
+                      Text(footerTitle(for: action))
+                          .font(.system(size: 22, weight: .semibold))
+                  }
+                  let padded = label
+                      .foregroundStyle(textColor)
+                      .padding(.horizontal, 26)
+                      .padding(.vertical, 15)
+                  let framed = padded
+                      .background(Capsule().fill(fill))
+                      .overlay(Capsule().strokeBorder(stroke, lineWidth: lineWidth))
+                  framed
+                      .scaleEffect(scale)
+                      .animation(animation, value: isSelected)
+                      .accessibilityElement(children: .combine)
+                      .accessibilityLabel(footerTitle(for: action))
+                      .accessibilityAddTraits(traits)
+                      .accessibilityAction {
+                          guard !isOverlayOpen, !isFinishingDone, grabbedRowId == nil else { return }
+                          highlighted = .footer(action)
+                          handleSelect()
+                      }
+              }
+
+          SWIFT
+          perl -0pi -e 's/(ForEach\(activeFooterActions, id: \\\.self\) \{ action in\n)\s*let isSelected = highlighted == \.footer\(action\)\n.*?\n(\s*\}\n\s*Spacer\(minLength: 0\))/$1                footerPill(action)\n$2/s' "$f"
+          PILL="$pill" perl -0pi -e 'BEGIN { local $/; open my $h, "<", $ENV{PILL} or die; $p = <$h>; } s/(    private func footerTitle\(for action: FooterAction\) -> String \{)/$p$1/' "$f"
+          if grep -q "footerPill(action)" "$f" && grep -q "private func footerPill" "$f"; then
+            sed -n '/private var footerBar/,/private func footerTitle/p' "$f"
+          else
+            echo "::warning::footer rewrite did not apply (upstream changed the file?)"
+          fi
 
       - name: Restore Swift packages
         uses: actions/cache@v5
