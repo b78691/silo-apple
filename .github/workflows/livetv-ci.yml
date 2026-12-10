@@ -258,17 +258,17 @@ jobs:
           # type-checks; raise its solver limits (no source change).
           - runner: macos-26
             xcode: /Applications/Xcode_26.6.app
-            swift_flags: "-Xfrontend -solver-expression-time-threshold=1200 -Xfrontend -solver-memory-threshold=2000000000 -Xfrontend -solver-scope-threshold=10000000"
+            swift_flags: "-Xfrontend -solver-expression-time-threshold=3000 -Xfrontend -solver-memory-threshold=2000000000 -Xfrontend -solver-scope-threshold=10000000"
           # Intel image: separate capacity pool when Apple-silicon runners are full.
           - runner: macos-26-intel
             xcode: /Applications/Xcode_26.6.app
-            swift_flags: "-Xfrontend -solver-expression-time-threshold=1200 -Xfrontend -solver-memory-threshold=2000000000 -Xfrontend -solver-scope-threshold=10000000"
+            swift_flags: "-Xfrontend -solver-expression-time-threshold=3000 -Xfrontend -solver-memory-threshold=2000000000 -Xfrontend -solver-scope-threshold=10000000"
     runs-on: ${{ matrix.runner }}
     # The xcode-27 IPA is the one that counts; the fallbacks (older Xcode)
     # may fail without failing the run (the Intel one always does, on an
     # upstream expression its type checker gives up on).
     continue-on-error: ${{ matrix.runner != 'xcode-27' }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
         with:
@@ -298,6 +298,10 @@ jobs:
           f=iosApp/iosApp/tvOS/Screens/Home/TVHomeCustomizeOverlay.swift
           perl -0pi -e 's/\.accessibilityAddTraits\(isSelected \? \[\.isButton, \.isSelected\] : \.isButton\)/.accessibilityAddTraits(isSelected ? AccessibilityTraits([.isButton, .isSelected]) : AccessibilityTraits.isButton)/' "$f"
           grep -n "accessibilityAddTraits(isSelected" "$f" || echo "::warning::pattern not found"
+          # The footer's untyped number ternaries are what Xcode 26.6 gives up
+          # on (line 457, the only error it reports): give them their type.
+          perl -0pi -e 's/lineWidth: isSelected \? 2 : 1/lineWidth: isSelected ? CGFloat(2) : CGFloat(1)/g; s/\.scaleEffect\(isSelected \? 1\.04 : 1\.0\)/.scaleEffect(isSelected ? CGFloat(1.04) : CGFloat(1.0))/g; s/\.animation\(reduceMotion \? nil : SiloTheme\.springAnimation, value: isSelected\)/.animation(reduceMotion ? Optional<Animation>.none : Optional(SiloTheme.springAnimation), value: isSelected)/g' "$f"
+          grep -n "CGFloat(1.04)\|CGFloat(2)\|Optional<Animation>" "$f" || echo "::warning::footer patterns not found"
 
       - name: Restore Swift packages
         uses: actions/cache@v5
