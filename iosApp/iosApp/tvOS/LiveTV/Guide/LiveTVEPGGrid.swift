@@ -48,6 +48,37 @@ struct LiveTVEPGGrid: View, Equatable {
         a.model === b.model && a.isActive == b.isActive && a.width == b.width
     }
 
+    /// How far left of the visible track anything is drawn (cells kept off
+    /// screen for Left, a ruler time half off the edge).
+    ///
+    /// The ruler and each row are stacks placed against a line at the
+    /// track's left edge. A stack lines up by its leftmost child, so with
+    /// nothing pinning it, the furthest-left programme off screen decided
+    /// where the row started: rows drew up to an hour and a half to the
+    /// right of the ruler, and the programme with focus showed far right of
+    /// where the guide scrolled it (or off screen). Every stack now starts
+    /// with an invisible anchor exactly this far left, nothing is drawn
+    /// further left, and the stack is shifted back by the same amount.
+    nonisolated static let offscreenLead: CGFloat = 1_600
+
+    /// The part of a cell that is on screen, as the cell's frame: a programme
+    /// running off either edge is drawn (and offered to the focus engine)
+    /// from the track's edge, so Up/Down picks the programme under what can
+    /// be seen, never one hours off screen because a long programme's full
+    /// width reached it. Cells wholly off screen keep their real place, so
+    /// Left/Right can still reach the next one, but never start further left
+    /// than `offscreenLead`.
+    nonisolated static func onScreen(_ cell: LiveTVGuideLayout.Cell, scroll: CGFloat, trackWidth: CGFloat) -> (x: CGFloat, width: CGFloat) {
+        let end = cell.x + cell.width
+        let left = scroll, right = scroll + trackWidth
+        guard end > left, cell.x < right else {
+            let x = max(cell.x, scroll - offscreenLead)
+            return (x, max(end - x, 1))
+        }
+        let x = max(cell.x, left)
+        return (x, max(min(end, right) - x, 1))
+    }
+
     private var trackOffset: CGFloat { G.channelColumnWidth + G.trackGap }
     private var trackWidth: CGFloat { max(width - trackOffset, 0) }
 
@@ -70,6 +101,10 @@ struct LiveTVEPGGrid: View, Equatable {
         let layout = model.layout
         let scroll = model.scrollX
         return ZStack(alignment: .topLeading) {
+            // Pins the stack's left edge (see LiveTVEPGGrid.offscreenLead).
+            Color.clear.frame(width: 1, height: 1)
+                .alignmentGuide(.leading) { _ in LiveTVEPGGrid.offscreenLead }
+                .accessibilityHidden(true)
             ForEach(layout.ticks(width: trackWidth, scroll: scroll)) { tick in
                 HStack(spacing: 10) {
                     Capsule().fill(LiveTVTokens.Color.white(0.28)).frame(width: 2, height: 16)
@@ -103,6 +138,7 @@ struct LiveTVEPGGrid: View, Equatable {
                 }
             }
         }
+        .padding(.leading, -Self.offscreenLead)
         .frame(width: trackWidth, height: G.rulerHeight, alignment: .topLeading)
         // A rectangle clip 40 pt wider and 14 pt taller than the ruler.
         .padding(.horizontal, 40).padding(.vertical, 14)
@@ -236,6 +272,10 @@ struct LiveTVGuideRow: View, Equatable {
         let programmes = model.programmes(for: channel).filter { $0.stop > from && $0.start < to }
         let nowX = layout.x(for: now) - scroll
         return ZStack(alignment: .topLeading) {
+            // Pins the stack's left edge (see LiveTVEPGGrid.offscreenLead).
+            Color.clear.frame(width: 1, height: 1)
+                .alignmentGuide(.leading) { _ in LiveTVEPGGrid.offscreenLead }
+                .accessibilityHidden(true)
             // This row's piece of the now-line, behind the cells; it also
             // spans the gap above the row, so the pieces join up.
             if model.dayOffset == 0, nowX >= 0, nowX <= trackWidth {
@@ -252,12 +292,13 @@ struct LiveTVGuideRow: View, Equatable {
             }
             ForEach(programmes, id: \.start) { programme in
                 if let cell = layout.cell(start: programme.start, stop: programme.stop) {
-                    let shown = Self.onScreen(cell, scroll: scroll, trackWidth: trackWidth)
+                    let shown = LiveTVEPGGrid.onScreen(cell, scroll: scroll, trackWidth: trackWidth)
                     programmeCell(programme, cell: cell, shown: shown, now: now, scroll: scroll)
                         .alignmentGuide(.leading) { _ in -(shown.x - scroll) }
                 }
             }
         }
+        .padding(.leading, -LiveTVEPGGrid.offscreenLead)
         .frame(width: trackWidth, height: G.rowHeight, alignment: .topLeading)
         // Clip horizontally only, so a focused cell's lift isn't cut: a
         // rectangle clip 60 pt taller than the row (cheap; a mask isn't).
@@ -267,20 +308,6 @@ struct LiveTVGuideRow: View, Equatable {
         .animation(scrollAnimation, value: scroll)
         // Listings arriving (a row coming into view, another day) fade in.
         .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: loaded)
-    }
-
-    /// The part of a cell that is on screen, as the cell's frame: a programme
-    /// running off either edge is drawn (and offered to the focus engine)
-    /// from the track's edge, so Up/Down picks the programme under what can
-    /// be seen, never one hours off screen because a long programme's full
-    /// width reached it. Cells wholly off screen keep their real place, so
-    /// Left/Right can still reach the next one.
-    nonisolated static func onScreen(_ cell: LiveTVGuideLayout.Cell, scroll: CGFloat, trackWidth: CGFloat) -> (x: CGFloat, width: CGFloat) {
-        let end = cell.x + cell.width
-        let left = scroll, right = scroll + trackWidth
-        guard end > left, cell.x < right else { return (cell.x, cell.width) }
-        let x = max(cell.x, left)
-        return (x, max(min(end, right) - x, 1))
     }
 
     private func programmeCell(_ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell, shown: (x: CGFloat, width: CGFloat),

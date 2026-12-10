@@ -75,6 +75,20 @@ final class LiveTVGuideFocusTests: XCTestCase {
         XCTAssertEqual(away.width, 300)
     }
 
+    func testNothingIsDrawnLeftOfTheRowsAnchor() {
+        // Rows line up by their leftmost child: a programme kept off screen
+        // to the left used to push the whole row right of the ruler (an hour
+        // and a half on the owner's guide). Off-screen cells now start no
+        // further left than the anchor every row and the ruler share.
+        let lead = LiveTVEPGGrid.offscreenLead
+        let early = LiveTVGuideLayout.Cell(x: 0, width: 4_000, startsBeforeWindow: false)
+        let drawn = LiveTVEPGGrid.onScreen(early, scroll: 6_000, trackWidth: 1_518)
+        XCTAssertEqual(drawn.x, 6_000 - lead)
+        XCTAssertEqual(drawn.x + drawn.width, 4_000, accuracy: 0.5, "it still ends where it ends")
+        let near = LiveTVGuideLayout.Cell(x: 5_500, width: 400, startsBeforeWindow: false)
+        XCTAssertEqual(LiveTVEPGGrid.onScreen(near, scroll: 6_000, trackWidth: 1_518).x, 5_500)
+    }
+
     private final class Clock: @unchecked Sendable {
         var now: Date
         init(_ now: Date) { self.now = now }
