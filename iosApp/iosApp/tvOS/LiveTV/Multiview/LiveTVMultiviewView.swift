@@ -543,8 +543,8 @@ struct LiveTVMultiviewTileView: View {
                 if !compact { LiveTVStatusPill(kind: .live, height: 30, fontSize: 15, dotSize: 7) }
                 Text(verbatim: "\(tile.channel.number)")
                     .font(.liveTV(compact ? 16 : 17, .semibold)).foregroundStyle(LiveTVTokens.Color.white(0.75))
-                Text(LiveTVChannelStyle.displayName(tile.channel.name))
-                    .font(.liveTV(compact ? 18 : 22, .bold)).lineLimit(1)
+                LiveTVScrollingText(text: LiveTVChannelStyle.displayName(tile.channel.name),
+                                    font: .liveTV(compact ? 18 : 22, .bold), isActive: isSelected)
                 Spacer(minLength: 8)
                 if showsProvider, !compact {
                     Text(accountName)

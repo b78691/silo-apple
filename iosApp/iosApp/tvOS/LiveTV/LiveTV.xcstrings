@@ -3587,6 +3587,28 @@
         }
       }
     },
+    "livetv.settings.scrollNames" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll long channel names"
+          }
+        }
+      }
+    },
+    "livetv.settings.scrollNamesSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A name too long to fit scrolls while you're on it, in the guide and in Multiview"
+          }
+        }
+      }
+    },
     "livetv.settings.sequential" : {
       "extractionState" : "manual",
       "localizations" : {

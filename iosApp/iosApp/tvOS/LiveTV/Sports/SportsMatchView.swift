@@ -283,7 +283,7 @@ struct SportsMatchView: View {
             LiveTVChannelLogo(channel: channel, side: 60, cornerRadius: 12)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(group.name).font(.liveTV(22, .semibold)).lineLimit(1)
+                    LiveTVScrollingText(text: group.name, font: .liveTV(22, .semibold))
                     Text(verbatim: "\(channel.number)").font(.liveTV(18, .semibold).monospacedDigit()).opacity(0.55)
                 }
                 Text(group.primary.programme.title).font(.liveTV(18)).opacity(0.66).lineLimit(1)

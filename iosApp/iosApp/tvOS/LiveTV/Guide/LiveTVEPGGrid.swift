@@ -190,10 +190,10 @@ struct LiveTVGuideRow: View, Equatable {
                         }
                     }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(LiveTVChannelStyle.displayName(channel.name))
-                        .font(.liveTV(21, .semibold))
+                    // Scrolls on the row with focus (focus is on its programmes).
+                    LiveTVScrollingText(text: LiveTVChannelStyle.displayName(channel.name),
+                                        font: .liveTV(21, .semibold), isActive: isOn)
                         .foregroundStyle(.white)
-                        .lineLimit(1)
                     if let quality = LiveTVChannelStyle.qualityBadge(channel.name) {
                         LiveTVChannelBadge(text: quality)
                     }

@@ -149,8 +149,8 @@ struct LiveTVMultiviewTray: View {
                             .background(RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.25)))
                     }
                 }
-                Text(verbatim: "\(channel.number) · \(LiveTVChannelStyle.displayName(channel.name))")
-                    .font(.liveTV(22, .bold)).lineLimit(1)
+                LiveTVScrollingText(text: "\(channel.number) · \(LiveTVChannelStyle.displayName(channel.name))",
+                                    font: .liveTV(22, .bold))
                     .padding(.top, 14)
                 Text(programme?.title ?? " ")
                     .font(.liveTV(18, .medium)).lineLimit(1).opacity(0.7)

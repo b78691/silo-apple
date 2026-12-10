@@ -56,7 +56,7 @@ private struct LiveTVChannelRow<Trailing: View>: View {
             LiveTVChannelLogo(channel: channel, side: 48, cornerRadius: 10, monoSize: 13)
             Text(verbatim: "\(channel.number)").font(.liveTV(18, .semibold).monospacedDigit()).opacity(0.55)
                 .frame(width: 60, alignment: .leading)
-            Text(LiveTVChannelStyle.displayName(channel.name)).font(.liveTV(22, .medium)).lineLimit(1)
+            LiveTVScrollingText(text: LiveTVChannelStyle.displayName(channel.name), font: .liveTV(22, .medium))
             Spacer()
             trailing()
         }

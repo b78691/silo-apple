@@ -252,6 +252,13 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "livetv.preferredAudioLanguage") }
     }
 
+    /// A channel name too long for its space scrolls while focused, so all
+    /// of it can be read (`LiveTVScrollingText`). On by default.
+    var scrollingChannelNames: Bool {
+        get { bool("livetv.scrollingChannelNames", default: true) }
+        set { defaults.set(newValue, forKey: "livetv.scrollingChannelNames") }
+    }
+
     /// Sports: the country whose channels are listed first (nil until the
     /// viewer has picked one; the hub asks on its first open).
     var sportsCountry: SportsCountry? {

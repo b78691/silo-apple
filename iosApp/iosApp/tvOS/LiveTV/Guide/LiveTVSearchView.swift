@@ -90,7 +90,7 @@ struct LiveTVSearchView: View {
                 LiveTVChannelLogo(channel: channel, side: 64, cornerRadius: 14, monoSize: 17)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: "\(channel.number)").font(.liveTV(17, .semibold).monospacedDigit()).opacity(0.6)
-                    Text(LiveTVChannelStyle.displayName(channel.name)).font(.liveTV(22, .semibold)).lineLimit(1)
+                    LiveTVScrollingText(text: LiveTVChannelStyle.displayName(channel.name), font: .liveTV(22, .semibold))
                 }
             }
             Text(nowOn[channel.guideKey]?.title ?? " ")

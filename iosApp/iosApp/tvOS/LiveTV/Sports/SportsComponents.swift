@@ -139,7 +139,7 @@ struct SportsFixtureCardLabel: View {
             HStack(spacing: 10) {
                 if let best {
                     SportsCountryChip(country: best.country)
-                    Text(best.name).font(.liveTV(18, .medium)).lineLimit(1).opacity(0.85)
+                    LiveTVScrollingText(text: best.name, font: .liveTV(18, .medium)).opacity(0.85)
                     Spacer(minLength: 4)
                     if otherCount > 0 {
                         Text(verbatim: "+\(otherCount)").font(.liveTV(18)).opacity(0.6)
