@@ -2256,6 +2256,17 @@
         }
       }
     },
+    "livetv.player.buffering" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buffering…"
+          }
+        }
+      }
+    },
     "livetv.player.channels" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2355,6 +2366,17 @@
         }
       }
     },
+    "livetv.player.loadingReplay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading the replay…"
+          }
+        }
+      }
+    },
     "livetv.player.lost" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2432,6 +2454,17 @@
         }
       }
     },
+    "livetv.player.reconnecting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting…"
+          }
+        }
+      }
+    },
     "livetv.player.showControls" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2450,6 +2483,380 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Swipe to change channel"
+          }
+        }
+      }
+    },
+    "livetv.problem.certificate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider's secure connection isn't trusted"
+          }
+        }
+      }
+    },
+    "livetv.problem.certificateSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its certificate was refused, so nothing was played. Ask your provider for an address that works."
+          }
+        }
+      }
+    },
+    "livetv.problem.checking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's not starting. Checking with your provider…"
+          }
+        }
+      }
+    },
+    "livetv.problem.disabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider has disabled this account"
+          }
+        }
+      }
+    },
+    "livetv.problem.disabledSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contact your provider to have it switched back on."
+          }
+        }
+      }
+    },
+    "livetv.problem.expired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider account has expired"
+          }
+        }
+      }
+    },
+    "livetv.problem.expiredSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renew it with your provider, then try again."
+          }
+        }
+      }
+    },
+    "livetv.problem.limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All of your provider's connections are in use"
+          }
+        }
+      }
+    },
+    "livetv.problem.login" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider rejected your login"
+          }
+        }
+      }
+    },
+    "livetv.problem.loginSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the username and password in Live TV Settings › Accounts, or ask your provider."
+          }
+        }
+      }
+    },
+    "livetv.problem.noAccountSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add the account again in Live TV Settings › Accounts."
+          }
+        }
+      }
+    },
+    "livetv.problem.noData" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider isn't sending any video"
+          }
+        }
+      }
+    },
+    "livetv.problem.noDataReplay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider isn't sending this replay"
+          }
+        }
+      }
+    },
+    "livetv.problem.noDataSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection opened but no picture arrived. The channel may be down at the provider."
+          }
+        }
+      }
+    },
+    "livetv.problem.notArchived" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This programme isn't in your provider's archive"
+          }
+        }
+      }
+    },
+    "livetv.problem.notArchivedSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It has no recording of it (404). Archives can start late or skip programmes; try one that ended earlier, or watch live."
+          }
+        }
+      }
+    },
+    "livetv.problem.notVideo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider sent a message instead of video"
+          }
+        }
+      }
+    },
+    "livetv.problem.notVideoSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This usually means the channel or the replay isn't available to your account."
+          }
+        }
+      }
+    },
+    "livetv.problem.offAir" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This channel is off air at your provider"
+          }
+        }
+      }
+    },
+    "livetv.problem.offAirSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It says the stream doesn't exist right now (404). Try again later or pick another channel."
+          }
+        }
+      }
+    },
+    "livetv.problem.player" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider is sending this channel, but Silo couldn't play it"
+          }
+        }
+      }
+    },
+    "livetv.problem.playerReplay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider is sending this replay, but Silo couldn't play it"
+          }
+        }
+      }
+    },
+    "livetv.problem.playerSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This looks like a problem in the app, not your provider."
+          }
+        }
+      }
+    },
+    "livetv.problem.rateLimited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider is limiting connections right now"
+          }
+        }
+      }
+    },
+    "livetv.problem.rateLimitedSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait a minute, then try again."
+          }
+        }
+      }
+    },
+    "livetv.problem.refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider refused this channel"
+          }
+        }
+      }
+    },
+    "livetv.problem.refusedReplay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider refused this replay"
+          }
+        }
+      }
+    },
+    "livetv.problem.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
+    "livetv.problem.serverError" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your provider's server had a problem"
+          }
+        }
+      }
+    },
+    "livetv.problem.sideApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APP ISSUE"
+          }
+        }
+      }
+    },
+    "livetv.problem.sideNetwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CONNECTION ISSUE"
+          }
+        }
+      }
+    },
+    "livetv.problem.sideProvider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PROVIDER ISSUE"
+          }
+        }
+      }
+    },
+    "livetv.problem.unreachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't reach your provider"
+          }
+        }
+      }
+    },
+    "livetv.problem.unreachableSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the Apple TV's internet connection. If other apps work, your provider's server may be down."
           }
         }
       }

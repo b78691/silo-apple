@@ -60,8 +60,10 @@ enum XtreamEndpoint: Equatable, Sendable {
     case xmltv
     case liveStream(streamID: Int, format: XtreamLiveFormat)
     /// A catch-up recording. `start` is written in the provider's own time
-    /// zone, which is what Xtream servers expect.
-    case timeshift(streamID: Int, start: Date, durationMinutes: Int, serverTimeZone: TimeZone)
+    /// zone, which is what Xtream servers expect. MPEG-TS by default; some
+    /// panels serve their archive only as HLS.
+    case timeshift(streamID: Int, start: Date, durationMinutes: Int, serverTimeZone: TimeZone,
+                   format: XtreamLiveFormat = .mpegTS)
 
     /// The `action=` values this enum can produce. Used by tests.
     static let allowedActions: Set<String> = [
@@ -130,9 +132,9 @@ enum XtreamEndpoint: Equatable, Sendable {
         case .liveStream(let streamID, let format):
             components.percentEncodedPath = "/live/" + Self.pathSegment(user) + "/" + Self.pathSegment(pass)
                 + "/\(streamID).\(format.rawValue)"
-        case .timeshift(let streamID, let start, let duration, let zone):
+        case .timeshift(let streamID, let start, let duration, let zone, let format):
             components.percentEncodedPath = "/timeshift/" + Self.pathSegment(user) + "/" + Self.pathSegment(pass)
-                + "/\(max(duration, 1))/" + Self.timeshiftStamp(start, in: zone) + "/\(streamID).ts"
+                + "/\(max(duration, 1))/" + Self.timeshiftStamp(start, in: zone) + "/\(streamID).\(format.rawValue)"
         }
         // `+` in a query value is read as a space by PHP; encode it.
         if let encoded = components.percentEncodedQuery {

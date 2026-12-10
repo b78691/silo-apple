@@ -78,6 +78,26 @@ final class LivePlayerModel {
     /// change and closing, so it can't reopen a stream nobody is watching.
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
 
+    /// Why the channel or replay isn't playing (with `phase == .failed`).
+    private(set) var problem: LivePlaybackProblem?
+    /// A failure is being looked into (the account, the stream).
+    private(set) var isDiagnosing = false
+    /// Fails a load that shows no picture (`firstPictureTimeout…`).
+    @ObservationIgnored private var watchdogTask: Task<Void, Never>?
+    /// The current load, so a late watchdog or error from an earlier one is ignored.
+    @ObservationIgnored private var loadToken = UUID()
+    /// The load whose failure is already being handled.
+    @ObservationIgnored private var failedToken: UUID?
+    /// This load has shown a picture.
+    @ObservationIgnored private var hadPicture = false
+    /// The replay (or live session) has shown a picture since it was opened,
+    /// across resumes: a later failure resumes rather than starting over.
+    @ObservationIgnored private var hadPictureThisMode = false
+    /// Catch-up: seconds into the programme the current request starts at.
+    @ObservationIgnored private var catchUpOffset: TimeInterval = 0
+    /// Catch-up: the archive's container (HLS after MPEG-TS failed to start).
+    @ObservationIgnored private var catchUpFormat: XtreamLiveFormat = .mpegTS
+
     // Format fallback: the other container, tried once when a channel fails.
     @ObservationIgnored private var formatOverride: XtreamLiveFormat?
     @ObservationIgnored private var triedOtherFormat = false
@@ -143,7 +163,6 @@ final class LivePlayerModel {
     /// Seconds behind real time, live or catch-up.
     var secondsBehindNow: TimeInterval { max(now.timeIntervalSince(playheadTime), 0) }
 
-    var canSkipForward: Bool { secondsBehindNow > 1 }
 
     // MARK: Lifecycle
 
@@ -172,6 +191,7 @@ final class LivePlayerModel {
         tickTask?.cancel()
         loadTask?.cancel()
         reconnectTask?.cancel()
+        watchdogTask?.cancel()
         engine?.stop(resetDisplayCriteria: !keepDisplayMode)
         if !keepDisplayMode { LiveTVDisplayCriteria.release() }
         releaseLease()
@@ -192,7 +212,8 @@ final class LivePlayerModel {
                     rewindFloor = nil
                 }
             case .catchUp(let p):
-                catchUpPosition = c.currentTime
+                // While a failure shows, keep the position for Try again.
+                if hadPicture, phase != .starting { catchUpPosition = catchUpOffset + c.currentTime }
                 rewindFloor = p.start
             }
             samples.append(LiveTVStatsSample(bitrateMbps: engine.liveTelemetry?.instantBitrateMbps))
@@ -228,12 +249,21 @@ final class LivePlayerModel {
             return XtreamEndpoint.liveStream(streamID: channel.streamID, format: currentFormat)
                 .url(for: credentials)
         case .catchUp(let p):
+            let start = catchUpURLStart(p)
             return XtreamEndpoint.timeshift(
-                streamID: channel.streamID, start: p.start,
-                durationMinutes: Int((p.duration / 60).rounded(.up)),
-                serverTimeZone: serverTimeZone()
+                streamID: channel.streamID, start: start,
+                durationMinutes: Int((p.stop.timeIntervalSince(start) / 60).rounded(.up)),
+                serverTimeZone: serverTimeZone(), format: catchUpFormat
             ).url(for: credentials)
         }
+    }
+
+    /// Where the catch-up request starts: the programme's start plus
+    /// `catchUpOffset` (a resume or a seek), on the whole minute, which is
+    /// all an Xtream archive address can say.
+    private func catchUpURLStart(_ p: LiveTVProgramme) -> Date {
+        let wanted = p.start.addingTimeInterval(catchUpOffset).timeIntervalSince1970
+        return Date(timeIntervalSince1970: (wanted / 60).rounded(.down) * 60)
     }
 
     private var cachedTimeZone: TimeZone?
@@ -272,7 +302,13 @@ final class LivePlayerModel {
         // the TV stays in the menu's mode and zapping never blanks it.
         if settings.frameRateMatching == .off { options.displayCriteriaOwner = .host }
         if case .catchUp(let p) = mode {
-            options.declaredDurationSeconds = p.duration
+            // An Xtream archive is a forward-only origin: its byte ranges
+            // can't be trusted, so the engine reads it front to back with the
+            // length the guide gives, and a seek outside what it holds asks
+            // for the archive again at the new start (`skip`). HLS archives
+            // seek by playlist.
+            options.declaredDurationSeconds = max(p.stop.timeIntervalSince(catchUpURLStart(p)), 60)
+            options.sequentialOrigin = catchUpFormat == .mpegTS
         }
         return options
     }
@@ -283,7 +319,13 @@ final class LivePlayerModel {
         guard let engine, !isStopped else { return }
         loadTask?.cancel()
         reconnectTask?.cancel()
+        watchdogTask?.cancel()
         phase = .starting
+        problem = nil
+        isDiagnosing = false
+        hadPicture = false
+        let token = UUID()
+        loadToken = token
         if !isReconnect { reconnectAttempt = 0 }
         let channel = self.channel
         // One stream per connection slot: close the old one now, before
@@ -309,7 +351,7 @@ final class LivePlayerModel {
                 self.cachedTimeZone = status.serverTimeZone.flatMap(TimeZone.init(identifier:))
             }
             guard let url = self.streamURL() else {
-                self.phase = .failed(LiveTVText.string("livetv.player.noAccount", "This channel's account is missing."))
+                self.show(LivePlaybackProblem(kind: .noAccount, isCatchUp: self.isCatchUp))
                 return
             }
             let lease = await LiveTVConnectionBudget.shared.acquire(
@@ -325,6 +367,7 @@ final class LivePlayerModel {
             await LiveTVSyncService.shared.streamStarting()
             defer { Task { await LiveTVSyncService.shared.streamStartFinished() } }
             guard !Task.isCancelled else { return }
+            self.startWatchdog(token: token)
             do {
                 try await engine.load(url: url, options: self.loadOptions())
                 self.startedAt = Date()
@@ -344,8 +387,7 @@ final class LivePlayerModel {
                 // and a format retry from here would restart the wrong load.
                 guard !Task.isCancelled else { return }
                 Self.logger.error("Live load failed: \(String(describing: error), privacy: .public)")
-                if self.tryOtherFormat() { return }
-                self.phase = .failed(await self.failureMessage())
+                self.handleFailure(token: token, engineMessage: String(describing: error))
             }
         }
     }
@@ -360,6 +402,141 @@ final class LivePlayerModel {
     }
 
     static let firstFrameWait: TimeInterval = 10
+    /// No picture this long after the stream was asked for: it counts as a
+    /// failure and is explained, rather than leaving a black screen.
+    static let firstPictureTimeoutLive: TimeInterval = 20
+    static let firstPictureTimeoutCatchUp: TimeInterval = 30
+
+    private var isCatchUp: Bool {
+        if case .catchUp = mode { return true }
+        return false
+    }
+
+    private func startWatchdog(token: UUID) {
+        watchdogTask?.cancel()
+        let wait = isCatchUp ? Self.firstPictureTimeoutCatchUp : Self.firstPictureTimeoutLive
+        watchdogTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard let self, !Task.isCancelled, self.loadToken == token, !self.hadPicture, !self.isStopped else { return }
+            Self.logger.error("Live load: no picture after \(Int(wait)) s")
+            self.handleFailure(token: token, engineMessage: nil)
+        }
+    }
+
+    // MARK: Failures
+
+    /// The one way a load ends in failure (an engine error, a thrown load,
+    /// the watchdog, a lost source): first the fixes that may work (the other
+    /// container for live, resuming or HLS for catch-up), then the cause,
+    /// shown on the player. Once per load.
+    private func handleFailure(token: UUID, engineMessage: String?) {
+        guard token == loadToken, failedToken != token, !isStopped else { return }
+        failedToken = token
+        watchdogTask?.cancel()
+        let verdict = LivePlaybackDiagnosis.fromEngine(engine?.errorInfo)
+        let providerSaidNo: Bool = {
+            switch verdict {
+            case .rateLimited?, .certificate?, .refused?: return true
+            default: return false
+            }
+        }()
+        switch mode {
+        case .live:
+            if !providerSaidNo, tryOtherFormat() { return }
+        case .catchUp:
+            // It was playing: pick up where it stopped.
+            if hadPictureThisMode, settings.autoReconnect, reconnectAttempt < 3 {
+                reconnectAttempt += 1
+                reconnects += 1
+                phase = .reconnecting
+                let position = catchUpPosition
+                reconnectTask = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    guard let self, !Task.isCancelled, !self.isStopped else { return }
+                    self.resumeCatchUp(at: position, isReconnect: true)
+                }
+                return
+            }
+            // Never started: some panels serve their archive only as HLS.
+            if !providerSaidNo, catchUpFormat == .mpegTS, !hadPictureThisMode {
+                catchUpFormat = .hls
+                Self.logger.info("Catch-up didn't start as MPEG-TS; trying HLS")
+                loadCurrent(isReconnect: true)
+                return
+            }
+        }
+        isDiagnosing = true
+        Task { [weak self] in
+            guard let self else { return }
+            let problem = await self.diagnose(engineMessage: engineMessage)
+            guard self.loadToken == token, !self.isStopped else { return }
+            self.show(problem)
+        }
+    }
+
+    private func show(_ problem: LivePlaybackProblem) {
+        watchdogTask?.cancel()
+        isDiagnosing = false
+        self.problem = problem
+        phase = .failed(problem.title)
+        Self.logger.error("Live playback problem (\(problem.side.rawValue, privacy: .public)): \(problem.title, privacy: .public)")
+    }
+
+    /// Why it failed: the account (one `player_api` request), what the
+    /// provider told the engine, then a look at the stream's first bytes.
+    /// The player lets go of the stream first, so the look never needs a
+    /// second connection.
+    private func diagnose(engineMessage: String?) async -> LivePlaybackProblem {
+        let engineVerdict = LivePlaybackDiagnosis.fromEngine(engine?.errorInfo)
+        let message = engine?.errorInfo?.message ?? engineMessage
+        engine?.stop(resetDisplayCriteria: false)
+        let catchUp = isCatchUp
+        func problem(_ kind: LivePlaybackProblem.Kind) -> LivePlaybackProblem {
+            LivePlaybackProblem(kind: kind, isCatchUp: catchUp)
+        }
+        guard let account = LiveTVAccountStore.shared.accounts.first(where: { $0.id == channel.accountID }),
+              let credentials = LiveTVAccountStore.shared.credentials(for: account)
+        else { return problem(.noAccount) }
+        // The stream is looked at only when the provider's answer didn't
+        // already say why; for a replay, at the standard (MPEG-TS) archive
+        // address, which tells "the provider hasn't got it" from "it has,
+        // and the player couldn't show it".
+        var probeURL: URL?
+        if engineVerdict == nil {
+            let tried = catchUpFormat
+            if catchUp { catchUpFormat = .mpegTS }
+            probeURL = streamURL()
+            catchUpFormat = tried
+        }
+        let userAgent = settings.userAgent
+        let client = await LiveTVClientRegistry.shared.client(accountID: account.id, credentials: credentials)
+        async let accountOutcome = LivePlaybackDiagnosis.checkAccount(client)
+        async let probed = LivePlaybackDiagnosis.probeIfNeeded(probeURL, userAgent: userAgent)
+        let (outcome, probe) = await (accountOutcome, probed)
+        return problem(LivePlaybackDiagnosis.verdict(account: outcome, engine: engineVerdict, probe: probe,
+                                                     engineMessage: message))
+    }
+
+    /// Try again after a failure: live from the edge, a replay from where
+    /// it had got to.
+    func retry() {
+        guard engine != nil else { return }
+        if isCatchUp, catchUpPosition > 60 {
+            resumeCatchUp(at: catchUpPosition)
+        } else {
+            restart()
+        }
+    }
+
+    /// Asks for the archive again from `position` seconds into the programme.
+    private func resumeCatchUp(at position: TimeInterval, isReconnect: Bool = false) {
+        guard case .catchUp(let p) = mode else { return }
+        catchUpOffset = min(max(position, 0), max(p.duration - 30, 0))
+        // The address is whole minutes: the position is where it really starts.
+        catchUpOffset = catchUpURLStart(p).timeIntervalSince(p.start)
+        catchUpPosition = max(catchUpOffset, 0)
+        loadCurrent(isReconnect: isReconnect)
+    }
 
     private func releaseLease() {
         if let lease {
@@ -411,10 +588,19 @@ final class LivePlayerModel {
     }
 
     private func apply(_ phase: PlaybackPhase) {
+        // A failure on screen (or being looked into) stays until the next
+        // load: the engine going idle as the stream closes doesn't clear it.
+        var isPlaying = false
+        if case .playing = phase { isPlaying = true }
+        if case .failed = self.phase, !isPlaying { return }
+        if isDiagnosing, !isPlaying { return }
         switch phase {
         case .idle, .loading: self.phase = .starting
         case .playing:
             self.phase = .playing
+            hadPicture = true
+            hadPictureThisMode = true
+            watchdogTask?.cancel()
             reconnectAttempt = 0
             matchFrameRate()
             rememberWorkingFormat()
@@ -423,23 +609,29 @@ final class LivePlayerModel {
             if self.phase == .playing { noteRebuffer() }
             self.phase = .buffering
         case .stalled(let reconnecting): self.phase = reconnecting ? .reconnecting : .buffering
-        case .ended: self.phase = .paused
+        case .ended:
+            // Start Over that has caught up with live: carry on live.
+            if case .catchUp(let p) = mode, p.stop > clock() {
+                goLive()
+            } else {
+                self.phase = .paused
+            }
         case .error(let message):
-            if !tryOtherFormat() { self.phase = .failed(message) }
+            handleFailure(token: loadToken, engineMessage: message)
         }
     }
 
     /// The engine asked the host to renew the source (§3: reconnect-on-drop).
     /// Honours the Auto-reconnect setting; one recovery at a time, backing off
-    /// 2 s, 8 s, 30 s, then gives up and shows the error.
+    /// 2 s, 8 s, 30 s, then gives up and says why.
     private func recoverSource() {
         guard let engine, settings.autoReconnect else {
-            phase = .failed(LiveTVText.string("livetv.player.lost", "The channel stopped. Press Play to try again."))
+            handleFailure(token: loadToken, engineMessage: nil)
             return
         }
         let delays: [UInt64] = [2, 8, 30]
         guard reconnectAttempt < delays.count else {
-            phase = .failed(LiveTVText.string("livetv.player.lost", "The channel stopped. Press Play to try again."))
+            handleFailure(token: loadToken, engineMessage: nil)
             return
         }
         let delay = delays[reconnectAttempt]
@@ -512,23 +704,42 @@ final class LivePlayerModel {
 
     func togglePlayPause() {
         guard let engine else { return }
-        if case .failed = phase { loadCurrent(); return }
+        if case .failed = phase { retry(); return }
         engine.togglePlayPause()
     }
 
     func skip(by seconds: TimeInterval) {
         guard let engine else { return }
         let c = engine.clock
-        Task {
-            switch mode {
-            case .live:
+        switch mode {
+        case .live:
+            Task {
                 guard let range = c.seekableLiveRange else { return }
                 let target = min(max(c.currentTime + seconds, range.lowerBound), c.liveEdgeTime)
                 await engine.seek(to: target)
-            case .catchUp:
-                await engine.seek(to: max(c.currentTime + seconds, 0))
+            }
+        case .catchUp(let p):
+            // Only as far as has aired (Start Over on a programme still on).
+            let aired = min(p.duration, clock().timeIntervalSince(p.start) - 20)
+            let target = min(max(catchUpPosition + seconds, 0), max(aired, 0))
+            let local = target - catchUpOffset
+            // What the engine holds plays from memory; anything else means
+            // asking the archive again from there (it can't seek by bytes).
+            if local >= 0, engine.residentRanges.contains(where: { $0.contains(local) }) {
+                Task { await engine.seek(to: local) }
+            } else {
+                resumeCatchUp(at: target)
             }
         }
+    }
+
+    /// Whether skipping forward can go anywhere: live, when behind the edge;
+    /// a replay, while short of the end (or of now, for one still on air).
+    var canSkipForward: Bool {
+        if case .catchUp(let p) = mode {
+            return catchUpPosition + 1 < min(p.duration, now.timeIntervalSince(p.start) - 20)
+        }
+        return secondsBehindNow > 1
     }
 
     /// LIVE / Go Live: restarts the live stream, so the picture is the
@@ -537,17 +748,27 @@ final class LivePlayerModel {
     func goLive() {
         mode = .live
         behindLive = 0
+        resetCatchUp()
         restart()
     }
 
-    /// Reopens the current channel (Playback Menu › Restart Stream).
+    /// Reopens the current channel (Playback Menu › Restart Stream); a
+    /// replay from its start.
     func restart() {
         guard engine != nil else { return }
         // A fresh start may try the other format again if this one fails.
         formatOverride = nil
         triedOtherFormat = false
+        resetCatchUp()
         Task { await loadListings() }
         loadCurrent()
+    }
+
+    private func resetCatchUp() {
+        catchUpOffset = 0
+        catchUpPosition = 0
+        catchUpFormat = .mpegTS
+        hadPictureThisMode = false
     }
 
     /// A channel picked in the guide overlay.
@@ -630,22 +851,6 @@ final class LivePlayerModel {
         }
     }
 
-    /// The error to show once both formats failed: the provider's connection
-    /// limit when that is what stopped it (one account request, only here).
-    private func failureMessage() async -> String {
-        let generic = LiveTVText.string("livetv.player.failed", "This channel can't be played right now.")
-        guard let account = LiveTVAccountStore.shared.accounts.first(where: { $0.id == channel.accountID }),
-              let credentials = LiveTVAccountStore.shared.credentials(for: account)
-        else { return generic }
-        let client = await LiveTVClientRegistry.shared.client(accountID: account.id, credentials: credentials)
-        guard let info = try? await client.accountInfo(),
-              let active = info.userInfo.activeConnections, let max = info.userInfo.maxConnections,
-              max > 0, active >= max
-        else { return generic }
-        return LiveTVText.string("livetv.player.connectionLimit",
-                                 "Your provider allows \(max) stream(s) at once and all are in use. Stop another device and try again.")
-    }
-
     // MARK: Stream health
 
     private func noteRebuffer() {
@@ -703,6 +908,7 @@ final class LivePlayerModel {
         subtitlePrefApplied = false
         healthWarning = false
         rebuffers = []
+        resetCatchUp()
     }
 
     // MARK: Audio and subtitles per channel

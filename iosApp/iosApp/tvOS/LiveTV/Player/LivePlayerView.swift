@@ -17,7 +17,7 @@ struct LivePlayerView: View {
 
     /// `catcher` is the invisible full-screen focus owner while the controls
     /// are hidden.
-    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, channels, menu, close }
+    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, channels, menu, close, problemRetry, problemLive }
     enum Overlay: Equatable { case guide, channels, menu, numberPad, sports }
     /// Sports: the score of the game on this channel and the other games on.
     private let sports = SportsCenter.shared
@@ -42,6 +42,7 @@ struct LivePlayerView: View {
             video
             hiddenControlsCatcher
             scrim.opacity(model.controlsVisible && overlay == nil ? 1 : 0)
+            statusLayer
             topBar.opacity((model.controlsVisible || model.statsVisible) && overlay == nil ? 1 : 0)
             // Hidden controls are switched off as well as faded, so focus
             // can't stay on an invisible button.
@@ -167,11 +168,27 @@ struct LivePlayerView: View {
         .onChange(of: model.controlsVisible) { _, visible in
             // Hiding (timer, Menu) hands focus to the catcher, so the next
             // click or touch reaches it; showing puts it on Play/Pause.
-            moveFocus(to: visible ? .playPause : .catcher)
+            // With a problem showing, its Try again takes focus instead.
+            moveFocus(to: visible ? (model.problem != nil ? .problemRetry : .playPause) : .catcher)
         }
         .onChange(of: model.phase) { _, phase in
             // Paused, the controls stay; playing again, the countdown restarts.
             if phase == .playing, model.controlsVisible { scheduleHide() }
+        }
+        // A failure: the controls come up and focus goes to Try again.
+        .onChange(of: model.problem) { _, problem in
+            guard problem != nil, overlay == nil else { return }
+            hideTask?.cancel()
+            model.controlsVisible = true
+            moveFocus(to: .problemRetry)
+        }
+        // "Starting…" only once a start is taking a moment.
+        .task(id: waitingKey) {
+            waitingShown = false
+            guard !waitingKey.isEmpty else { return }
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard !Task.isCancelled else { return }
+            waitingShown = true
         }
     }
 
@@ -350,6 +367,121 @@ struct LivePlayerView: View {
         .allowsHitTesting(false)
     }
 
+    // MARK: Status and problems
+
+    @State private var waitingShown = false
+
+    /// What is being waited for, or "" when nothing is.
+    private var waitingKey: String {
+        if model.isDiagnosing { return "diagnosing" }
+        switch model.phase {
+        case .starting: return "starting#\(model.channel.streamID)"
+        case .buffering: return "buffering"
+        case .reconnecting: return "reconnecting"
+        default: return ""
+        }
+    }
+
+    private var waitingText: String {
+        if model.isDiagnosing {
+            return LiveTVText.string("livetv.problem.checking", "It's not starting. Checking with your provider…")
+        }
+        switch model.phase {
+        case .reconnecting: return LiveTVText.string("livetv.player.reconnecting", "Reconnecting…")
+        case .buffering: return LiveTVText.string("livetv.player.buffering", "Buffering…")
+        default:
+            if case .catchUp = model.mode { return LiveTVText.string("livetv.player.loadingReplay", "Loading the replay…") }
+            return LiveTVText.string("livetv.player.starting", "Starting \(LiveTVChannelStyle.displayName(model.channel.name))…")
+        }
+    }
+
+    /// The problem card while something failed; otherwise "Starting…" (or
+    /// Reconnecting, Buffering, Checking) once a wait has lasted a moment,
+    /// so a stream that doesn't come is never just a black screen.
+    @ViewBuilder
+    private var statusLayer: some View {
+        if let problem = model.problem, overlay == nil {
+            problemCard(problem)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 230)
+                .transition(.opacity)
+        } else if waitingShown, !waitingKey.isEmpty, overlay == nil {
+            HStack(spacing: 16) {
+                ProgressView().tint(.white)
+                Text(waitingText).font(.liveTV(24, .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 30)
+            .frame(height: 76)
+            .background(Capsule().fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.78)))
+            .overlay(Capsule().strokeBorder(LiveTVTokens.Color.white(0.1), lineWidth: 1))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
+
+    private func problemCard(_ problem: LivePlaybackProblem) -> some View {
+        let sideColor: Color = {
+            switch problem.side {
+            case .provider: return LiveTVTokens.Color.warning
+            case .network: return Color(liveTVHex: "8BDCFF")
+            case .app: return LiveTVTokens.Color.destructiveText
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Image(systemName: problem.side == .app ? "exclamationmark.triangle.fill"
+                      : problem.side == .network ? "wifi.exclamationmark" : "antenna.radiowaves.left.and.right.slash")
+                    .font(.system(size: 18, weight: .bold))
+                Text(problem.sideLabel).font(.liveTV(15, .bold)).tracking(1.8)
+            }
+            .foregroundStyle(sideColor)
+            Text(problem.title).font(.liveTV(34, .bold)).fixedSize(horizontal: false, vertical: true)
+            Text(problem.detail).font(.liveTV(22)).foregroundStyle(LiveTVTokens.Color.white(0.78))
+                .lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: "\(LiveTVChannelStyle.displayName(model.channel.name)) · \(subtitleState)")
+                .font(.liveTV(17)).foregroundStyle(LiveTVTokens.Color.white(0.5))
+            HStack(spacing: 14) {
+                if problem.isRetryable {
+                    problemButton(LiveTVText.string("livetv.problem.retry", "Try again"), "arrow.clockwise", .problemRetry) {
+                        model.retry()
+                    }
+                }
+                if case .catchUp = model.mode {
+                    problemButton(LiveTVText.string("livetv.player.goLive", "Go Live"), "dot.radiowaves.left.and.right",
+                                  problem.isRetryable ? .problemLive : .problemRetry) {
+                        model.goLive()
+                    }
+                }
+            }
+            .padding(.top, 6)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 40)
+        .padding(.vertical, 34)
+        .frame(width: 900, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
+            .fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.88)))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(LiveTVTokens.Color.white(0.1), lineWidth: 1))
+        .shadow(color: .black.opacity(0.5), radius: 30, y: 20)
+        .focusSection()
+        .accessibilityElement(children: .contain)
+    }
+
+    private func problemButton(_ title: String, _ symbol: String, _ id: Control, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
+                Text(title).font(.liveTV(22, .semibold))
+            }
+            .padding(.horizontal, 26)
+            .frame(height: 60)
+        }
+        .buttonStyle(LivePlayerControlStyle())
+        .focused($focus, equals: id)
+    }
+
     private var topBar: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 22) {
@@ -449,7 +581,7 @@ struct LivePlayerView: View {
                 HStack {
                     HStack(spacing: 14) {
                         Text(verbatim: clockWithSeconds(model.playheadTime))
-                        if model.secondsBehindNow >= 1 {
+                        if case .live = model.mode, model.secondsBehindNow >= 1 {
                             Text(LiveTVText.string("livetv.player.behind", "−\(Self.mmss(model.secondsBehindNow)) behind live"))
                                 .font(.liveTV(22, .medium))
                                 .foregroundStyle(LiveTVTokens.Color.white(0.62))
@@ -478,7 +610,10 @@ struct LivePlayerView: View {
 
     private var rightTime: String {
         guard let p = model.programme else { return "" }
-        let left = LiveTVGuideFormat.duration(max(p.stop.timeIntervalSince(model.now), 0))
+        // A replay counts down from where it is playing, not from the clock.
+        let reference: Date
+        if case .catchUp = model.mode { reference = model.playheadTime } else { reference = model.now }
+        let left = LiveTVGuideFormat.duration(max(p.stop.timeIntervalSince(reference), 0))
         return LiveTVText.string("livetv.player.leftEnds", "\(left) left · Ends \(LiveTVGuideFormat.clock(p.stop))")
     }
 
@@ -719,7 +854,8 @@ struct LivePlayerView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: Self.hideDelay * 1_000_000_000)
             // Demo mode (no engine) keeps the controls up for screenshots.
-            guard !Task.isCancelled, overlay == nil, model.phase != .paused, model.engine != nil else { return }
+            guard !Task.isCancelled, overlay == nil, model.phase != .paused, model.problem == nil,
+                  model.engine != nil else { return }
             model.controlsVisible = false
         }
     }
