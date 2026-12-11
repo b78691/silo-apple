@@ -17,8 +17,8 @@ struct LivePlayerView: View {
 
     /// `catcher` is the invisible full-screen focus owner while the controls
     /// are hidden.
-    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, menu, close, problemRetry, problemLive }
-    enum Overlay: Equatable { case guide, menu, numberPad, sports }
+    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, audio, menu, close, problemRetry, problemLive }
+    enum Overlay: Equatable { case guide, audio, menu, numberPad, sports }
     /// Sports: the score of the game on this channel and the other games on.
     private let sports = SportsCenter.shared
     @State private var sportsFollowing = false
@@ -289,6 +289,12 @@ struct LivePlayerView: View {
         case .menu:
             LivePlaybackMenu(model: model, onClose: { closeOverlay() }, onNumberPad: { open(.numberPad) },
                              onFavourite: { toggleFavourite() })
+                .padding(.top, 72)
+                .padding(.trailing, 72)
+                .frame(maxWidth: .infinity, alignment: .topTrailing)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        case .audio:
+            LivePlayerAudioPanel(model: model, onClose: { closeOverlay() })
                 .padding(.top, 72)
                 .padding(.trailing, 72)
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
@@ -677,6 +683,9 @@ struct LivePlayerView: View {
                     }
                 }
                 pillButton("rectangle.split.3x1", LiveTVText.string("livetv.player.guide", "Guide"), .guide) { open(.guide) }
+                // Audio tracks, one press away (the Playback Menu has them too).
+                roundButton("speaker.wave.2.fill", .audio,
+                            label: LiveTVText.string("livetv.player.audioTracks", "Audio tracks")) { open(.audio) }
                 pillButton("slider.horizontal.3", LiveTVText.string("livetv.player.menu", "Playback Menu"), .menu) {
                     open(.menu)
                 }

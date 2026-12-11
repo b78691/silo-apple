@@ -2245,6 +2245,17 @@
         }
       }
     },
+    "livetv.player.audioTracks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio tracks"
+          }
+        }
+      }
+    },
     "livetv.player.back10" : {
       "extractionState" : "manual",
       "localizations" : {
