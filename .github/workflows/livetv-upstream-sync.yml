@@ -53,7 +53,8 @@ jobs:
       upstream: ${{ steps.merge.outputs.upstream }}
     steps:
       - name: When this run started
-        run: echo "London time: $(TZ=Europe/London date '+%Y-%m-%d %H:%M %Z')"
+        run: |
+          echo "London time: $(TZ=Europe/London date '+%Y-%m-%d %H:%M %Z')"
 
       - uses: actions/checkout@v5
         with:
