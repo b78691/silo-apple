@@ -17,8 +17,8 @@ struct LivePlayerView: View {
 
     /// `catcher` is the invisible full-screen focus owner while the controls
     /// are hidden.
-    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, channels, menu, close, problemRetry, problemLive }
-    enum Overlay: Equatable { case guide, channels, menu, numberPad, sports }
+    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, menu, close, problemRetry, problemLive }
+    enum Overlay: Equatable { case guide, menu, numberPad, sports }
     /// Sports: the score of the game on this channel and the other games on.
     private let sports = SportsCenter.shared
     @State private var sportsFollowing = false
@@ -74,7 +74,7 @@ struct LivePlayerView: View {
                     .allowsHitTesting(false)
             }
             overlayLayer
-            if model.statsVisible && overlay != .guide && overlay != .channels {
+            if model.statsVisible && overlay != .guide {
                 LiveStatsHUD(model: model, onClose: { model.statsVisible = false })
                     .padding(.top, 72)
                     .padding(.trailing, 72)
@@ -269,7 +269,7 @@ struct LivePlayerView: View {
     @ViewBuilder
     private var overlayLayer: some View {
         switch overlay {
-        case .guide, .channels:
+        case .guide:
             if let guideModel {
                 LiveTVGuideView(
                     model: guideModel,
@@ -323,16 +323,17 @@ struct LivePlayerView: View {
     private func open(_ next: Overlay) {
         hideTask?.cancel()
         overlay = next
-        guard let guideModel, next == .guide || next == .channels else { return }
-        if next == .guide, let id = model.programme.map({ LiveTVGuideCellID(streamID: model.channel.streamID, start: $0.start) }),
+        guard let guideModel, next == .guide else { return }
+        if let id = model.programme.map({ LiveTVGuideCellID(streamID: model.channel.streamID, start: $0.start) }),
            guideModel.channels.contains(where: { $0.streamID == model.channel.streamID }) {
-            // Guide: the playing programme, in the grid.
+            // The playing programme, in the grid.
             Task { @MainActor in
                 await Task.yield()
                 guideModel.requestFocus(.cell(id))
             }
         } else {
-            // Channels: the categories sidebar.
+            // A channel that isn't in the guide's group (a Sports game):
+            // the groups list.
             guideFocusToken += 1
         }
     }
@@ -676,7 +677,6 @@ struct LivePlayerView: View {
                     }
                 }
                 pillButton("rectangle.split.3x1", LiveTVText.string("livetv.player.guide", "Guide"), .guide) { open(.guide) }
-                pillButton("list.bullet", LiveTVText.string("livetv.player.channels", "Channels"), .channels) { open(.channels) }
                 pillButton("slider.horizontal.3", LiveTVText.string("livetv.player.menu", "Playback Menu"), .menu) {
                     open(.menu)
                 }

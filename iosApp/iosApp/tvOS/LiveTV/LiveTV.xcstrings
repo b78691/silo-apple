@@ -2267,17 +2267,6 @@
         }
       }
     },
-    "livetv.player.channels" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Channels"
-          }
-        }
-      }
-    },
     "livetv.player.exit" : {
       "extractionState" : "manual",
       "localizations" : {
