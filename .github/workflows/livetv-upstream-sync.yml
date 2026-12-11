@@ -18,8 +18,12 @@ name: Live TV nightly upstream sync
 on:
   schedule:
     # Midnight in London is 00:00 UTC in winter and 23:00 UTC in summer (BST):
-    # both are scheduled and the gate below keeps the one that is midnight
-    # there. A few minutes past the hour, when GitHub's queue is quieter.
+    # both are scheduled, a few minutes past the hour. Either one syncs
+    # whenever it actually starts: GitHub can start a scheduled run many
+    # hours late (11 and 14 hours on 10 December), and a gate that only let
+    # a run at midnight through skipped every late one, so nothing synced.
+    # Running twice is harmless: the second finds nothing new and builds
+    # nothing.
     - cron: "7 23 * * *"
     - cron: "7 0 * * *"
   workflow_dispatch:
@@ -48,27 +52,16 @@ jobs:
       sha: ${{ steps.merge.outputs.sha }}
       upstream: ${{ steps.merge.outputs.upstream }}
     steps:
-      - name: Midnight in London?
-        id: gate
-        run: |
-          hour=$(TZ=Europe/London date +%H)
-          echo "London time: $(TZ=Europe/London date '+%Y-%m-%d %H:%M %Z')"
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hour" != "00" ]; then
-            echo "Not midnight in London (the other of the two daily schedules); nothing to do."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
+      - name: When this run started
+        run: echo "London time: $(TZ=Europe/London date '+%Y-%m-%d %H:%M %Z')"
 
       - uses: actions/checkout@v5
-        if: steps.gate.outputs.run == 'true'
         with:
           ref: livetv
           fetch-depth: 0
 
       - name: Merge upstream/main
         id: merge
-        if: steps.gate.outputs.run == 'true'
         env:
           FORCE: ${{ inputs.force || false }}
         run: |
