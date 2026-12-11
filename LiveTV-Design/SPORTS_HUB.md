@@ -125,3 +125,52 @@ no new fonts. Fixture and crest data are cached, so the hub opens instantly from
    `SportsCountry` (prefix parser). Unit tests with demo guide data (never the real account).
 3. Country picker, hub, match sheet, Multiview hand-off, player score chip, Settings entry.
 4. Demo data for screenshots; strings in `LiveTV.xcstrings`.
+
+## 5. Match Centre, tables and My Teams (added December 2026)
+
+Designs: the five screens approved on 2026-12-11 (hub with My Teams, Match Centre tab, Form & H2H tab,
+league table, team page). Code: `SportsInsight*.swift`, `SportsTableScreen.swift`, `SportsTeamView.swift`,
+`SportsRequestGate.swift`, `SportsDBClient.swift`; tests: `iosApp/Tests/LiveTV/SportsInsightTests.swift`.
+
+- **Game page tabs**: Where to watch (still where it opens) · Match Centre · Form & H2H · Table. One ESPN
+  `summary?event=` fills the first two: goals, cards and subs (football) or scoring plays, team stats,
+  top performers, each side's last five, past meetings, and for the NBA/NFL the win predictor and injuries.
+  Hide scores covers both until "Show for this game".
+- **League table**: `apis/v2/sports/{path}/standings` (note the path: not `site/v2`). Zones from the feed's
+  notes; NBA/NFL/NHL conferences side by side; college basketball shows the AP Top 25 from `rankings`
+  (its standings are 6 MB); Formula 1 the drivers' and constructors' standings.
+- **My Teams**: follow from a game, a table row or a team page (`livetv.sportsFavourites`). A followed
+  club's games are starred and come first in each row; a football club is followed in every competition.
+  The card's next game comes from the hub's own week of fixtures; only a team with none that week asks
+  for its schedule (`teams/{id}/schedule`, football also `?fixture=true`).
+- **Yesterday**: the feed window is now two US-Eastern days back to six ahead, so a viewer ahead of New
+  York has their whole yesterday. Every live game the hero row doesn't show is in **Live now** (whatever
+  day it kicked off), then Later today, the days ahead, today's Results and **Yesterday**.
+
+### Request budget
+
+| Data | Asked for | Kept |
+| --- | --- | --- |
+| Scoreboard (12 leagues × 9 days) | Today first, then outward; stale days only | Today 1–15 min, ahead 6 h (24 h when empty), past days for good once settled |
+| Game summary | When its Match Centre or Form tab opens; then once a minute while live and on screen | Until kick-off (max 6 h); finished games on disk for good |
+| Table | When a table is shown | 6 h, or until a game in that league finishes |
+| Team schedule | Team page, or a My Teams card with no game this week | 24 h, or until one of its games finishes |
+
+Every ESPN request goes through `SportsRequestGate.espn`: at most 4 at once and 60 a minute; a 429 pauses
+it (1, 2, 4, 8, then 10 minutes, or Retry-After), three failures in a row pause it 10 minutes, and a key
+that failed is not asked again for two minutes. A cold start (108 scoreboard days) takes about two minutes;
+the rows fill in batch by batch.
+
+**TheSportsDB** is the fallback only, never asked while ESPN answers: yesterday-to-tomorrow fixtures for
+days ESPN couldn't give and nothing cached (kept in memory, so ESPN is asked again next time), and a
+football table when there is none cached (top five with the free key; ESPN is tried again after 30
+minutes). With the viewer's own key (Settings › Sports › TheSportsDB key) tables are complete and live
+scores come from its v2 `livescore` while ESPN is paused. Its free key is 30 requests a minute on paper,
+but Cloudflare refused a burst of ~10 in testing (error 1015), so the free gate allows 8 a minute, one at
+a time. Its terms require a paid key for an app published on an app store.
+
+**The viewer's own key.** Settings › Sports › TheSportsDB key takes the viewer's key. It is checked
+before use with one `lookupleague.php` request: a key TheSportsDB refuses (HTTP 400 "Invalid Premium API
+key") is not saved, one that can't be checked right now is saved, and an empty entry goes back to the free
+key. The row shows it masked (••••1234). While ESPN is paused the hub's header says so and points to this
+setting (or says the viewer's key is in use).

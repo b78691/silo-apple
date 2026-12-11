@@ -29,6 +29,9 @@ struct LiveTVSettingsView: View {
     @State private var confirmRemove: LiveTVAccount?
     @State private var channelEditor: LiveTVChannelEditor?
     @State private var themePicker: LiveTVThemePicker.Kind?
+    @State private var sportsDBKeyEntry = false
+    /// The result of checking the last key entered, under its row.
+    @State private var sportsDBKeyStatus: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let monitor = LiveTVSyncMonitor.shared
 
@@ -134,8 +137,51 @@ struct LiveTVSettingsView: View {
         .fullScreenCover(item: $themePicker) { kind in
             LiveTVThemePicker(kind: kind) { themePicker = nil }
         }
+        .fullScreenCover(isPresented: $sportsDBKeyEntry, onDismiss: { model.changed() }) {
+            LiveTVTextEntryView(
+                title: LiveTVText.string("livetv.settings.sportsDBKey", "TheSportsDB key"),
+                prompt: LiveTVText.string("livetv.settings.sportsDBKeyPrompt", "Your API key"),
+                initial: model.settings.sportsDBKey ?? "",
+                keyboard: .URL,
+                note: LiveTVText.string("livetv.settings.sportsDBKeyNote",
+                                        "Sports data comes from ESPN. When ESPN is busy or rate-limited, Live TV switches to TheSportsDB. Its free key is shared and limited; your own key (thesportsdb.com) gives full tables and live scores. Leave it empty for the free key.")
+            ) { text in
+                sportsDBKeyEntry = false
+                guard let text else { return }
+                saveSportsDBKey(text)
+            }
+        }
         .fullScreenCover(isPresented: $pinEntry) {
             LiveTVPINView { _ in pinEntry = false; model.changed() }
+        }
+    }
+
+    /// Checks a new TheSportsDB key before using it: a key TheSportsDB
+    /// refuses is not saved (the previous one stays); one that can't be
+    /// checked right now is saved.
+    private func saveSportsDBKey(_ text: String) {
+        guard !text.isEmpty else {
+            model.settings.sportsDBKey = nil
+            sportsDBKeyStatus = LiveTVText.string("livetv.settings.sportsDBKeyCleared", "Using the free key")
+            model.changed()
+            return
+        }
+        sportsDBKeyStatus = LiveTVText.string("livetv.settings.sportsDBKeyChecking", "Checking the key…")
+        model.changed()
+        Task {
+            let result = await SportsDBClient.check(key: text)
+            switch result {
+            case .valid:
+                model.settings.sportsDBKey = text
+                await SportsRequestGate.sportsDBPremium.resume()
+                sportsDBKeyStatus = LiveTVText.string("livetv.settings.sportsDBKeyValid", "Key accepted: used when ESPN is busy")
+            case .invalid:
+                sportsDBKeyStatus = LiveTVText.string("livetv.settings.sportsDBKeyInvalid", "TheSportsDB didn't accept that key. Nothing changed.")
+            case .unknown:
+                model.settings.sportsDBKey = text
+                sportsDBKeyStatus = LiveTVText.string("livetv.settings.sportsDBKeyUnchecked", "Saved. TheSportsDB couldn't be reached to check it.")
+            }
+            model.changed()
         }
     }
 
@@ -650,6 +696,12 @@ struct LiveTVSettingsView: View {
                     Row(id: "sportsScores", label: t("livetv.settings.sportsHideScores", "Hide scores"),
                         sub: t("livetv.settings.sportsHideScoresSub", "Spoiler-free: no scores in Sports or in the player"),
                         kind: .toggle(s.sportsHideScores) { s.sportsHideScores = $0 }),
+                    Row(id: "sportsDBKey", label: t("livetv.settings.sportsDBKey", "TheSportsDB key"),
+                        sub: sportsDBKeyStatus
+                            ?? t("livetv.settings.sportsDBKeySub", "Your own key, for when ESPN is rate-limited. Free key if empty."),
+                        kind: .value(s.sportsDBKey.map(SportsDBClient.masked) ?? t("livetv.settings.sportsDBFree", "Free")) {
+                            sportsDBKeyEntry = true
+                        }),
                 ]),
             ]
         case .playback:

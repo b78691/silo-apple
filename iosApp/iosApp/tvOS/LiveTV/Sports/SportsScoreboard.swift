@@ -13,6 +13,7 @@ import os
 /// provider, so the provider's request budget is untouched.
 struct SportsScoreboardClient: Sendable {
     var transport: LiveTVTransport = LiveTVURLSessionTransport.shared
+    var gate: SportsRequestGate = .espn
     var baseURL = URL(string: "https://site.api.espn.com/apis/site/v2/sports")!
 
     /// ESPN files a day's games under the US Eastern date.
@@ -32,14 +33,11 @@ struct SportsScoreboardClient: Sendable {
         return components.url!
     }
 
+    /// One league-day, through ESPN's shared request budget
+    /// (`SportsRequestGate.espn`). A generic client name: nothing about the
+    /// viewer goes to ESPN.
     func fixtures(league: SportsLeague, day: String) async throws -> [SportsFixture] {
-        var request = URLRequest(url: url(league: league, day: day))
-        request.timeoutInterval = 15
-        // A generic client name: nothing about the viewer goes to ESPN.
-        request.setValue("Silo", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await transport.data(for: request)
-        guard (200..<300).contains(response.statusCode) else { throw URLError(.badServerResponse) }
+        let data = try await SportsHTTP.get(url(league: league, day: day), gate: gate, transport: transport)
         return try Self.parse(data, league: league)
     }
 
@@ -124,14 +122,19 @@ struct SportsScoreboardClient: Sendable {
     }
 
     private static func fixtureState(of statusType: StatusType?) -> SportsFixture.State {
-        switch statusType?.state {
+        state(name: statusType?.name, code: statusType?.state)
+    }
+
+    /// ESPN's status (`STATUS_FULL_TIME`, and `pre`, `in` or `post`) as a state.
+    static func state(name: String?, code: String?) -> SportsFixture.State {
+        let name = name ?? ""
+        switch code {
         case "in": return .live
         case "post":
-            let name = statusType?.name ?? ""
             return name.contains("POSTPONED") || name.contains("CANCELED") || name.contains("CANCELLED")
                 ? .postponed : .finished
         default:
-            return (statusType?.name ?? "").contains("POSTPONED") ? .postponed : .scheduled
+            return name.contains("POSTPONED") ? .postponed : .scheduled
         }
     }
 

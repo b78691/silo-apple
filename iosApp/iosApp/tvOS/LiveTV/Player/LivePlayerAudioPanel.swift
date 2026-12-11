@@ -6,6 +6,8 @@ import SwiftUI
 /// on the right, the playing one ticked. Select switches to a track and
 /// closes the panel; Back closes it as it is. The same choices as the
 /// Playback Menu's Audio section, one press away.
+///
+/// The panel is as big as its tracks (`LivePlayerAudioLayout`).
 struct LivePlayerAudioPanel: View {
     @Bindable var model: LivePlayerModel
     var onClose: () -> Void
@@ -24,20 +26,23 @@ struct LivePlayerAudioPanel: View {
                     .font(.liveTV(20)).opacity(0.75)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 16)
+            } else if tracks.count <= LivePlayerAudioLayout.maxVisibleRows {
+                trackList(tracks, active: active)
             } else {
-                // Sized to its tracks; a stream with more than fit scrolls.
-                ViewThatFits(in: .vertical) {
+                ScrollView(.vertical, showsIndicators: false) {
                     trackList(tracks, active: active)
-                    ScrollView(.vertical, showsIndicators: false) { trackList(tracks, active: active) }
-                        .scrollClipDisabled()
+                        .padding(.vertical, 8)
                 }
-                .padding(-8)
+                .scrollClipDisabled()
+                .frame(height: LivePlayerAudioLayout.listHeight(rows: tracks.count) + 16)
+                .padding(.vertical, -8)
             }
         }
         .foregroundStyle(.white)
         .padding(24)
-        .frame(width: 520, alignment: .leading)
-        .frame(maxHeight: 760)
+        // Its own size, not the screen's: no empty space below the tracks.
+        .frame(minWidth: LivePlayerAudioLayout.minWidth, maxWidth: LivePlayerAudioLayout.maxWidth, alignment: .leading)
+        .fixedSize()
         .background {
             RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
             RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -51,7 +56,7 @@ struct LivePlayerAudioPanel: View {
     }
 
     private func trackList(_ tracks: [TrackInfo], active: Int?) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: LivePlayerAudioLayout.rowSpacing) {
             ForEach(tracks, id: \.id) { track in
                 Button {
                     if track.id != active { model.pickAudio(track) }
@@ -63,19 +68,38 @@ struct LivePlayerAudioPanel: View {
                             .opacity(track.id == active ? 1 : 0)
                             .frame(width: 22)
                         Text(LivePlaybackMenu.audioLabel(track)).font(.liveTV(22, .medium)).lineLimit(1)
-                        Spacer(minLength: 8)
+                        Spacer(minLength: 24)
                         if let language = track.language {
                             Text(language.uppercased()).font(.liveTV(17)).opacity(0.6)
                         }
                     }
                     .padding(.horizontal, 18)
-                    .frame(height: 64)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: LivePlayerAudioLayout.rowHeight)
                 }
                 .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false, themed: false))
                 .focused($focus, equals: track.id)
             }
         }
-        .padding(8)
+    }
+}
+
+/// The audio panel's size: as tall as its rows up to `maxVisibleRows` (then
+/// the list scrolls, half a row showing below), and as wide as the longest
+/// track name, between `minWidth` and `maxWidth`.
+enum LivePlayerAudioLayout {
+    static let rowHeight: CGFloat = 64
+    static let rowSpacing: CGFloat = 6
+    static let maxVisibleRows = 7
+    static let minWidth: CGFloat = 340
+    static let maxWidth: CGFloat = 520
+
+    /// The track list's height: every row up to `maxVisibleRows`, then
+    /// that many and half of the next, so it's clear the list goes on.
+    static func listHeight(rows: Int) -> CGFloat {
+        let shown = min(rows, maxVisibleRows)
+        let base = CGFloat(shown) * rowHeight + CGFloat(max(shown - 1, 0)) * rowSpacing
+        return rows > maxVisibleRows ? base + rowSpacing + rowHeight / 2 : base
     }
 }
 #endif

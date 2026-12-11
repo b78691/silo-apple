@@ -1,10 +1,11 @@
 #if os(tvOS)
 import SwiftUI
 
-/// The Sports hub (LiveTV-Design/SPORTS_HUB.md): what's live now, then the
-/// games by day, each with the channel to watch it on in the viewer's
-/// country. Select on a game opens Where to watch; the hero's Watch plays
-/// the best channel straight away.
+/// The Sports hub (LiveTV-Design/SPORTS_HUB.md): what's live now, My
+/// Teams, then the games by day (and yesterday's), each with the channel
+/// to watch it on in the viewer's country. Select on a game opens Where to
+/// watch; the hero's Watch plays the best channel straight away; Table
+/// opens the league's table (and from there a team page).
 ///
 /// Drawn in the Live TV theme like the guide (background, tint and
 /// selection colour from Settings › Display); team colours and LIVE red
@@ -18,9 +19,12 @@ struct SportsHubView: View {
 
     private let center = SportsCenter.shared
     private let theme = LiveTVTheme.shared
+    private let insights = SportsInsights.shared
     @State private var league: SportsLeague?
     @State private var detail: SportsFixture?
     @State private var showCountryPicker = false
+    @State private var tableLeague: SportsLeague?
+    @State private var teamPage: SportsFavourite?
     /// Played once the match page has closed (presenting the player while
     /// another cover is still going away fails).
     @State private var pendingWatch: (channel: LiveTVChannel, lineup: [LiveTVChannel])?
@@ -30,7 +34,8 @@ struct SportsHubView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Focus: Hashable {
-        case heroPrimary, heroSecondary, side(String), league(String), hideScores, watchAll, card(String), country
+        case heroPrimary, heroSecondary, side(String), league(String), table, hideScores, watchAll, card(String), country
+        case myTeam(String), addTeam
     }
 
     private typealias G = LiveTVTokens.Guide
@@ -47,6 +52,7 @@ struct SportsHubView: View {
                     } else {
                         if hero != nil { heroRow.padding(.top, 32) }
                         toolbar.padding(.top, 36)
+                        myTeams.padding(.top, 34)
                         if visible.isEmpty {
                             emptyState
                         } else {
@@ -70,7 +76,11 @@ struct SportsHubView: View {
             focus = .heroPrimary
         }
         .onDisappear { center.endLiveUpdates() }
-        .task { await center.load() }
+        .task {
+            await center.load()
+            await loadMyTeams()
+        }
+        .onChange(of: center.favourites) { _, _ in Task { await loadMyTeams() } }
         .task {
             // Kick-off times and "Later today" move on by themselves.
             while !Task.isCancelled {
@@ -84,6 +94,18 @@ struct SportsHubView: View {
                 center.country = picked
                 showCountryPicker = false
             }
+        }
+        .fullScreenCover(item: $tableLeague, onDismiss: playPending) { value in
+            SportsTableScreen(initialLeague: value,
+                              onWatch: { channel, lineup in pendingWatch = (channel, lineup); tableLeague = nil },
+                              onMultiview: { channels in pendingMultiview = channels; tableLeague = nil },
+                              onClose: { tableLeague = nil })
+        }
+        .fullScreenCover(item: $teamPage, onDismiss: playPending) { team in
+            SportsTeamView(team: team,
+                           onWatch: { channel, lineup in pendingWatch = (channel, lineup); teamPage = nil },
+                           onMultiview: { channels in pendingMultiview = channels; teamPage = nil },
+                           onClose: { teamPage = nil })
         }
         .fullScreenCover(item: $detail, onDismiss: playPending) { fixture in
             SportsMatchView(
@@ -108,6 +130,18 @@ struct SportsHubView: View {
         } else if let channels = pendingMultiview {
             pendingMultiview = nil
             onMultiview(channels)
+        }
+    }
+
+    /// My Teams' standings (one table per league, kept six hours) and, for a
+    /// team with no game this week, its schedule (kept a day).
+    private func loadMyTeams() async {
+        let favourites = center.favourites
+        for league in Array(Set(favourites.map(\.league))).sorted(by: { $0.rawValue < $1.rawValue }) where !league.isMotorsport {
+            await insights.loadTable(league)
+        }
+        for favourite in favourites where center.nextGame(for: favourite) == nil {
+            await insights.loadSchedule(favourite)
         }
     }
 
@@ -155,17 +189,30 @@ struct SportsHubView: View {
         var fixtures: [SportsFixture]
     }
 
-    /// Later today, then a row a day, then today's results.
+    /// Followed teams' games first, the rest in their order.
+    private func starredFirst(_ list: [SportsFixture]) -> [SportsFixture] {
+        list.filter { center.isStarred($0) } + list.filter { !center.isStarred($0) }
+    }
+
+    /// Live now (every live game the hero row doesn't show, whatever day it
+    /// kicked off: a late game runs on past midnight), later today, a row a
+    /// day, today's results, then yesterday's games.
     private var sections: [Section] {
         let calendar = Calendar.current
         var result: [Section] = []
         let shown = Set([hero?.id].compactMap { $0 } + side.map(\.id))
+        let liveRest = live.filter { !shown.contains($0.id) }
+        if !liveRest.isEmpty {
+            result.append(Section(id: "live", title: LiveTVText.string("livetv.sports.liveNow", "Live now"),
+                                  subtitle: LiveTVText.string("livetv.sports.gameCount", "\(liveRest.count) games"),
+                                  fixtures: starredFirst(liveRest)))
+        }
         let later = visible.filter {
-            calendar.isDate($0.kickoff, inSameDayAs: now) && ($0.state == .scheduled || $0.isLive) && !shown.contains($0.id)
+            calendar.isDate($0.kickoff, inSameDayAs: now) && $0.state == .scheduled && !shown.contains($0.id)
         }
         if !later.isEmpty {
             result.append(Section(id: "today", title: LiveTVText.string("livetv.sports.laterToday", "Later today"),
-                                  subtitle: SportsFormat.day(now), fixtures: later))
+                                  subtitle: SportsFormat.day(now), fixtures: starredFirst(later)))
         }
         for offset in 1...SportsCenter.futureDays {
             guard let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)) else { continue }
@@ -175,15 +222,24 @@ struct SportsHubView: View {
                 : day.formatted(.dateTime.weekday(.wide).locale(AppLanguage.formattingLocale))
             result.append(Section(id: "d\(offset)", title: title, subtitle: SportsFormat.day(day), fixtures: games))
         }
+        let hiddenNote = LiveTVText.string("livetv.sports.scoresHidden", "Scores hidden")
         let results = visible.filter {
-            $0.state == .finished && now.timeIntervalSince($0.kickoff) < 30 * 3600
+            calendar.isDate($0.kickoff, inSameDayAs: now) && ($0.state == .finished || $0.state == .postponed) && !shown.contains($0.id)
         }.reversed()
         if !results.isEmpty {
             result.append(Section(id: "results", title: LiveTVText.string("livetv.sports.results", "Results"),
-                                  subtitle: center.hideScores
-                                      ? LiveTVText.string("livetv.sports.scoresHidden", "Scores hidden")
-                                      : LiveTVText.string("livetv.sports.lastDay", "The last day"),
-                                  fixtures: Array(results)))
+                                  subtitle: center.hideScores ? hiddenNote : LiveTVText.string("livetv.sports.earlierToday", "Earlier today"),
+                                  fixtures: starredFirst(Array(results))))
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now)) {
+            let games = visible.filter {
+                calendar.isDate($0.kickoff, inSameDayAs: yesterday) && !$0.isLive && !shown.contains($0.id)
+            }.reversed()
+            if !games.isEmpty {
+                result.append(Section(id: "yesterday", title: LiveTVText.string("livetv.sports.yesterday", "Yesterday"),
+                                      subtitle: center.hideScores ? hiddenNote : SportsFormat.day(yesterday),
+                                      fixtures: starredFirst(Array(games))))
+            }
         }
         return result
     }
@@ -198,6 +254,21 @@ struct SportsHubView: View {
                 ProgressView().tint(.white).scaleEffect(0.8)
             }
             Spacer()
+            if center.espnPaused {
+                // ESPN is rate-limited: say what's happening and where the
+                // viewer's own key goes.
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(LiveTVTokens.Color.warning)
+                    Text(center.hasOwnSportsDBKey
+                         ? LiveTVText.string("livetv.sports.pausedOwnKey", "ESPN is busy: using your TheSportsDB key")
+                         : LiveTVText.string("livetv.sports.pausedHint", "ESPN is busy. Add your own TheSportsDB key in Settings › Sports"))
+                        .font(.liveTV(18, .medium)).opacity(0.85).lineLimit(1)
+                }
+                .padding(.horizontal, 18)
+                .frame(height: 44)
+                .background(Capsule().fill(theme.surface(0.08)))
+            }
             Button { showCountryPicker = true } label: {
                 LiveTVPillLabel(systemImage: "mappin.and.ellipse",
                                 title: center.country.map {
@@ -259,6 +330,7 @@ struct SportsHubView: View {
                 Text(verbatim: fixture.league.name.uppercased())
                     .font(.liveTV(18, .bold)).tracking(1.6).opacity(0.82)
                 Spacer()
+                if center.isStarred(fixture) { SportsStar(size: 24) }
                 if fixture.isLive || fixture.state == .finished {
                     Text(verbatim: fixture.statusText ?? "").font(.liveTV(30, .bold).monospacedDigit())
                 } else {
@@ -382,6 +454,7 @@ struct SportsHubView: View {
                 if fixture.isLive { LiveTVStatusPill(kind: .live, height: 24, fontSize: 13, dotSize: 6) }
                 Text(verbatim: fixture.league.name.uppercased()).font(.liveTV(15, .bold)).tracking(1.4).opacity(0.72)
                 Spacer()
+                if center.isStarred(fixture) { SportsStar(size: 18) }
                 if fixture.isLive {
                     Text(verbatim: fixture.statusText ?? "").font(.liveTV(20, .bold).monospacedDigit())
                 } else {
@@ -425,6 +498,14 @@ struct SportsHubView: View {
             .padding(.vertical, -14)
             .focusSection()
             Spacer(minLength: 20)
+            Button { tableLeague = league ?? center.favourites.first?.league ?? .premierLeague } label: {
+                LiveTVPillLabel(systemImage: "list.number",
+                                title: league == .collegeBasketball ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
+                                    : LiveTVText.string("livetv.sports.table", "Table"),
+                                font: .liveTV(20, .medium), horizontalPadding: 22)
+            }
+            .buttonStyle(LiveTVFocusStyle())
+            .focused($focus, equals: .table)
             Button { center.hideScores.toggle() } label: {
                 LiveTVPillLabel(systemImage: center.hideScores ? "eye" : "eye.slash",
                                 title: center.hideScores ? LiveTVText.string("livetv.sports.showScores", "Show scores")
@@ -463,6 +544,95 @@ struct SportsHubView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    // MARK: My Teams
+
+    private var myTeams: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(LiveTVText.string("livetv.sports.myTeams", "My Teams")).font(.liveTV(30, .bold))
+                Text(center.favourites.isEmpty
+                     ? LiveTVText.string("livetv.sports.myTeamsEmpty", "Follow a team from a table or a game to see its next game here")
+                     : LiveTVText.string("livetv.sports.myTeamsSub", "Your teams' next games, wherever they're on"))
+                    .font(.liveTV(20)).opacity(0.6).lineLimit(1)
+            }
+            .padding(.horizontal, G.pageMargin)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 24) {
+                    ForEach(center.favourites) { favourite in
+                        Button { teamPage = favourite } label: { myTeamCard(favourite) }
+                            .buttonStyle(LiveTVFocusStyle(background: theme.surface(0.08), foreground: .white, cornerRadius: 20))
+                            .focused($focus, equals: .myTeam(favourite.id))
+                    }
+                    Button { tableLeague = league ?? center.favourites.last?.league ?? .premierLeague } label: {
+                        VStack(spacing: 12) {
+                            Image(systemName: "plus").font(.system(size: 40, weight: .light))
+                            Text(LiveTVText.string("livetv.sports.addTeam", "Add a team")).font(.liveTV(20, .medium))
+                        }
+                        .frame(width: 220, height: SportsFixtureCardLabel.size.height)
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(LiveTVTokens.Color.white(0.22), style: StrokeStyle(lineWidth: 2, dash: [6, 5])))
+                    }
+                    .buttonStyle(LiveTVFocusStyle(background: .clear, foreground: LiveTVTokens.Color.white(0.85), cornerRadius: 20))
+                    .focused($focus, equals: .addTeam)
+                }
+                .padding(.horizontal, G.pageMargin)
+                .padding(.vertical, 20)
+            }
+            .scrollClipDisabled()
+            .padding(.vertical, -20)
+        }
+        .focusSection()
+    }
+
+    private func myTeamCard(_ favourite: SportsFavourite) -> some View {
+        let team = center.enriched(favourite.team)
+        let game = center.nextGame(for: favourite)
+            ?? insights.schedule(favourite)?.upcoming.first { $0.kickoff > now.addingTimeInterval(-3 * 3600) }
+        let best = game.flatMap { center.bestGroup(for: $0) }
+        let standing = insights.table(favourite.league)?.standingLine(teamID: team.id)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                SportsCrest(team: team, size: 64)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: team.shortName).font(.liveTV(26, .bold)).lineLimit(1)
+                    Text(verbatim: standing ?? favourite.league.name).font(.liveTV(17)).opacity(0.65).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if game?.isLive == true { LiveTVStatusPill(kind: .live, height: 26, fontSize: 13, dotSize: 6) }
+            }
+            Text(verbatim: game.map { gameLine($0, for: team) } ?? LiveTVText.string("livetv.sports.noGameThisWeek", "No game this week"))
+                .font(.liveTV(22, .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 10) {
+                if let best {
+                    SportsCountryChip(country: best.country)
+                    LiveTVScrollingText(text: best.name, font: .liveTV(18, .medium)).opacity(0.85)
+                } else if game != nil {
+                    Text(LiveTVText.string("livetv.sports.notInGuide", "Not in your guide yet")).font(.liveTV(17)).opacity(0.55)
+                }
+            }
+            .frame(height: 24)
+        }
+        .padding(22)
+        .frame(width: 400, height: SportsFixtureCardLabel.size.height, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(LinearGradient(colors: [team.color.opacity(0.32), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "2 – 1 v Chelsea · 67'" (live), "Sun 16:30 · @ Man City" (to come).
+    private func gameLine(_ game: SportsFixture, for team: SportsTeam) -> String {
+        let opponent = game.opponent(of: team.id).shortName
+        let venue = game.home.id == team.id ? "v" : "@"
+        if game.isLive {
+            let atHome = game.home.id == team.id
+            let score = SportsFormat.score(game, hidden: center.hideScores).map { atHome ? "\($0.home) – \($0.away) " : "\($0.away) – \($0.home) " } ?? ""
+            return "\(score)\(venue) \(opponent) · \(game.statusText ?? LiveTVText.live)"
+        }
+        return "\(SportsFormat.kickoff(game.kickoff, now: now)) · \(venue) \(opponent)"
+    }
+
     // MARK: Rows
 
     private func shelf(_ section: Section) -> some View {
@@ -479,7 +649,7 @@ struct SportsHubView: View {
                         Button { detail = fixture } label: {
                             SportsFixtureCardLabel(fixture: fixture, best: best,
                                                    otherCount: max(center.channelGroups(for: fixture).count - 1, 0),
-                                                   hideScores: center.hideScores)
+                                                   hideScores: center.hideScores, starred: center.isStarred(fixture))
                         }
                         .buttonStyle(LiveTVFocusStyle(background: theme.surface(0.06), foreground: .white, cornerRadius: 20))
                         .focused($focus, equals: .card("\(section.id)|\(fixture.id)"))
@@ -502,7 +672,7 @@ struct SportsHubView: View {
             } else if center.failed {
                 Text(LiveTVText.string("livetv.sports.failed", "Fixtures couldn't be loaded. Check the Apple TV's internet connection."))
                     .font(.liveTV(24, .medium)).multilineTextAlignment(.center)
-                Button { Task { await center.load(force: true) } } label: {
+                Button { Task { await center.retry() } } label: {
                     LiveTVPillLabel(systemImage: "arrow.clockwise", title: LiveTVText.string("livetv.sports.retry", "Try again"))
                 }
                 .buttonStyle(LiveTVFocusStyle())

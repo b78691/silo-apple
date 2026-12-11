@@ -119,6 +119,8 @@ struct SportsFixtureCardLabel: View {
     var best: SportsChannelGroup?
     var otherCount: Int
     var hideScores: Bool
+    /// A followed team plays (★ by the competition).
+    var starred = false
 
     static let size = CGSize(width: 320, height: 206)
 
@@ -127,6 +129,7 @@ struct SportsFixtureCardLabel: View {
             HStack {
                 SportsStatusLabel(fixture: fixture, size: 24)
                 Spacer(minLength: 8)
+                if starred { SportsStar(size: 16) }
                 Text(verbatim: fixture.league.name.uppercased())
                     .font(.liveTV(14, .bold)).tracking(1.2).opacity(0.62).lineLimit(1)
             }

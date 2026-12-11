@@ -26,6 +26,8 @@ struct LiveTVDemoSports: View {
         .task {
             let data = LiveTVSportsDemoData(now: Date())
             SportsCenter.shared.installDemo(fixtures: data.fixtures, broadcasts: data.broadcasts, country: .uk)
+            SportsInsights.shared.installDemo(details: [LiveTVSportsDemoData.heroID: data.heroDetails], tables: [data.premierLeagueTable],
+                                              schedules: [:])
             ready = true
         }
     }
@@ -33,6 +35,71 @@ struct LiveTVDemoSports: View {
 
 struct LiveTVSportsDemoData {
     static let heroID = "premierLeague:demo-1"
+
+    /// The hero game's Match Centre and Form & H2H.
+    var heroDetails: SportsMatchDetails {
+        let hero = fixtures[0]
+        let home = hero.home.id, away = hero.away.id
+        var details = SportsMatchDetails()
+        details.plays = [
+            SportsPlay(id: "6", kind: .substitution, clock: "67'", teamID: home, title: "Trossard on for Martinelli"),
+            SportsPlay(id: "5", kind: .goal, clock: "61'", teamID: home, title: "Bukayo Saka", detail: "Assist: Martin Ødegaard", score: "2–1"),
+            SportsPlay(id: "4", kind: .yellowCard, clock: "55'", teamID: away, title: "Moisés Caicedo", detail: "Yellow card"),
+            SportsPlay(id: "3", kind: .goal, clock: "44'", teamID: away, title: "Cole Palmer (pen)", score: "1–1"),
+            SportsPlay(id: "2", kind: .yellowCard, clock: "32'", teamID: home, title: "Declan Rice", detail: "Yellow card"),
+            SportsPlay(id: "1", kind: .goal, clock: "12'", teamID: home, title: "Kai Havertz", detail: "Assist: Bukayo Saka", score: "1–0"),
+        ]
+        details.stats = [
+            SportsStatLine(id: "possessionPct", label: "Possession", home: "58%", away: "42%", homeShare: 0.58),
+            SportsStatLine(id: "totalShots", label: "Shots", home: "14", away: "9", homeShare: 14.0 / 23),
+            SportsStatLine(id: "shotsOnTarget", label: "On target", home: "6", away: "3", homeShare: 6.0 / 9),
+            SportsStatLine(id: "wonCorners", label: "Corners", home: "7", away: "2", homeShare: 7.0 / 9),
+            SportsStatLine(id: "foulsCommitted", label: "Fouls", home: "8", away: "11", homeShare: 8.0 / 19),
+            SportsStatLine(id: "passAccuracy", label: "Pass accuracy", home: "89%", away: "84%", homeShare: 89.0 / 173),
+        ]
+        details.leaders = [
+            SportsLeader(teamID: home, category: "Total Shots", name: "B. Saka", value: "4"),
+            SportsLeader(teamID: away, category: "Total Shots", name: "C. Palmer", value: "3"),
+        ]
+        func game(_ result: String, _ opponent: String, _ venue: String, _ score: String) -> SportsFormGame {
+            SportsFormGame(result: result, opponent: opponent, opponentAbbreviation: opponent, venue: venue, score: score)
+        }
+        details.form = [
+            SportsTeamForm(teamID: home, games: [game("W", "TOT", "v", "2-0"), game("L", "NEW", "@", "0-1"), game("W", "BAY", "@", "3-1"),
+                                                 game("D", "MUN", "v", "1-1"), game("W", "FUL", "@", "2-0")]),
+            SportsTeamForm(teamID: away, games: [game("W", "BHA", "v", "3-1"), game("D", "LIV", "@", "1-1"), game("W", "EVE", "v", "2-0"),
+                                                 game("L", "MCI", "@", "1-2"), game("W", "WHU", "v", "2-1")]),
+        ]
+        let day: TimeInterval = 86_400
+        details.meetings = [
+            SportsMeeting(id: "m1", date: hero.kickoff.addingTimeInterval(-250 * day), home: hero.away, away: hero.home,
+                          homeScore: "1", awayScore: "1", competition: "Premier League"),
+            SportsMeeting(id: "m2", date: hero.kickoff.addingTimeInterval(-420 * day), home: hero.home, away: hero.away,
+                          homeScore: "2", awayScore: "0", competition: "Premier League"),
+            SportsMeeting(id: "m3", date: hero.kickoff.addingTimeInterval(-600 * day), home: hero.away, away: hero.home,
+                          homeScore: "2", awayScore: "1", competition: "FA Cup"),
+        ]
+        return details
+    }
+
+    /// The top of the Premier League table, Arsenal and Chelsea in it.
+    var premierLeagueTable: SportsTable {
+        let (columns, emphasis) = SportsInsightClient.columns(.premierLeague)
+        let teams = Dictionary(fixtures.flatMap { [$0.home, $0.away] }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let rows: [(String, [String], String?, String?)] = [
+            ("359", ["14", "9", "4", "1", "21", "11", "+10", "31"], "Champions League", "#81D6AC"),
+            ("382", ["14", "9", "2", "3", "30", "16", "+14", "29"], "Champions League", "#81D6AC"),
+            ("364", ["14", "8", "4", "2", "26", "15", "+11", "28"], "Champions League", "#81D6AC"),
+            ("363", ["14", "7", "4", "3", "25", "16", "+9", "25"], "Champions League", "#81D6AC"),
+            ("360", ["14", "6", "2", "6", "19", "20", "-1", "20"], "Europa League", "#B5E7CE"),
+        ]
+        let tableRows = rows.enumerated().compactMap { index, row -> SportsTable.Row? in
+            guard let team = teams[row.0] else { return nil }
+            return SportsTable.Row(rank: index + 1, team: team, values: row.1, note: row.2, noteColorHex: row.3)
+        }
+        return SportsTable(league: .premierLeague, columns: columns,
+                           groups: [SportsTable.Group(name: "Premier League", rows: tableRows)], emphasis: emphasis)
+    }
 
     let fixtures: [SportsFixture]
     let broadcasts: [String: [SportsBroadcast]]

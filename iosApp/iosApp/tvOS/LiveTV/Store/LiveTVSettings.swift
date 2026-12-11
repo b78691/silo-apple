@@ -272,6 +272,22 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "livetv.sportsHideScores") }
     }
 
+    /// Sports: the teams the viewer follows (My Teams), in the order followed.
+    var sportsFavourites: [SportsFavourite] {
+        get {
+            guard let data = defaults.data(forKey: "livetv.sportsFavourites") else { return [] }
+            return (try? JSONDecoder().decode([SportsFavourite].self, from: data)) ?? []
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "livetv.sportsFavourites") }
+    }
+
+    /// Sports: the viewer's own TheSportsDB key (nil: the free one), used
+    /// only while ESPN is unavailable.
+    var sportsDBKey: String? {
+        get { defaults.string(forKey: "livetv.sportsDBKey").flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue.flatMap { $0.isEmpty ? nil : $0 }, forKey: "livetv.sportsDBKey") }
+    }
+
     /// The channel last played on each account ("Open last watched channel").
     static func lastChannelKey(_ accountID: String) -> String { "livetv.lastChannel.\(accountID)" }
 

@@ -4104,6 +4104,127 @@
         }
       }
     },
+    "livetv.settings.sportsDBFree" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free"
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBKey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TheSportsDB key"
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBKeyChecking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking the key…"
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBKeyCleared" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using the free key"
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBKeyInvalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TheSportsDB didn't accept that key. Nothing changed."
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBKeyNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sports data comes from ESPN. When ESPN is busy or rate-limited, Live TV switches to TheSportsDB. Its free key is shared and limited; your own key (thesportsdb.com) gives full tables and live scores. Leave it empty for the free key."
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBKeyPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your API key"
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBKeySub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your own key, for when ESPN is rate-limited. Free key if empty."
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBKeyUnchecked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved. TheSportsDB couldn't be reached to check it."
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBKeyValid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key accepted: used when ESPN is busy"
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsDBOwn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your key"
+          }
+        }
+      }
+    },
     "livetv.settings.sportsHideScores" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4313,6 +4434,50 @@
         }
       }
     },
+    "livetv.sports.addTeam" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a team"
+          }
+        }
+      }
+    },
+    "livetv.sports.apTop25" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AP Top 25"
+          }
+        }
+      }
+    },
+    "livetv.sports.centreBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Match Centre fills in from kick-off."
+          }
+        }
+      }
+    },
+    "livetv.sports.centreNone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No match details for this game."
+          }
+        }
+      }
+    },
     "livetv.sports.country.au" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4445,6 +4610,17 @@
         }
       }
     },
+    "livetv.sports.earlierToday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier today"
+          }
+        }
+      }
+    },
     "livetv.sports.f1.fp1" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4533,6 +4709,149 @@
         }
       }
     },
+    "livetv.sports.fixtures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FIXTURES"
+          }
+        }
+      }
+    },
+    "livetv.sports.follow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow"
+          }
+        }
+      }
+    },
+    "livetv.sports.followATeam" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow a team"
+          }
+        }
+      }
+    },
+    "livetv.sports.followMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Followed teams are in My Teams, and their games are starred."
+          }
+        }
+      }
+    },
+    "livetv.sports.followTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow a team"
+          }
+        }
+      }
+    },
+    "livetv.sports.following" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Following"
+          }
+        }
+      }
+    },
+    "livetv.sports.followingBoth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Following both"
+          }
+        }
+      }
+    },
+    "livetv.sports.followingShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Following"
+          }
+        }
+      }
+    },
+    "livetv.sports.form" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FORM"
+          }
+        }
+      }
+    },
+    "livetv.sports.formLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FORM · LAST 5, NEWEST RIGHT"
+          }
+        }
+      }
+    },
+    "livetv.sports.formNone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No form or head-to-head for this game."
+          }
+        }
+      }
+    },
+    "livetv.sports.formTab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Form & H2H"
+          }
+        }
+      }
+    },
+    "livetv.sports.h2h" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HEAD TO HEAD"
+          }
+        }
+      }
+    },
     "livetv.sports.hideScores" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4540,6 +4859,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide scores"
+          }
+        }
+      }
+    },
+    "livetv.sports.injuries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "INJURIES"
           }
         }
       }
@@ -4610,6 +4940,17 @@
         }
       }
     },
+    "livetv.sports.liveNow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live now"
+          }
+        }
+      }
+    },
     "livetv.sports.loading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4621,6 +4962,94 @@
         }
       }
     },
+    "livetv.sports.loadingShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading…"
+          }
+        }
+      }
+    },
+    "livetv.sports.matchCentre" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match Centre"
+          }
+        }
+      }
+    },
+    "livetv.sports.myTeams" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Teams"
+          }
+        }
+      }
+    },
+    "livetv.sports.myTeamsEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow a team from a table or a game to see its next game here"
+          }
+        }
+      }
+    },
+    "livetv.sports.myTeamsSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your teams' next games, wherever they're on"
+          }
+        }
+      }
+    },
+    "livetv.sports.nextGame" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NEXT GAME"
+          }
+        }
+      }
+    },
+    "livetv.sports.noFixtures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No games scheduled"
+          }
+        }
+      }
+    },
+    "livetv.sports.noGameThisWeek" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No game this week"
+          }
+        }
+      }
+    },
     "livetv.sports.noOtherGames" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4628,6 +5057,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No other games on right now."
+          }
+        }
+      }
+    },
+    "livetv.sports.noPlays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing yet."
           }
         }
       }
@@ -4709,6 +5149,61 @@
         }
       }
     },
+    "livetv.sports.ownGoalMark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(o.g.)"
+          }
+        }
+      }
+    },
+    "livetv.sports.partialTable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The top of the table only, from TheSportsDB while ESPN is unavailable."
+          }
+        }
+      }
+    },
+    "livetv.sports.pausedHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ESPN is busy. Add your own TheSportsDB key in Settings › Sports"
+          }
+        }
+      }
+    },
+    "livetv.sports.pausedOwnKey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ESPN is busy: using your TheSportsDB key"
+          }
+        }
+      }
+    },
+    "livetv.sports.penaltyMark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(pen)"
+          }
+        }
+      }
+    },
     "livetv.sports.pickCountry" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4731,6 +5226,28 @@
         }
       }
     },
+    "livetv.sports.predictor" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ESPN WIN CHANCE"
+          }
+        }
+      }
+    },
+    "livetv.sports.redCard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Red card"
+          }
+        }
+      }
+    },
     "livetv.sports.results" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4749,6 +5266,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try again"
+          }
+        }
+      }
+    },
+    "livetv.sports.reveal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show for this game"
           }
         }
       }
@@ -4797,6 +5325,116 @@
         }
       }
     },
+    "livetv.sports.spoilerBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This tab shows goals, results and stats. Hide scores is on in Settings."
+          }
+        }
+      }
+    },
+    "livetv.sports.spoilerTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scores are hidden"
+          }
+        }
+      }
+    },
+    "livetv.sports.stat.corners" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corners"
+          }
+        }
+      }
+    },
+    "livetv.sports.stat.fouls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fouls"
+          }
+        }
+      }
+    },
+    "livetv.sports.stat.onTarget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On target"
+          }
+        }
+      }
+    },
+    "livetv.sports.stat.passAccuracy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pass accuracy"
+          }
+        }
+      }
+    },
+    "livetv.sports.stat.possession" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Possession"
+          }
+        }
+      }
+    },
+    "livetv.sports.stat.saves" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saves"
+          }
+        }
+      }
+    },
+    "livetv.sports.stat.shots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shots"
+          }
+        }
+      }
+    },
+    "livetv.sports.stat.yellowCards" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow cards"
+          }
+        }
+      }
+    },
     "livetv.sports.switchHint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4808,6 +5446,83 @@
         }
       }
     },
+    "livetv.sports.table" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table"
+          }
+        }
+      }
+    },
+    "livetv.sports.tableHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a team to see its fixtures and results. Followed teams appear in My Teams."
+          }
+        }
+      }
+    },
+    "livetv.sports.tableNone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No table for this competition."
+          }
+        }
+      }
+    },
+    "livetv.sports.tableTeam" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TEAM"
+          }
+        }
+      }
+    },
+    "livetv.sports.teamPage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Team page ›"
+          }
+        }
+      }
+    },
+    "livetv.sports.teamStats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TEAM STATS"
+          }
+        }
+      }
+    },
+    "livetv.sports.timeline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TIMELINE"
+          }
+        }
+      }
+    },
     "livetv.sports.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4815,6 +5530,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sports"
+          }
+        }
+      }
+    },
+    "livetv.sports.topPerformers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TOP PERFORMERS"
+          }
+        }
+      }
+    },
+    "livetv.sports.unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available right now. Sports data is paused for a few minutes; it comes back by itself."
+          }
+        }
+      }
+    },
+    "livetv.sports.unavailableShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available right now"
           }
         }
       }
@@ -4848,6 +5596,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every match lists your country's channels first, then the rest of the world grouped by country. You can change this any time in Settings › Channels."
+          }
+        }
+      }
+    },
+    "livetv.sports.yellowCard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow card"
+          }
+        }
+      }
+    },
+    "livetv.sports.yesterday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yesterday"
           }
         }
       }

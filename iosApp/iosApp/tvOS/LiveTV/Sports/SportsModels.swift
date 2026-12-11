@@ -116,6 +116,9 @@ struct SportsFixture: Codable, Hashable, Sendable, Identifiable {
     /// `home` and `away` then both hold the Grand Prix (as a "team" with
     /// the F1 mark), so code that only needs a colour or crest still works.
     var race: SportsRace? = nil
+    /// The competition when it isn't `league` (a team page lists a club's
+    /// cup games under its league): "EFL Cup", "UCL".
+    var competition: String? = nil
 
     var isLive: Bool { state == .live }
     var hasScore: Bool { state == .live || state == .finished }
