@@ -26,6 +26,8 @@ struct LiveTVRootView: View {
     @State private var recentModelIDs: [String] = []
     @State private var isOpening = false
     @State private var playback: LiveTVPlaybackRequest?
+    /// The channel the guide's player closed on, for the guide's selector.
+    @State private var closedOn: LiveTVChannel?
     @State private var screen: Screen = .guide
     @State private var settingsModel = LiveTVSettingsModel()
     /// Bumped to hand focus back into the guide after leaving Settings.
@@ -108,8 +110,18 @@ struct LiveTVRootView: View {
             // One guide per account: a switch gives the guide a fresh view
             // (focus state and all) for the other account's model.
             .id(model.source.accountID)
-            .fullScreenCover(item: $playback) { request in
-                LivePlayerScreen(request: request, guideModel: model) { playback = nil }
+            // Back from the player: the guide's selector goes to the channel
+            // that was on screen, once the player has gone (focus can't move
+            // while it is still covering the guide).
+            .fullScreenCover(item: $playback, onDismiss: {
+                guard let channel = closedOn else { return }
+                closedOn = nil
+                Task { await model.returnFocus(to: channel) }
+            }) { request in
+                LivePlayerScreen(request: request, guideModel: model) { channel in
+                    closedOn = channel
+                    playback = nil
+                }
             }
         } else if accounts.isEmpty {
             LiveTVAddAccountView(
@@ -144,7 +156,7 @@ struct LiveTVRootView: View {
                 }
             )
             .fullScreenCover(item: $playback) { request in
-                LivePlayerScreen(request: request, guideModel: model) { playback = nil }
+                LivePlayerScreen(request: request, guideModel: model) { _ in playback = nil }
             }
         } else {
             guide

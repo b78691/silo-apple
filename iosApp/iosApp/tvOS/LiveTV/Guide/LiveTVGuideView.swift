@@ -289,6 +289,8 @@ struct LiveTVGuideView: View {
             }
             Button(LiveTVText.string("livetv.group.new", "New group…")) { newGroupChannel = channel }
         }
+        // Play/Pause: the preview tile's channel goes full screen, live.
+        .onPlayPauseCommand { playPreviewFullScreen() }
         .onExitCommand {
             // Back from a programme goes straight up to the toolbar (Sports,
             // Search, the filter, the day, Settings), however far down the
@@ -317,6 +319,14 @@ struct LiveTVGuideView: View {
             guard !Task.isCancelled, !isTopMenuFocused else { return }
             showGroups()
         }
+    }
+
+    /// Play/Pause on the remote: whatever the preview tile is playing plays
+    /// full screen. Not over the player (its own overlay has the picture
+    /// already) or while a menu or another screen is up.
+    private func playPreviewFullScreen() {
+        guard !isOverlay, ownsFocus, let channel = previewChannel else { return }
+        onWatch(channel, nil, false)
     }
 
     nonisolated static func isCategory(_ focus: LiveTVGuideFocus?) -> Bool {

@@ -12,7 +12,9 @@ struct LivePlayerScreen: View {
     let request: LiveTVPlaybackRequest
     /// The guide the player's Guide / Channels overlay shows.
     let guideModel: LiveTVGuideModel
-    var onClose: () -> Void
+    /// The channel on screen when the player closed (nil from Multiview),
+    /// so the guide can put its selector back on it.
+    var onClose: (LiveTVChannel?) -> Void
 
     @State private var model: LivePlayerModel?
     @State private var multiview: LiveTVMultiviewModel?
@@ -117,7 +119,7 @@ struct LivePlayerScreen: View {
 
     /// Back in the player: to Multiview when it came from there.
     private func closePlayer() {
-        guard let multiview else { return onClose() }
+        guard let multiview else { return onClose(model?.channel) }
         model?.stop(keepDisplayMode: true)
         model = nil
         multiviewOpensTray = false
@@ -130,7 +132,7 @@ struct LivePlayerScreen: View {
         multiview?.end(keepDisplayMode: channel != nil)
         multiview = nil
         showsMultiview = false
-        if let channel { model = makePlayer(for: channel) } else { onClose() }
+        if let channel { model = makePlayer(for: channel) } else { onClose(nil) }
     }
 }
 

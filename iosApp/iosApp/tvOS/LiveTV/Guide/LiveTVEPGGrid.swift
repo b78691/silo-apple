@@ -153,24 +153,33 @@ struct LiveTVEPGGrid: View, Equatable {
         // Read once per grid redraw, not per row (two UserDefaults reads).
         let settings = LiveTVSettings.shared
         let showsCatchUpClock = settings.catchUpEnabled && settings.showCatchUpBadges
-        return ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: G.rowGap) {
-                ForEach(model.channels) { channel in
-                    LiveTVGuideRow(model: model, channel: channel, focus: focus, isActive: isActive,
-                                   trackWidth: trackWidth, showsCatchUpClock: showsCatchUpClock, onPlay: onPlay)
-                        .equatable()
-                        .onAppear { model.rowAppeared(channel) }
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: G.rowGap) {
+                    ForEach(model.channels) { channel in
+                        LiveTVGuideRow(model: model, channel: channel, focus: focus, isActive: isActive,
+                                       trackWidth: trackWidth, showsCatchUpClock: showsCatchUpClock, onPlay: onPlay)
+                            .equatable()
+                            .onAppear { model.rowAppeared(channel) }
+                    }
                 }
+                .padding(.top, G.rowsTopGap)
+                .padding(.bottom, G.bottomFadeHeight + 40)
             }
-            .padding(.top, G.rowsTopGap)
-            .padding(.bottom, G.bottomFadeHeight + 40)
+            .scrollClipDisabled()
+            // Another group: the rows cross-fade (and start at the top) rather
+            // than snapping; a sync's reload keeps the same rows and the scroll.
+            .id(model.listRevision)
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.fadeDuration), value: model.listRevision)
+            // Back from the player: the row of the channel that was playing
+            // is drawn (a lazy row far down isn't) and in view, so focus can
+            // land on it.
+            .onChange(of: model.rowScrollRequest) { _, request in
+                guard let request else { return }
+                proxy.scrollTo(request.streamID, anchor: .center)
+            }
         }
-        .scrollClipDisabled()
-        // Another group: the rows cross-fade (and start at the top) rather
-        // than snapping; a sync's reload keeps the same rows and the scroll.
-        .id(model.listRevision)
-        .transition(.opacity)
-        .animation(reduceMotion ? nil : LiveTVTokens.ease(LiveTVTokens.fadeDuration), value: model.listRevision)
     }
 
     /// The channel keeps an archive and catch-up is on (Settings › Display ›

@@ -153,5 +153,31 @@ final class LiveTVGuideTimelineTests: XCTestCase {
         settings.catchUpEnabled = false
         XCTAssertFalse(LiveTVEPGGrid.showsCatchUp(channel(archive: true, days: 3), settings: settings))
     }
+
+    /// Back from the player: the selector lands on the programme on now on
+    /// the channel last watched, with its row scrolled into view.
+    @MainActor
+    func testBackFromThePlayerLandsOnTheChannelWatched() async {
+        let now = self.now
+        let source = ListSource(now: now)
+        let model = LiveTVGuideModel(source: source, clock: { now })
+        await model.load()
+        let c = source.channels[2]
+        await model.returnFocus(to: c)
+        XCTAssertEqual(model.mode, .grid)
+        XCTAssertTrue(model.isHeroRow(c))
+        XCTAssertEqual(model.rowScrollRequest?.streamID, c.streamID)
+        let onNow = LiveTVGuideCellID(streamID: c.streamID, start: source.base.addingTimeInterval(-90 * 60))
+        XCTAssertEqual(model.focusRequest?.target, .cell(onNow))
+        XCTAssertEqual(model.scrollX, model.homeScrollX, accuracy: 0.5)
+
+        // A channel from another group (or account) leaves the guide alone.
+        let request = model.focusRequest
+        let elsewhere = LiveTVChannel(accountID: "a", streamID: 99, number: 99, name: "Elsewhere", iconURL: nil,
+                                      epgChannelID: "x99", categoryID: "2", hasArchive: false, archiveDays: 0,
+                                      isAdult: false)
+        await model.returnFocus(to: elsewhere)
+        XCTAssertEqual(model.focusRequest, request)
+    }
 }
 #endif

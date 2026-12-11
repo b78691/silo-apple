@@ -17,6 +17,12 @@ struct LiveTVGuideFocusRequest: Equatable {
     var id: Int
 }
 
+/// Asks the grid to scroll a channel's row into view (Back from the player).
+struct LiveTVGuideRowScroll: Equatable {
+    var streamID: Int
+    var id: Int
+}
+
 struct LiveTVGuideCellID: Hashable {
     var streamID: Int
     var start: Date
@@ -93,6 +99,8 @@ final class LiveTVGuideModel {
     private(set) var layout: LiveTVGuideLayout
     /// Bumped to ask the view to move focus (Jump to Now, entering the grid).
     private(set) var focusRequest: LiveTVGuideFocusRequest?
+    /// Bumped to ask the grid to scroll a row into view.
+    private(set) var rowScrollRequest: LiveTVGuideRowScroll?
 
     init(source: LiveTVGuideSource, clock: @escaping () -> Date = { Date() }) {
         self.source = source
@@ -398,6 +406,26 @@ final class LiveTVGuideModel {
         let drawn = programmes(for: channel).filter { $0.stop > layout.origin }
         let target = drawn.first { $0.isAiring(at: now) } ?? drawn.first { $0.start >= now } ?? drawn.first
         return LiveTVGuideCellID(streamID: channel.streamID, start: target?.start ?? layout.origin)
+    }
+
+    /// Back from the full-screen player: the selector goes to the programme
+    /// on now on the channel that was playing (the last one zapped to), with
+    /// its row scrolled into view and the track back on now. A channel that
+    /// isn't in the group on screen leaves the guide as it was.
+    func returnFocus(to channel: LiveTVChannel) async {
+        guard channel.accountID == source.accountID, channelIndex[channel.streamID] != nil else { return }
+        if dayOffset != 0 { await setDay(0, force: true) }
+        guard let index = channelIndex[channel.streamID], channels.indices.contains(index) else { return }
+        let row = channels[index]
+        await loadRows([row])
+        mode = .grid
+        scrollX = homeScrollX
+        heroChannel = row
+        heroProgramme = liveProgramme(on: row)
+        rowScrollRequest = LiveTVGuideRowScroll(streamID: row.streamID, id: (rowScrollRequest?.id ?? 0) + 1)
+        // The row has to be drawn before its cell can take focus.
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        requestFocus(.cell(entryCell(on: row)))
     }
 
     // MARK: Focus and hero
