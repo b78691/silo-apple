@@ -1,5 +1,6 @@
 #if os(tvOS)
 import AetherEngine
+import AVFoundation
 import Combine
 import Foundation
 import Observation
@@ -581,10 +582,26 @@ final class LivePlayerModel {
     /// (`LiveTVDisplayCriteria`). Asking again for the rate already in place
     /// changes nothing on the TV.
     private func matchFrameRate() {
-        guard let engine, settings.frameRateMatching == .auto, engine.videoFormat == .sdr,
+        guard let engine, settings.frameRateMatching == .auto,
+              Self.playerMatchesRate(source: engine.sourceVideoFormat, hdrAllowed: Self.hdrAllowed),
               let rate = engine.sourceVideoFrameRate
         else { return }
         LiveTVDisplayCriteria.matchRate(rate)
+    }
+
+    private static var hdrAllowed: Bool {
+        PlayerSettings.shared.hdrEnabled && AVPlayer.eligibleForHDRPlayback
+    }
+
+    /// Whether the player writes its own rate-only (SDR) request. Decided by
+    /// what the stream carries, not by `videoFormat`: the engine publishes
+    /// `.sdr` there until the TV confirms its HDR switch, which can be seconds
+    /// after playback starts, and an SDR request written in that gap switched
+    /// the TV straight back out of HDR (a second blank, then a washed-out
+    /// picture). An HDR stream is left to the engine, which asks for its
+    /// dynamic range and frame rate together, so the TV switches once.
+    nonisolated static func playerMatchesRate(source: VideoFormat, hdrAllowed: Bool) -> Bool {
+        source == .sdr || !hdrAllowed
     }
 
     private func apply(_ phase: PlaybackPhase) {

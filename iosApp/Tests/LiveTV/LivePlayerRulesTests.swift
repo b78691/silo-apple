@@ -16,6 +16,16 @@ final class LivePlayerRulesTests: XCTestCase {
         return LiveTVProgramme(channelKey: "x", start: start, stop: start.addingTimeInterval(minutes * 60), title: "P")
     }
 
+    /// An HDR channel is switched once, by the engine (range and rate
+    /// together); the player's own SDR rate request is only for SDR pictures.
+    func testOnlySDRPicturesGetThePlayersRateRequest() {
+        XCTAssertTrue(LivePlayerModel.playerMatchesRate(source: .sdr, hdrAllowed: true))
+        for hdr in [VideoFormat.hdr10, .hdr10Plus, .hlg, .dolbyVision] {
+            XCTAssertFalse(LivePlayerModel.playerMatchesRate(source: hdr, hdrAllowed: true), "\(hdr)")
+            XCTAssertTrue(LivePlayerModel.playerMatchesRate(source: hdr, hdrAllowed: false), "\(hdr)")
+        }
+    }
+
     func testWatchLiveIsALiveLoad() {
         let p = programme(startOffset: -600, minutes: 60)
         let r = LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: p, fromStart: false, lineup: [], now: now)
