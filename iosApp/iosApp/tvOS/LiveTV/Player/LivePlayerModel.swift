@@ -60,6 +60,9 @@ final class LivePlayerModel {
     var controlsVisible = true
     var statsVisible: Bool
 
+    /// Resolution, HDR and frame-rate pills under the programme title.
+    private(set) var streamBadges = LiveStreamBadges()
+
     // HUD
     private(set) var samples: [LiveTVStatsSample] = []
     private(set) var startedAt: Date
@@ -574,6 +577,17 @@ final class LivePlayerModel {
                 self.matchFrameRate()
             }
             .store(in: &cancellables)
+        // The pills: what the stream carries (`sourceVideoFormat`, not
+        // `videoFormat`, which reads SDR until the TV has switched to HDR).
+        engine.$sourceVideoHeight.combineLatest(engine.$sourceVideoFormat, engine.$sourceVideoFrameRate)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self, weak engine] height, format, rate in
+                guard let self, let engine else { return }
+                let badges = LiveStreamBadges(width: engine.sourceVideoWidth, height: height,
+                                              format: format, frameRate: rate)
+                if badges != self.streamBadges { self.streamBadges = badges }
+            }
+            .store(in: &cancellables)
     }
 
     /// Frame-rate matching for SDR channels. The engine already switches the
@@ -1013,6 +1027,8 @@ final class LivePlayerModel {
     func setDemoState(behind: TimeInterval, programme: LiveTVProgramme?, upNext: LiveTVProgramme?,
                       samples: [Double], paused: Bool = false) {
         behindLive = behind
+        // The stats HUD's demo stream: 1920×1080, 50 fps, SDR.
+        streamBadges = LiveStreamBadges(resolution: .fhd, fps: 50)
         self.programme = programme
         self.upNext = upNext
         rewindFloor = programme?.start

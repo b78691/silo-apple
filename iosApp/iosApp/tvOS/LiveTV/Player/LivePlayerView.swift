@@ -580,9 +580,16 @@ struct LivePlayerView: View {
                 }
             }
 
+            // Resolution, HDR, frame rate. The row keeps its height while the
+            // stream is still being read, so the scrubber doesn't jump.
+            LiveStreamBadgeRow(badges: model.streamBadges)
+                .frame(height: 38, alignment: .leading)
+                .padding(.top, 18)
+                .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: model.streamBadges)
+
             LiveScrubber(model: model)
                 .frame(height: 30)
-                .padding(.top, 36)
+                .padding(.top, 28)
 
             LiveTicking {
                 HStack {
@@ -605,7 +612,8 @@ struct LivePlayerView: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 160)
-        .padding(.top, 690)
+        // 48 higher than before, for the pills row.
+        .padding(.top, 642)
     }
 
     private var subtitleState: String {

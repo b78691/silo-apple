@@ -1,0 +1,101 @@
+#if os(tvOS)
+import AetherEngine
+import SwiftUI
+
+/// What the playing stream carries, shown as pills under the programme
+/// title: its resolution tier, HDR, and its frame rate rounded up to the
+/// nearest 10.
+struct LiveStreamBadges: Equatable {
+    enum Resolution: String, Equatable { case sd = "SD", hd = "HD", fhd = "FHD", uhd = "UHD" }
+
+    var resolution: Resolution?
+    var isHDR = false
+    /// Whole frames per second (29.97 → 30, 59.94 → 60, 25 → 25, 23.976 → 24).
+    var fps: Int?
+
+    var isEmpty: Bool { resolution == nil && !isHDR && fps == nil }
+
+    init(resolution: Resolution? = nil, isHDR: Bool = false, fps: Int? = nil) {
+        self.resolution = resolution
+        self.isHDR = isHDR
+        self.fps = fps
+    }
+
+    init(width: Int, height: Int, format: VideoFormat, frameRate: Double?) {
+        resolution = Self.resolution(width: width, height: height)
+        isHDR = format != .sdr
+        fps = frameRate.flatMap(Self.roundedFPS)
+    }
+
+    /// The tier by height, or by width for letterboxed pictures (1920×800
+    /// is FHD). 576p is SD; 1440p is UHD.
+    nonisolated static func resolution(width: Int, height: Int) -> Resolution? {
+        guard width > 0 || height > 0 else { return nil }
+        if height > 1100 || width > 2000 { return .uhd }
+        if height > 740 || width > 1300 { return .fhd }
+        if height > 600 || width > 1100 { return .hd }
+        return .sd
+    }
+
+    /// The real rate, whole: a rate up to 1 short of a multiple of 10 goes
+    /// up to it (29 or 29.97 → 30, 59.94 → 60); anything else rounds to the
+    /// nearest whole number (23.976 → 24, 25 → 25, 50 → 50).
+    nonisolated static func roundedFPS(_ fps: Double) -> Int? {
+        guard fps.isFinite, fps > 1 else { return nil }
+        let nextTen = (fps / 10).rounded(.up) * 10
+        if nextTen - fps <= 1.0001 { return Int(nextTen) }
+        return Int(fps.rounded())
+    }
+}
+
+/// The row of pills: monochrome frosted glass, one per fact.
+struct LiveStreamBadgeRow: View {
+    let badges: LiveStreamBadges
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let resolution = badges.resolution {
+                LiveStreamPill { Text(verbatim: resolution.rawValue) }
+            }
+            if badges.isHDR {
+                LiveStreamPill { Text(verbatim: "HDR") }
+            }
+            if let fps = badges.fps {
+                LiveStreamPill {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(verbatim: "\(fps)")
+                        Text(verbatim: "FPS").font(.liveTV(15, .medium)).opacity(0.7)
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(accessibilityText))
+    }
+
+    private var accessibilityText: String {
+        var parts: [String] = []
+        if let r = badges.resolution { parts.append(r.rawValue) }
+        if badges.isHDR { parts.append("HDR") }
+        if let fps = badges.fps { parts.append("\(fps) frames per second") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+private struct LiveStreamPill<Label: View>: View {
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        label()
+            .font(.liveTV(19, .bold).monospacedDigit())
+            .tracking(1)
+            .foregroundStyle(.white.opacity(0.96))
+            .padding(.horizontal, 16)
+            .frame(height: 38)
+            .background(Capsule().fill(.ultraThinMaterial))
+            .background(Capsule().fill(LiveTVTokens.Color.white(0.12)))
+            .overlay(Capsule().strokeBorder(LiveTVTokens.Color.white(0.18), lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+    }
+}
+#endif
