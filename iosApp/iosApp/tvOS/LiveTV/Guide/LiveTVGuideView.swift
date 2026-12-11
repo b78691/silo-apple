@@ -760,6 +760,8 @@ struct LiveTVGuideView: View {
         // Equatable: the guide redraws on every focus move; the grid then
         // redraws only for what it reads itself (LiveTVEPGGrid).
         return LiveTVEPGGrid(model: model, focus: $focus, isActive: isGrid, width: 1920 - left) { channel, programme in
+            // Letting go of a held Select opens the menu, never plays as well.
+            guard held == nil, !LiveTVSelectHoldCatcher.justHeld() else { return }
             onWatch(channel, programme, false)
         }
         .equatable()

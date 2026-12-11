@@ -22,6 +22,18 @@ struct LiveTVSelectHoldCatcher: UIViewRepresentable {
 
     static let holdDuration: TimeInterval = 0.5
 
+    /// When the last hold was recognized. The focused programme's button
+    /// sees the same press, and its click on release would play the channel
+    /// behind the menu; the guide ignores a click this soon after a hold.
+    @MainActor private static var lastHold: Date?
+
+    @MainActor static func justHeld(now: Date = Date()) -> Bool {
+        guard let lastHold else { return false }
+        return now.timeIntervalSince(lastHold) < 10
+    }
+
+    @MainActor static func noteHold(at date: Date? = Date()) { lastHold = date }
+
     func makeUIView(context: Context) -> CatcherView { CatcherView() }
 
     func updateUIView(_ view: CatcherView, context: Context) {
@@ -33,9 +45,16 @@ struct LiveTVSelectHoldCatcher: UIViewRepresentable {
         view.uninstall()
     }
 
-    final class CatcherView: UIView {
+    /// The recognizer stays switched on and checks `isActive` when the hold
+    /// is recognized. Switching it off and on as focus moved cancelled a
+    /// hold whenever the guide redrew during the press (a programme cell
+    /// focused while the track was still scrolling), so the menu didn't open.
+    /// It also recognizes alongside every other recognizer: the focused
+    /// button's own press handling, or the scroll views', must never be able
+    /// to make it wait or fail.
+    final class CatcherView: UIView, UIGestureRecognizerDelegate {
         var onHold: (() -> Void)?
-        var isActive = false { didSet { recognizer?.isEnabled = isActive } }
+        var isActive = false
         private var recognizer: UILongPressGestureRecognizer?
 
         override func didMoveToWindow() {
@@ -50,7 +69,7 @@ struct LiveTVSelectHoldCatcher: UIViewRepresentable {
             hold.cancelsTouchesInView = true
             hold.delaysTouchesBegan = false
             hold.delaysTouchesEnded = false
-            hold.isEnabled = isActive
+            hold.delegate = self
             window.addGestureRecognizer(hold)
             recognizer = hold
         }
@@ -60,9 +79,34 @@ struct LiveTVSelectHoldCatcher: UIViewRepresentable {
             recognizer = nil
         }
 
+        /// Decided when the hold is reached, not when the press starts.
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            gestureRecognizer === recognizer ? isActive : super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRequireFailureOf other: UIGestureRecognizer) -> Bool { false }
+
         @objc private func held(_ r: UILongPressGestureRecognizer) {
-            guard r.state == .began, isActive else { return }
-            onHold?()
+            switch r.state {
+            case .began:
+                guard isActive else { return }
+                LiveTVSelectHoldCatcher.noteHold()
+                onHold?()
+            case .ended, .cancelled, .failed:
+                // The click that ends the hold arrives just after this; let
+                // it be ignored, then clicks play again.
+                guard LiveTVSelectHoldCatcher.justHeld() else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    LiveTVSelectHoldCatcher.noteHold(at: nil)
+                }
+            default:
+                break
+            }
         }
     }
 }
