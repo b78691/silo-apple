@@ -22,6 +22,10 @@ struct LiveTVSearchView: View {
     private let reminders = LiveTVReminders.shared
 
     var body: some View {
+        // The backdrop sits behind the whole stack, not just the results:
+        // tvOS draws the search field and keyboard in a see-through bar above
+        // the results, and with the backdrop on the results alone the guide
+        // showed through that bar, under the keyboard's letters.
         NavigationStack {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 44) {
@@ -33,10 +37,15 @@ struct LiveTVSearchView: View {
                 .padding(.vertical, 40)
                 .animation(LiveTVTokens.crossfade, value: searchedFor)
             }
-            .scrollClipDisabled()
-            .background(LiveTVTokens.backgroundGradient.ignoresSafeArea())
+            .background(Color.clear)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .searchable(text: $query, prompt: Text(LiveTVText.string("livetv.search.prompt", "Channels and programmes")))
         }
+        .background(LiveTVTokens.backgroundGradient.ignoresSafeArea())
+        .presentationBackground { LiveTVTokens.backgroundGradient.ignoresSafeArea() }
+        // White text on the dark backdrop, whatever the Apple TV's appearance.
+        .preferredColorScheme(.dark)
+        .foregroundStyle(.white)
         .onExitCommand(perform: onClose)
         .task(id: query) { await search() }
     }
