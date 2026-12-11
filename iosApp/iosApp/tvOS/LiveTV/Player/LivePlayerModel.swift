@@ -583,7 +583,7 @@ final class LivePlayerModel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self, weak engine] height, format, rate in
                 guard let self, let engine else { return }
-                let badges = LiveStreamBadges(width: engine.sourceVideoWidth, height: height,
+                let badges = LiveStreamBadges(width: Int(engine.sourceVideoWidth), height: Int(height),
                                               format: format, frameRate: rate)
                 if badges != self.streamBadges { self.streamBadges = badges }
             }
