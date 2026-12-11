@@ -139,6 +139,25 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
         return result
     }
 
+    /// Guide search on the design's channels and programmes.
+    func searchChannels(_ text: String, limit: Int) async -> [LiveTVChannel] {
+        Self.channels.filter { $0.name.localizedCaseInsensitiveContains(text) }.prefix(limit).map(Self.model)
+    }
+
+    func searchProgrammes(_ text: String, now: Date, limit: Int) async -> [(LiveTVChannel, LiveTVProgramme)] {
+        var out: [(LiveTVChannel, LiveTVProgramme)] = []
+        for c in Self.channels {
+            let channel = Self.model(c)
+            for show in c.shows where show.title.localizedCaseInsensitiveContains(text) {
+                let start = Self.base.addingTimeInterval(TimeInterval(show.start * 60))
+                out.append((channel, LiveTVProgramme(channelKey: channel.guideKey, start: start,
+                                                     stop: start.addingTimeInterval(TimeInterval(show.minutes * 60)),
+                                                     title: show.title, description: show.description)))
+            }
+        }
+        return Array(out.prefix(limit))
+    }
+
     func isFavourite(_ channel: LiveTVChannel) -> Bool { favourites.contains(channel.streamID) }
 
     func setFavourite(_ channel: LiveTVChannel, _ value: Bool) {

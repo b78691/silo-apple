@@ -409,7 +409,9 @@ struct SportsFormPane: View {
                         }
                         .frame(width: 250, alignment: .leading)
                         Text(verbatim: meeting.competition ?? "").font(.liveTV(15)).opacity(0.55).lineLimit(1)
+                        Spacer(minLength: 0)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: 50)
                     .accessibilityElement(children: .combine)
                 }

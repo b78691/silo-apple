@@ -110,6 +110,7 @@ struct LivePlaybackMenu: View {
         }
         .padding(30)
         .frame(width: 620, height: 1080 - 144, alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .background {
             RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
             RoundedRectangle(cornerRadius: 28, style: .continuous)

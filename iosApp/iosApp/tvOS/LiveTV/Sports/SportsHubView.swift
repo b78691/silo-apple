@@ -204,7 +204,8 @@ struct SportsHubView: View {
         let liveRest = live.filter { !shown.contains($0.id) }
         if !liveRest.isEmpty {
             result.append(Section(id: "live", title: LiveTVText.string("livetv.sports.liveNow", "Live now"),
-                                  subtitle: LiveTVText.string("livetv.sports.gameCount", "\(liveRest.count) games"),
+                                  subtitle: liveRest.count == 1 ? LiveTVText.string("livetv.sports.oneGame", "1 game")
+                                      : LiveTVText.string("livetv.sports.gameCount", "\(liveRest.count) games"),
                                   fixtures: starredFirst(liveRest)))
         }
         let later = visible.filter {
@@ -349,6 +350,9 @@ struct SportsHubView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text(verbatim: score.map { "\($0.home) – \($0.away)" } ?? "v")
                         .font(.liveTV(score == nil ? 64 : 108, .heavy).monospacedDigit())
+                        .lineLimit(1)
+                        .fixedSize()
+                        .layoutPriority(1)
                         .tracking(-2)
                         .padding(.horizontal, 32)
                         .contentTransition(.numericText())

@@ -239,6 +239,7 @@ struct SportsTableScreen: View {
                 .focusSection()
                 Text(LiveTVText.string("livetv.sports.tableHint", "Select a team to see its fixtures and results. Followed teams appear in My Teams."))
                     .font(.liveTV(17)).opacity(0.55).lineSpacing(4).padding(.top, 4)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(34)
             .frame(maxWidth: .infinity, alignment: .topLeading)
