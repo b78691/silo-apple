@@ -38,10 +38,12 @@ struct LiveTVDemoShell: View {
     @State private var ready = false
 
     var body: some View {
-        if ["03", "04", "05"].contains(state) {
+        if ["03", "04", "05", "19", "20"].contains(state) {
             LiveTVDemoPlayer(state: state)
-        } else if ["11", "12", "13"].contains(state) {
+        } else if ["11", "12", "13", "14", "15", "16", "17", "18"].contains(state) {
             LiveTVDemoSports(state: state)
+        } else if state == "21" {
+            LiveTVDemoSearch()
         } else if let section = Self.settingsSection(state) {
             ZStack(alignment: .top) {
                 LiveTVDemoSettings(section: section)
@@ -142,6 +144,14 @@ struct LiveTVDemoSettings: View {
     }
 }
 
+/// State 21: guide search with "news" typed.
+struct LiveTVDemoSearch: View {
+    var body: some View {
+        LiveTVSearchView(source: LiveTVDemoSource(), onPlay: { _, _, _ in }, onClose: {}, initialQuery: "news")
+            .ignoresSafeArea()
+    }
+}
+
 /// Player states 03 (at the live edge), 04 (40 minutes behind) and 05
 /// (stats HUD) on the design's data: BBC One, Breakfast 06:00–09:15, 07:20.
 struct LiveTVDemoPlayer: View {
@@ -153,7 +163,12 @@ struct LiveTVDemoPlayer: View {
 
     var body: some View {
         Group {
-            if let model { LivePlayerView(model: model, onClose: {}) } else { Color.black }
+            if let model {
+                // 19: the audio tracks panel; 20: the Playback Menu.
+                LivePlayerView(model: model, demoOverlay: state == "19" ? .audio : (state == "20" ? .menu : nil), onClose: {})
+            } else {
+                Color.black
+            }
         }
         .ignoresSafeArea()
         .task {

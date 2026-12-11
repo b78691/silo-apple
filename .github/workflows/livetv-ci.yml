@@ -220,7 +220,7 @@ jobs:
                       "03:03-player-live" "04:04-player-behind-live" "05:05-stats-hud" \
                       "06:06-settings-accounts" "07:07-settings-tv-guide" "08:08-settings-channels" \
                       "09:09-settings-playback" "10:10-settings-parental" \
-                      "11:11-sports-hub" "12:12-sports-where-to-watch" "13:13-sports-country-picker"; do
+                      "11:11-sports-hub" "12:12-sports-where-to-watch" "13:13-sports-country-picker"                       "14:14-sports-match-centre" "15:15-sports-form-h2h" "16:16-sports-match-table"                       "17:17-sports-league-table" "18:18-sports-team-page"                       "19:19-player-audio-tracks" "20:20-player-playback-menu" "21:21-guide-search"; do
             state="${pair%%:*}"; name="${pair#*:}"
             xcrun simctl terminate "$udid" org.siloserver.silo 2>/dev/null || true
             xcrun simctl launch "$udid" org.siloserver.silo -LiveTVDemo -LiveTVDemoState "$state"

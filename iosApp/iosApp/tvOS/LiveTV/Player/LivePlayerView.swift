@@ -13,6 +13,8 @@ struct LivePlayerView: View {
     var guideModel: LiveTVGuideModel? = nil
     /// Multiview with this channel (nil: no button, as in demo mode).
     var onMultiview: (() -> Void)? = nil
+    /// Demo mode (screenshots): a panel open from the start.
+    var demoOverlay: Overlay? = nil
     var onClose: () -> Void
 
     /// `catcher` is the invisible full-screen focus owner while the controls
@@ -129,6 +131,7 @@ struct LivePlayerView: View {
             moveFocus(to: .playPause)
             scheduleHide()
             updateConnections()
+            if let demoOverlay { open(demoOverlay) }
         }
         .onDisappear {
             LiveTVOnAir.shared.playerOpen = false

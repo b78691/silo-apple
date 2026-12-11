@@ -12,6 +12,8 @@ struct LiveTVSearchView: View {
     let source: LiveTVGuideSource
     var onPlay: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void
     var onClose: () -> Void
+    /// Demo mode (screenshots): a search already typed.
+    var initialQuery = ""
 
     @State private var query = ""
     @State private var channels: [LiveTVChannel] = []
@@ -48,6 +50,7 @@ struct LiveTVSearchView: View {
         .foregroundStyle(.white)
         .onExitCommand(perform: onClose)
         .task(id: query) { await search() }
+        .onAppear { if !initialQuery.isEmpty, query.isEmpty { query = initialQuery } }
     }
 
     // MARK: Searching

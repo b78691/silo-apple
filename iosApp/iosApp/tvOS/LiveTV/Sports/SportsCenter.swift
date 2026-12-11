@@ -400,7 +400,7 @@ final class SportsCenter {
         var index: [String: [String]] = [:]
         for (id, list) in broadcasts {
             newGroups[id] = SportsChannelGroup.make(list)
-            for b in list { index["(b.channel.accountID)#(b.channel.streamID)", default: []].append(id) }
+            for b in list { index["\(b.channel.accountID)#\(b.channel.streamID)", default: []].append(id) }
         }
         groups = newGroups
         channelIndex = index

@@ -13,6 +13,8 @@ struct SportsMatchView: View {
     var onWatch: (LiveTVChannel, [LiveTVChannel]) -> Void
     var onMultiview: ([LiveTVChannel]) -> Void
     var onClose: () -> Void
+    /// The tab it opens on (Where to watch; demo mode picks another).
+    var initialTab: SportsMatchTab = .watch
 
     private let center = SportsCenter.shared
     private let theme = LiveTVTheme.shared
@@ -55,8 +57,11 @@ struct SportsMatchView: View {
         .ignoresSafeArea()
         .foregroundStyle(.white)
         .onAppear {
+            tab = initialTab
             center.beginLiveUpdates()
-            if let fixture, let first = center.bestGroup(for: fixture) {
+            if initialTab != .watch {
+                focus = .tab(initialTab)
+            } else if let fixture, let first = center.bestGroup(for: fixture) {
                 focus = .row(first.id)
             }
             preview.show(previewChannel)

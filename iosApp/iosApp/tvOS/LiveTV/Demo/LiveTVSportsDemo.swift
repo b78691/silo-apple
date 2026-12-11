@@ -1,9 +1,10 @@
 #if os(tvOS) && DEBUG
 import SwiftUI
 
-/// Demo states 11–13 (screenshots): the Sports hub, Where to watch and the
-/// country picker on fixed games and channels, with no request to ESPN or
-/// to a provider. Kick-offs are set around the launch time so the hub has
+/// Demo states 11–18 (screenshots): the Sports hub (with My Teams), Where
+/// to watch, the country picker, the Match Centre, Form & H2H and Table
+/// tabs, the league table and a team page, on fixed games and channels,
+/// with no request to ESPN or to a provider. Kick-offs are set around the launch time so the hub has
 /// games live now, later today and in the days after.
 struct LiveTVDemoSports: View {
     let state: String
@@ -15,9 +16,14 @@ struct LiveTVDemoSports: View {
                 LiveTVTokens.backgroundGradient
             } else if state == "13" {
                 SportsCountryPicker(initial: .uk) { _ in }
-            } else if state == "12" {
+            } else if let tab = Self.matchTab(state) {
                 SportsMatchView(fixtureID: LiveTVSportsDemoData.heroID, onWatch: { _, _ in },
-                                onMultiview: { _ in }, onClose: {})
+                                onMultiview: { _ in }, onClose: {}, initialTab: tab)
+            } else if state == "17" {
+                SportsTableScreen(initialLeague: .premierLeague, onWatch: { _, _ in }, onMultiview: { _ in }, onClose: {})
+            } else if state == "18", let arsenal = SportsCenter.shared.fixture(id: LiveTVSportsDemoData.heroID)?.home {
+                SportsTeamView(team: SportsFavourite(league: .premierLeague, team: arsenal),
+                               onWatch: { _, _ in }, onMultiview: { _ in }, onClose: {})
             } else {
                 SportsHubView(onClose: {}, onWatch: { _, _ in }, onMultiview: { _ in })
             }
@@ -26,9 +32,24 @@ struct LiveTVDemoSports: View {
         .task {
             let data = LiveTVSportsDemoData(now: Date())
             SportsCenter.shared.installDemo(fixtures: data.fixtures, broadcasts: data.broadcasts, country: .uk)
+            let arsenal = data.fixtures[0].home
+            let favourite = SportsFavourite(league: .premierLeague, team: arsenal)
             SportsInsights.shared.installDemo(details: [LiveTVSportsDemoData.heroID: data.heroDetails], tables: [data.premierLeagueTable],
-                                              schedules: [:])
+                                              schedules: [favourite.id: data.arsenalSchedule])
+            // My Teams: Arsenal (live in the hero) and the Celtics.
+            SportsCenter.shared.favourites = [favourite, SportsFavourite(league: .nba, team: data.fixtures[2].home)]
             ready = true
+        }
+    }
+
+    /// 12 Where to watch, 14 Match Centre, 15 Form & H2H, 16 Table.
+    static func matchTab(_ state: String) -> SportsMatchTab? {
+        switch state {
+        case "12": return .watch
+        case "14": return .centre
+        case "15": return .form
+        case "16": return .table
+        default: return nil
         }
     }
 }
@@ -80,6 +101,33 @@ struct LiveTVSportsDemoData {
                           homeScore: "2", awayScore: "1", competition: "FA Cup"),
         ]
         return details
+    }
+
+    /// Arsenal's season around the hero game: fixtures to come and results.
+    var arsenalSchedule: SportsTeamSchedule {
+        let hero = fixtures[0]
+        let arsenal = hero.home
+        let others = Dictionary(fixtures.flatMap { [$0.home, $0.away] }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let day: TimeInterval = 86_400
+        func game(_ id: String, _ opponent: String, home: Bool, at offset: TimeInterval, _ score: (String, String)? = nil,
+                  competition: String? = nil) -> SportsFixture? {
+            guard let other = others[opponent] else { return nil }
+            return SportsFixture(id: "premierLeague:demo-arsenal-\(id)", league: .premierLeague,
+                                 kickoff: hero.kickoff.addingTimeInterval(offset),
+                                 home: home ? arsenal : other, away: home ? other : arsenal,
+                                 state: score == nil ? .scheduled : .finished, statusText: score == nil ? nil : "FT",
+                                 homeScore: score?.0, awayScore: score?.1, competition: competition)
+        }
+        let upcoming = [hero] + [game("1", "364", home: false, at: 7 * day),
+                                 game("2", "132", home: true, at: 10 * day, competition: "UCL"),
+                                 game("3", "382", home: true, at: 14 * day),
+                                 game("4", "360", home: false, at: 21 * day)].compactMap { $0 }
+        let results = [game("r1", "360", home: true, at: -7 * day, ("1", "1")),
+                       game("r2", "132", home: false, at: -10 * day, ("1", "3"), competition: "UCL"),
+                       game("r3", "382", home: false, at: -14 * day, ("1", "0")),
+                       game("r4", "364", home: true, at: -21 * day, ("2", "0")),
+                       game("r5", "363", home: false, at: -28 * day, ("1", "2"))].compactMap { $0 }
+        return SportsTeamSchedule(upcoming: upcoming, results: results)
     }
 
     /// The top of the Premier League table, Arsenal and Chelsea in it.
