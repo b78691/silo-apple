@@ -902,10 +902,11 @@ struct TVMainTabView: View {
     }
 
     private func cascadePanel(for type: TVLibraryTabType, isActive: Bool) -> some View {
-        TVCascadeSelector(
+        let available = libraries(of: type)
+        return TVCascadeSelector(
             type: type,
-            libraries: libraries(of: type),
-            currentScopeId: activeLibrary(for: type)?.id,
+            libraries: available,
+            currentScopeId: activeLibrary(for: type, in: available)?.id,
             entersPanel: isActive && panelEntersFocus,
             acceptsFocus: isActive,
             focusEntryGeneration: panelFocusEntryGeneration,
@@ -1337,10 +1338,6 @@ struct TVMainTabView: View {
         .withLiveTV // LIVETV-HOOK: Live TV tab before For You
     }
 
-    private func tabType(for library: Library) -> TVLibraryTabType? {
-        TVLibraryTabType.allCases.first(where: { $0.matches(library) })
-    }
-
     private func libraries(of type: TVLibraryTabType) -> [Library] {
         libraries
             .filter { type.matches($0) }
@@ -1354,7 +1351,10 @@ struct TVMainTabView: View {
     /// first library by sort order (cold start). Returns `nil` only when the
     /// type has no visible libraries.
     private func activeLibrary(for type: TVLibraryTabType) -> Library? {
-        let available = libraries(of: type)
+        activeLibrary(for: type, in: libraries(of: type))
+    }
+
+    private func activeLibrary(for type: TVLibraryTabType, in available: [Library]) -> Library? {
         if let selectedId = scopeSelections[type],
            let match = available.first(where: { $0.id == selectedId }) {
             return match
@@ -1709,23 +1709,15 @@ struct TVMainTabView: View {
 
     @ViewBuilder
     private func routeContent(for route: Route) -> some View {
+        RouteDestinationView(route) {
+            hostRouteContent(for: route)
+        }
+    }
+
+    /// Routes whose Apple TV page differs from the other shells.
+    @ViewBuilder
+    private func hostRouteContent(for route: Route) -> some View {
         switch route {
-        case .libraryCollection(let libraryId, let collectionId, let title, let kind, let mediaScope):
-            LibraryCollectionDetailView(
-                libraryId: libraryId,
-                collectionId: collectionId,
-                title: title,
-                kind: kind,
-                mediaScope: mediaScope
-            )
-        case .itemDetail(let contentId, let tvSeed, let libraryId, let context):
-            ItemDetailView(contentId: contentId, libraryId: libraryId, tvSeed: tvSeed, resumeContext: context)
-        case .personDetail(let personId):
-            PersonDetailView(personId: personId)
-        case .sectionCatalog(let target):
-            SectionCatalogView(target: target)
-        case .boxSet(let id, let libraryId):
-            BoxSetDetailView(id: id, libraryId: libraryId)
         case .player(let contentId, let startFromBeginning, let resumePosition, let prefersLastUsedVersion, let libraryId):
             PlayerView(
                 contentId: contentId,
@@ -1745,45 +1737,17 @@ struct TVMainTabView: View {
                 startFromBeginning: startFromBeginning,
                 resumePositionOverride: resumePosition
             )
-        case .favorites:
-            FavoritesView()
-        case .watchlist:
-            WatchlistView()
-        case .history:
-            HistoryView()
-        case .collections:
-            CollectionsView()
-        case .collectionDetail(let id, let title):
-            CollectionDetailView(collectionId: id, title: title)
-        case .watchParty:
-            #if os(iOS) || os(tvOS)
-            WatchPartyHubView(session: .shared)
-            #else
-            EmptyView()
-            #endif
         case .requestsHub:
             // The profile menu shows Requests as a root page under the bar
             // (`navigateFromBar`); nothing on tvOS pushes this route. A pushed
             // copy would lay out its own insets as the root content does.
             RequestsHubView()
                 .ignoresSafeArea(edges: [.top, .horizontal])
-        case .requestDetail(let mediaType, let tmdbId):
-            RequestDetailView(mediaType: mediaType, tmdbId: tmdbId)
-        case .myRequests:
-            MyRequestsView()
         case .requestDiscoverRow:
             // The tvOS hub has no See all link for Discover rows.
             EmptyView()
         case .search:
             SearchView(usesTVTopMenuInset: false, seededQuery: $siriSearchRequest)
-        case .settings:
-            TVSettingsView()
-        case .serverList:
-            ServerListView()
-        case .accounts:
-            TVAccountsSettingsView()
-        case .changeAccount:
-            TVChangeAccountView()
         case .serverSetup:
             // Pushed from the server list's "Add Server" button and
             // Settings › Accounts' "Add a server" — staying on the nav stack
@@ -1793,8 +1757,7 @@ struct TVMainTabView: View {
             // `.needsLogin` and replaces this view tree.
             TVServerSetupView(router: router)
         default:
-            EmptyStateView(icon: "questionmark.circle", title: AppLanguage.string(.shellRouteUnknown), subtitle: nil)
-                .siloBackground()
+            UnknownRouteView()
         }
     }
 }
