@@ -2,19 +2,70 @@
 import SwiftUI
 import UIKit
 
+/// Allows the detail card's Close button to trigger the same horizontal
+/// slide-away transition as the swipe-back gesture on non-zoom presentations,
+/// falling back to the standard dismiss closure when zoom owns the transition.
+@MainActor
+final class DetailSwipeBackController {
+    fileprivate weak var coordinator: DetailSwipeBackCoordinator?
+    fileprivate var fallbackDismiss: (() -> Void)?
+
+    func dismiss() {
+        if let coordinator {
+            coordinator.dismissHorizontally()
+        } else {
+            fallbackDismiss?()
+        }
+    }
+}
+
 extension View {
     /// Swipe toward the trailing edge to go back from the detail card. Pages
     /// pushed inside the card use the system back swipe, which shows the
     /// previous page underneath. On the card's first page the whole card
-    /// follows the finger and closes, like the pull-down.
+    /// follows the finger and closes.
+    ///
+    /// Non-zoom catalog covers use the sideways swipe only. The full-screen
+    /// TV remote also accepts a pull down from the top. UIKit handles sheet
+    /// dismissal and zoom transitions.
     ///
     /// Apply to the card's root page, inside its navigation stack.
-    func detailSwipeBack(onDismiss: @escaping () -> Void) -> some View {
-        background(DetailSwipeBackInstaller(dismiss: onDismiss))
+    func detailSwipeBack(
+        allowsFullScreenCover: Bool = false,
+        allowsVerticalPull: Bool? = nil,
+        controller: DetailSwipeBackController? = nil,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        background(DetailSwipeBackInstaller(
+            allowsFullScreenCover: allowsFullScreenCover,
+            allowsVerticalPull: allowsVerticalPull,
+            controller: controller,
+            dismiss: onDismiss
+        ))
     }
 }
 
+enum DetailSwipeBackAxis: Equatable {
+    case horizontal
+    case vertical
+}
+
 enum DetailSwipeBackPolicy {
+    /// Decides whether a root-page drag should dismiss sideways or downward.
+    static func beginAxis(
+        velocity: CGPoint,
+        direction: CGFloat,
+        allowsVerticalPull: Bool
+    ) -> DetailSwipeBackAxis? {
+        if canBegin(velocity: velocity, direction: direction) {
+            return .horizontal
+        }
+        if allowsVerticalPull, DetailDismissalPolicy.canBeginBack(isAtTop: true, velocity: velocity) {
+            return .vertical
+        }
+        return nil
+    }
+
     /// The same mostly-sideways test as the pull-down's mostly-downward one.
     static func canBegin(velocity: CGPoint, direction: CGFloat) -> Bool {
         let forward = velocity.x * direction
@@ -24,9 +75,16 @@ enum DetailSwipeBackPolicy {
     static func shouldComplete(translation: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
         translation >= width * 0.35 || (translation >= 40 && velocity >= 800)
     }
+
+    static func shouldCompleteVertical(translation: CGFloat, velocity: CGFloat, height: CGFloat) -> Bool {
+        translation >= min(height * 0.25, 160) || (translation >= 35 && velocity >= 800)
+    }
 }
 
 private struct DetailSwipeBackInstaller: UIViewRepresentable {
+    let allowsFullScreenCover: Bool
+    let allowsVerticalPull: Bool?
+    let controller: DetailSwipeBackController?
     let dismiss: () -> Void
 
     func makeCoordinator() -> DetailSwipeBackCoordinator {
@@ -34,6 +92,11 @@ private struct DetailSwipeBackInstaller: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> InstallerView {
+        context.coordinator.allowsFullScreenCover = allowsFullScreenCover
+        context.coordinator.allowsVerticalPullOverride = allowsVerticalPull
+        context.coordinator.dismiss = dismiss
+        controller?.coordinator = context.coordinator
+        controller?.fallbackDismiss = dismiss
         let view = InstallerView()
         view.coordinator = context.coordinator
         view.isUserInteractionEnabled = false
@@ -41,7 +104,14 @@ private struct DetailSwipeBackInstaller: UIViewRepresentable {
     }
 
     func updateUIView(_ view: InstallerView, context: Context) {
+        context.coordinator.allowsFullScreenCover = allowsFullScreenCover
+        context.coordinator.allowsVerticalPullOverride = allowsVerticalPull
         context.coordinator.dismiss = dismiss
+        controller?.coordinator = context.coordinator
+        controller?.fallbackDismiss = dismiss
+        if view.window != nil {
+            context.coordinator.install(from: view)
+        }
     }
 
     final class InstallerView: UIView {
@@ -56,6 +126,8 @@ private struct DetailSwipeBackInstaller: UIViewRepresentable {
 }
 
 final class DetailSwipeBackCoordinator: NSObject, UIGestureRecognizerDelegate {
+    var allowsFullScreenCover = false
+    var allowsVerticalPullOverride: Bool?
     var dismiss: () -> Void = {}
 
     private weak var navigation: UINavigationController?
@@ -64,31 +136,44 @@ final class DetailSwipeBackCoordinator: NSObject, UIGestureRecognizerDelegate {
     private var popDelegates: [PopGestureDelegate] = []
     private lazy var cardPan = UIPanGestureRecognizer(target: self, action: #selector(handleCardPan))
     private var cardBackground: UIColor?
+    private var dragSnapshot: UIView?
+    private var hiddenCardSubviews: [UIView] = []
+    private var allowsVerticalPull = false
+    private var roundsCardWhileDragging = false
+    private var isDismissing = false
+    private var activeAxis: DetailSwipeBackAxis = .horizontal
 
     func install(from view: UIView) {
-        guard navigation == nil, let navigation = view.nearestNavigationController else { return }
-        self.navigation = navigation
+        guard let navigation = self.navigation ?? view.nearestNavigationController else { return }
+        if self.navigation == nil {
+            self.navigation = navigation
 
-        // A hidden navigation bar turns the system back swipe off; the card's
-        // pages draw their own Back button, so turn it back on.
-        var recognizers = [navigation.interactivePopGestureRecognizer]
-        if #available(iOS 26.0, *) {
-            recognizers.append(navigation.interactiveContentPopGestureRecognizer)
-        }
-        for case let recognizer? in recognizers {
-            let delegate = PopGestureDelegate(navigation: navigation, original: recognizer.delegate)
-            recognizer.delegate = delegate
-            recognizer.isEnabled = true
-            popDelegates.append(delegate)
+            // A hidden navigation bar turns the system back swipe off; the card's
+            // pages draw their own Back button, so turn it back on.
+            var recognizers = [navigation.interactivePopGestureRecognizer]
+            if #available(iOS 26.0, *) {
+                recognizers.append(navigation.interactiveContentPopGestureRecognizer)
+            }
+            for case let recognizer? in recognizers {
+                let delegate = PopGestureDelegate(navigation: navigation, original: recognizer.delegate)
+                recognizer.delegate = delegate
+                recognizer.isEnabled = true
+                popDelegates.append(delegate)
+            }
         }
 
         var presented: UIViewController = navigation
         while let parent = presented.parent { presented = parent }
-        // Only a sheet gets the card swipe. A cover is dragged away by the
-        // system's zoom transition, which this would take the swipe from;
-        // that cover reports `.overFullScreen`, not `.fullScreen`.
+        // Sheets always get the card swipe. A zoom full-screen cover is dragged
+        // away by the system's zoom transition (`allowsFullScreenCover == false`);
+        // a non-zoom full-screen cover (iOS 27.1+) enables sideways swipe-back
+        // (and optional top pull-down, disabled on detail cards) here.
+        let isSheet = presented.sheetPresentationController != nil
+        self.roundsCardWhileDragging = !isSheet && allowsFullScreenCover
+        self.allowsVerticalPull = !isSheet && (allowsVerticalPullOverride ?? allowsFullScreenCover)
+        guard self.card == nil else { return }
         guard presented.presentingViewController != nil,
-              presented.sheetPresentationController != nil,
+              isSheet || allowsFullScreenCover,
               let card = presented.presentationController?.presentedView ?? presented.view else { return }
         self.card = card
         self.presented = presented
@@ -102,38 +187,99 @@ final class DetailSwipeBackCoordinator: NSObject, UIGestureRecognizerDelegate {
         card?.effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1
     }
 
+    /// Programmatic dismiss (e.g. tapping the Close button) matching the
+    /// horizontal swipe-back slide direction on non-zoom presentations.
+    /// Slides a window-level snapshot while immediately dismissing SwiftUI
+    /// underneath so live hosting views never transform or re-run safe-area /
+    /// fold geometry observers mid-dismissal.
+    @MainActor
+    func dismissHorizontally() {
+        guard !isDismissing else { return }
+        guard let card, card.window != nil, !UIAccessibility.isReduceMotionEnabled else {
+            dismiss()
+            return
+        }
+        isDismissing = true
+        // Let the navigation bar button finish handling the tap.
+        DispatchQueue.main.async { [weak self, weak card] in
+            guard let self else { return }
+            guard let card else {
+                self.dismissWithoutAnimation()
+                return
+            }
+            self.prepareCardForDrag(card)
+            self.slideAway(card, axis: .horizontal, velocityPoint: .zero)
+        }
+    }
+
+    private func prepareCardForDrag(_ card: UIView) {
+        if let existing = dragSnapshot {
+            existing.layer.removeAllAnimations()
+            return
+        }
+        // Transforming live hosting views invalidates safe areas and fold
+        // geometry on every frame. Leave them alone if capture fails.
+        guard let snapshot = card.snapshotView(afterScreenUpdates: false) else { return }
+        snapshot.frame = card.bounds
+        snapshot.isUserInteractionEnabled = false
+        if roundsCardWhileDragging {
+            snapshot.layer.cornerRadius = 28
+            snapshot.layer.cornerCurve = .continuous
+            snapshot.clipsToBounds = true
+        }
+        hiddenCardSubviews = card.subviews.filter { !$0.isHidden }
+        hiddenCardSubviews.forEach { $0.isHidden = true }
+        card.addSubview(snapshot)
+        dragSnapshot = snapshot
+        cardBackground = card.backgroundColor
+        card.backgroundColor = .clear
+    }
+
     @objc private func handleCardPan(_ pan: UIPanGestureRecognizer) {
-        guard let card else { return }
+        guard let card, !isDismissing else { return }
+        let translationPoint = pan.translation(in: card.superview)
+        let velocityPoint = pan.velocity(in: card.superview)
         let width = max(card.bounds.width, 1)
-        let translation = max(0, pan.translation(in: card.superview).x * direction)
+        let height = max(card.bounds.height, 1)
         switch pan.state {
         case .began:
-            // The card's container paints a background that stays put while
-            // its contents move; hide it so the page underneath shows.
-            if cardBackground == nil { cardBackground = card.backgroundColor }
-            card.backgroundColor = .clear
+            prepareCardForDrag(card)
         case .changed:
-            offset(card, by: translation * direction)
-            reveal(min(translation / width, 1))
+            guard let dragSnapshot else { return }
+            switch activeAxis {
+            case .horizontal:
+                let translation = max(0, translationPoint.x * direction)
+                dragSnapshot.transform = CGAffineTransform(translationX: translation * direction, y: 0)
+                reveal(min(translation / width, 1))
+            case .vertical:
+                let translation = max(0, translationPoint.y)
+                dragSnapshot.transform = CGAffineTransform(translationX: 0, y: translation)
+                reveal(min(translation / height, 1))
+            }
         case .ended:
-            let velocity = pan.velocity(in: card.superview).x * direction
-            if DetailSwipeBackPolicy.shouldComplete(translation: translation, velocity: velocity, width: width) {
-                slideAway(card)
-            } else {
-                springBack(card)
+            switch activeAxis {
+            case .horizontal:
+                let translation = max(0, translationPoint.x * direction)
+                let velocity = velocityPoint.x * direction
+                if DetailSwipeBackPolicy.shouldComplete(translation: translation, velocity: velocity, width: width) {
+                    slideAway(card, axis: .horizontal, velocityPoint: velocityPoint)
+                } else {
+                    springBack(card)
+                }
+            case .vertical:
+                let translation = max(0, translationPoint.y)
+                let velocity = velocityPoint.y
+                if DetailSwipeBackPolicy.shouldCompleteVertical(translation: translation, velocity: velocity, height: height) {
+                    slideAway(card, axis: .vertical, velocityPoint: velocityPoint)
+                } else {
+                    springBack(card)
+                }
             }
         case .cancelled, .failed:
             springBack(card)
         default:
             break
         }
-    }
-
-    /// Moves what the card draws rather than the card itself: the sheet
-    /// puts the card's own transform back every time it lays out.
-    private func offset(_ card: UIView, by x: CGFloat) {
-        let transform = CGAffineTransform(translationX: x, y: 0)
-        card.subviews.forEach { $0.transform = transform }
     }
 
     /// Lightens the dimming the system puts over the presenting page as
@@ -149,39 +295,121 @@ final class DetailSwipeBackCoordinator: NSObject, UIGestureRecognizerDelegate {
 
     /// Slides the card the rest of the way, then closes it without the
     /// system animation, which would first put the card back in place.
-    private func slideAway(_ card: UIView) {
-        let velocity = abs(cardPan.velocity(in: card.superview).x)
-        let remaining = max(card.bounds.width - abs(card.subviews.first?.transform.tx ?? 0), 1)
-        let duration = min(max(TimeInterval(remaining / max(velocity, 1)), 0.12), 0.25)
-        let offscreen = (card.window?.bounds.width ?? card.bounds.width) * direction
-        UIView.animate(withDuration: duration, delay: 0, options: .curveEaseOut) {
-            self.offset(card, by: offscreen)
-            self.presentingDimming.forEach { $0.alpha = 0 }
-        } completion: { _ in
-            card.alpha = 0
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction, self.dismiss)
+    private func slideAway(_ card: UIView, axis: DetailSwipeBackAxis, velocityPoint: CGPoint) {
+        isDismissing = true
+        guard let snapshot = dragSnapshot, let window = card.window else {
+            if dragSnapshot != nil { restoreCard(card) }
+            dismissWithoutAnimation()
+            return
         }
+        let swipeDirection = direction
+        let currentFrameInWindow = snapshot.convert(snapshot.bounds, to: window)
+        snapshot.transform = .identity
+        snapshot.frame = currentFrameInWindow
+        window.addSubview(snapshot)
+        dragSnapshot = nil
+        hiddenCardSubviews.removeAll()
+
+        card.alpha = 0
+        dismissWithoutAnimation()
+
+        let remaining: CGFloat
+        let velocity: CGFloat
+        let targetX: CGFloat
+        let targetY: CGFloat
+        switch axis {
+        case .horizontal:
+            velocity = abs(velocityPoint.x)
+            remaining = swipeDirection > 0
+                ? max(window.bounds.maxX - currentFrameInWindow.minX, 1)
+                : max(currentFrameInWindow.maxX - window.bounds.minX, 1)
+            targetX = remaining * swipeDirection
+            targetY = 0
+        case .vertical:
+            velocity = abs(velocityPoint.y)
+            remaining = max(window.bounds.maxY - currentFrameInWindow.minY, 1)
+            targetX = 0
+            targetY = remaining
+        }
+        let duration = min(max(TimeInterval(remaining / max(velocity, 1)), 0.12), 0.25)
+        UIView.animate(withDuration: duration, delay: 0, options: .curveEaseOut) {
+            snapshot.transform = CGAffineTransform(translationX: targetX, y: targetY)
+        } completion: { _ in
+            snapshot.removeFromSuperview()
+        }
+    }
+
+    private func dismissWithoutAnimation() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, dismiss)
     }
 
     private func springBack(_ card: UIView) {
+        guard let snapshot = dragSnapshot else { return }
         UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0) {
-            self.offset(card, by: 0)
-            self.presentingDimming.forEach { $0.alpha = 1 }
-        } completion: { _ in
-            guard self.cardPan.state == .possible, let background = self.cardBackground else { return }
-            card.backgroundColor = background
-            self.cardBackground = nil
+            snapshot.transform = .identity
+            self.reveal(0)
+        } completion: { finished in
+            guard finished, self.cardPan.state == .possible, !self.isDismissing else { return }
+            self.restoreCard(card)
         }
     }
 
+    private func restoreCard(_ card: UIView) {
+        dragSnapshot?.removeFromSuperview()
+        dragSnapshot = nil
+        hiddenCardSubviews.forEach { $0.isHidden = false }
+        hiddenCardSubviews.removeAll()
+        card.backgroundColor = cardBackground
+        cardBackground = nil
+    }
+
+    /// Sliders (such as the TV remote's scrubber and volume controls) own
+    /// horizontal and diagonal drags directly and must never be stolen by
+    /// card dismissal gestures.
+    static func isInteractiveSliderTouch(_ view: UIView?, within root: UIView?) -> Bool {
+        var current = view
+        while let node = current, node !== root {
+            if node is UISlider || String(describing: type(of: node)).contains("Slider") {
+                return true
+            }
+            current = node.superview
+        }
+        return false
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer === cardPan else { return true }
+        // During spring-back the snapshot covers the real rails and sliders.
+        // Restore hit testing before deciding who owns the next drag.
+        if cardPan.state == .possible, let dragSnapshot, let card, !isDismissing {
+            dragSnapshot.layer.removeAllAnimations()
+            restoreCard(card)
+            reveal(0)
+        }
+        return !Self.isInteractiveSliderTouch(touch.view, within: card)
+    }
+
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === cardPan, let card,
+        guard gestureRecognizer === cardPan, !isDismissing, let card,
               navigation?.viewControllers.count == 1,
-              DetailSwipeBackPolicy.canBegin(velocity: cardPan.velocity(in: card), direction: direction)
+              presented?.presentedViewController == nil,
+              !Self.isInteractiveSliderTouch(card.hitTest(cardPan.location(in: card), with: nil), within: card),
+              let axis = DetailSwipeBackPolicy.beginAxis(
+                velocity: cardPan.velocity(in: card),
+                direction: direction,
+                allowsVerticalPull: allowsVerticalPull
+              )
         else { return false }
-        return !startsOnRailThatCanScrollBack(in: card)
+        switch axis {
+        case .horizontal:
+            guard !startsOnRailThatCanScrollBack(in: card) else { return false }
+        case .vertical:
+            guard !startsOnVerticalScrollViewNotAtTop(in: card) else { return false }
+        }
+        activeAxis = axis
+        return true
     }
 
     /// A row that is scrolled away from its start takes the swipe and
@@ -199,16 +427,37 @@ final class DetailSwipeBackCoordinator: NSObject, UIGestureRecognizerDelegate {
         return false
     }
 
+    /// A vertically scrolled page takes downward drags to scroll back up first;
+    /// pull-down dismissal begins only once the touched scroll view is at top.
+    private func startsOnVerticalScrollViewNotAtTop(in card: UIView) -> Bool {
+        var view = card.hitTest(cardPan.location(in: card), with: nil)
+        while let current = view, current !== card {
+            if let scrollView = current as? UIScrollView,
+               scrollView.contentSize.height > scrollView.bounds.height + 1,
+               !DetailDismissalPolicy.isAtTop(
+                   offset: scrollView.contentOffset.y,
+                   topInset: scrollView.adjustedContentInset.top
+               ) {
+                return true
+            }
+            view = current.superview
+        }
+        return false
+    }
+
     /// Scrolling waits for the card swipe to decline, so a sideways swipe on
-    /// a row that is already at its start moves the card instead of
-    /// bouncing the row.
+    /// a row that is already at its start (or a pull-down at top) moves the
+    /// card instead of bouncing the scroll view. Sliders never wait for card
+    /// dismissal so scrubbing and volume drags respond immediately.
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
         guard gestureRecognizer === cardPan, let card,
+              navigation?.viewControllers.count == 1,
               otherGestureRecognizer is UIPanGestureRecognizer,
-              let otherView = otherGestureRecognizer.view else { return false }
+              let otherView = otherGestureRecognizer.view,
+              !Self.isInteractiveSliderTouch(otherView, within: card) else { return false }
         return otherView.isDescendant(of: card)
     }
 }

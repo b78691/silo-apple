@@ -18,7 +18,6 @@ struct IOSSettingsOverview: View {
     @State private var showsSignInTV = false
     @State private var accountSignIn = AccountSignInModel.live()
     @Environment(\.locale) private var locale
-    @Environment(\.systemStatusBand) private var systemStatusBand
 
     var body: some View {
         List {
@@ -75,11 +74,9 @@ struct IOSSettingsOverview: View {
         .siloGroupedListStyle()
         .siloScrollContentBackgroundHidden()
         .scrollDismissesKeyboard(.interactively)
-        // The open iPhone Duo sets its own narrower column (`settingsPage`).
-        .frame(maxWidth: systemStatusBand == nil ? 760 : nil)
         .frame(maxWidth: .infinity)
         .background(Color.siloBackground.ignoresSafeArea())
-        .settingsPage(title: .settingsTitle, isOverview: true)
+        .settingsPage(title: .settingsTitle)
         .siloNavigationTitleDisplayMode(.large)
         .siloToolbarColorSchemeDark()
         .onAppear(perform: navPrefs.refresh)

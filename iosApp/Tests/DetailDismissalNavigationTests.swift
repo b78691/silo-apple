@@ -374,7 +374,7 @@ final class DetailDismissalNavigationTests: XCTestCase {
         }
         await fulfillment(of: [seasonStarted, episodesStarted], timeout: 2)
         await gate.open()
-        await load.value
+        _ = await load.value
         XCTAssertEqual(model.selectedSeason?.seasonNumber, 3)
         XCTAssertEqual(model.episodes.map(\.episodeNumber), [1, 2])
     }
@@ -476,7 +476,7 @@ final class DetailDismissalNavigationTests: XCTestCase {
         await fulfillment(of: [started], timeout: 2)
         await model.selectSeason(manualSeason)
         await gate.open()
-        await load.value
+        _ = await load.value
         XCTAssertEqual(model.selectedSeason?.seasonNumber, 1)
         XCTAssertTrue(model.episodes.isEmpty)
         XCTAssertNil(model.initialResumeSeasonNumber)
@@ -515,7 +515,7 @@ final class DetailDismissalNavigationTests: XCTestCase {
         await fulfillment(of: [started], timeout: 2)
         load.cancel()
         await gate.open()
-        await load.value
+        _ = await load.value
         XCTAssertTrue(cancelledModel.seasons.isEmpty)
         XCTAssertTrue(cancelledModel.episodes.isEmpty)
         XCTAssertNil(cancelledModel.selectedSeason)
@@ -754,7 +754,7 @@ final class DetailDismissalNavigationTests: XCTestCase {
         XCTAssertEqual(router.itemDetailPath.count, 1)
     }
 
-    func testActorPullGoesBackOnePageWithoutClosingTheSheet() throws {
+    func testBackFromAPersonPopsOnePageAndKeepsTheDetailOpen() throws {
         let router = AppRouter()
         router.presentItemDetail(contentId: "series")
         let detail = try XCTUnwrap(router.presentedItemDetail)
@@ -791,7 +791,7 @@ final class DetailDismissalNavigationTests: XCTestCase {
         XCTAssertTrue(router.itemDetailPath.isEmpty)
     }
 
-    func testTopHandoffIncludesBounceWithoutWaitingForAnIdlePhase() {
+    func testRemotePullDownIncludesBounceAtTheTop() {
         for offset in [-95.0, -60.0, -59.0] {
             XCTAssertTrue(DetailDismissalPolicy.isAtTop(offset: offset, topInset: 60))
         }
@@ -799,19 +799,11 @@ final class DetailDismissalNavigationTests: XCTestCase {
         XCTAssertFalse(DetailDismissalPolicy.isAtTop(offset: 400, topInset: 60))
     }
 
-    func testBackGestureDoesNotStealHorizontalUpwardOrMidPageScrolling() {
+    func testRemotePullDownLeavesOtherScrollGesturesAlone() {
         XCTAssertTrue(DetailDismissalPolicy.canBeginBack(isAtTop: true, velocity: .init(x: 10, y: 200)))
         XCTAssertFalse(DetailDismissalPolicy.canBeginBack(isAtTop: false, velocity: .init(x: 0, y: 500)))
         XCTAssertFalse(DetailDismissalPolicy.canBeginBack(isAtTop: true, velocity: .init(x: 500, y: 20)))
         XCTAssertFalse(DetailDismissalPolicy.canBeginBack(isAtTop: true, velocity: .init(x: 0, y: -500)))
-    }
-
-    func testBackRequiresADecisivePullAndAllowsCancel() {
-        XCTAssertTrue(DetailDismissalPolicy.shouldCompleteBack(translation: .init(x: 0, y: 110), velocity: .zero))
-        XCTAssertTrue(DetailDismissalPolicy.shouldCompleteBack(translation: .init(x: 5, y: 40), velocity: .init(x: 0, y: 950)))
-        XCTAssertFalse(DetailDismissalPolicy.shouldCompleteBack(translation: .init(x: 0, y: 20), velocity: .zero))
-        XCTAssertFalse(DetailDismissalPolicy.shouldCompleteBack(translation: .init(x: 0, y: -10), velocity: .zero))
-        XCTAssertFalse(DetailDismissalPolicy.shouldCompleteBack(translation: .init(x: 120, y: 110), velocity: .zero))
     }
 
     #if os(iOS)
@@ -828,6 +820,34 @@ final class DetailDismissalNavigationTests: XCTestCase {
         XCTAssertTrue(DetailSwipeBackPolicy.shouldComplete(translation: 45, velocity: 900, width: 466))
         XCTAssertFalse(DetailSwipeBackPolicy.shouldComplete(translation: 120, velocity: 100, width: 466))
         XCTAssertFalse(DetailSwipeBackPolicy.shouldComplete(translation: 20, velocity: 1200, width: 466))
+    }
+
+    func testCatalogCoverAcceptsSidewaysSwipeAndLeavesVerticalDragsToContent() {
+        XCTAssertEqual(
+            DetailSwipeBackPolicy.beginAxis(velocity: .init(x: 400, y: 40), direction: 1, allowsVerticalPull: false),
+            .horizontal
+        )
+        XCTAssertNil(
+            DetailSwipeBackPolicy.beginAxis(velocity: .init(x: 20, y: 400), direction: 1, allowsVerticalPull: false)
+        )
+    }
+
+    func testFullScreenRemoteAcceptsSidewaysSwipeAndPullDownFromTheTop() {
+        XCTAssertEqual(
+            DetailSwipeBackPolicy.beginAxis(velocity: .init(x: 400, y: 40), direction: 1, allowsVerticalPull: true),
+            .horizontal
+        )
+        XCTAssertEqual(
+            DetailSwipeBackPolicy.beginAxis(velocity: .init(x: 20, y: 400), direction: 1, allowsVerticalPull: true),
+            .vertical
+        )
+        XCTAssertNil(
+            DetailSwipeBackPolicy.beginAxis(velocity: .init(x: 0, y: -400), direction: 1, allowsVerticalPull: true)
+        )
+        XCTAssertTrue(DetailSwipeBackPolicy.shouldCompleteVertical(translation: 165, velocity: 0, height: 951))
+        XCTAssertTrue(DetailSwipeBackPolicy.shouldCompleteVertical(translation: 40, velocity: 900, height: 951))
+        XCTAssertFalse(DetailSwipeBackPolicy.shouldCompleteVertical(translation: 90, velocity: 100, height: 951))
+        XCTAssertFalse(DetailSwipeBackPolicy.shouldCompleteVertical(translation: 20, velocity: 1200, height: 951))
     }
     #endif
 }
