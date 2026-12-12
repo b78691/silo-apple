@@ -31,6 +31,7 @@ final class LiveTVSettings: @unchecked Sendable {
         static let streamFormat = "livetv.streamFormat"
         static let dvrWindowSeconds = "livetv.dvrWindowSeconds"
         static let largeBuffer = "livetv.largeBuffer"
+        static let bufferSize = "livetv.bufferSize"
         static let autoReconnect = "livetv.autoReconnect"
         static let trueHDAtmos = "livetv.trueHDAtmos"
         static let showStatsHUD = "livetv.showStatsHUD"
@@ -116,9 +117,26 @@ final class LiveTVSettings: @unchecked Sendable {
         }
     }
 
+    /// How far behind live the player runs (Settings › Stream › Buffer size).
+    /// Saved under its own key; a setup from before Zero existed keeps its
+    /// Normal / Large choice from `livetv.largeBuffer`.
+    var bufferSize: LiveTVBufferSize {
+        get {
+            if let raw = defaults.string(forKey: Key.bufferSize), let size = LiveTVBufferSize(rawValue: raw) {
+                return size
+            }
+            return bool(Key.largeBuffer, default: false) ? .large : .normal
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: Key.bufferSize)
+            defaults.set(newValue == .large, forKey: Key.largeBuffer)
+        }
+    }
+
+    /// Large buffer on. Setting it false picks Normal.
     var largeBuffer: Bool {
-        get { bool(Key.largeBuffer, default: false) }
-        set { defaults.set(newValue, forKey: Key.largeBuffer) }
+        get { bufferSize == .large }
+        set { bufferSize = newValue ? .large : .normal }
     }
 
     var autoReconnect: Bool {
@@ -306,5 +324,17 @@ final class LiveTVSettings: @unchecked Sendable {
     private func bool(_ key: String, default value: Bool) -> Bool {
         defaults.object(forKey: key) == nil ? value : defaults.bool(forKey: key)
     }
+}
+
+/// Live TV buffer size: seconds of video held between the provider and the
+/// picture.
+enum LiveTVBufferSize: String, CaseIterable, Sendable {
+    /// No startup wait, no cushion, and the player jumps back to the live
+    /// edge after any stall: always live, at the price of more rebuffering.
+    case zero
+    /// Fast join (cut at every keyframe), about 4–6 s behind live.
+    case normal
+    /// ~4 s pieces with 18 s+ held back: steadiest, furthest behind.
+    case large
 }
 #endif

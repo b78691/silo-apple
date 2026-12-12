@@ -55,6 +55,22 @@ final class LiveTVThemeTests: XCTestCase {
         XCTAssertEqual(settings.streamFormat, .hls)
     }
 
+    /// Buffer size: Normal by default, Zero is kept, and a setup saved before
+    /// Zero existed keeps its Large choice.
+    func testBufferSizeChoicesAndOlderSaves() {
+        let settings = makeSettings()
+        XCTAssertEqual(settings.bufferSize, .normal)
+        settings.bufferSize = .zero
+        XCTAssertEqual(settings.bufferSize, .zero)
+        XCTAssertFalse(settings.largeBuffer)
+
+        let older = makeSettings()
+        older.defaults.set(true, forKey: "livetv.largeBuffer")
+        XCTAssertEqual(older.bufferSize, .large)
+        older.largeBuffer = false
+        XCTAssertEqual(older.bufferSize, .normal)
+    }
+
     func testAnUnknownSavedValueFallsBackToDefault() {
         let settings = makeSettings()
         settings.defaults.set("sparkles", forKey: "livetv.guideBackground")

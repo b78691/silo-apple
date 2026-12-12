@@ -828,7 +828,7 @@ struct LivePlayerView: View {
                         .font(.liveTV(20, .semibold)).padding(.horizontal, 20).frame(height: 48)
                 }
                 .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white, themed: false))
-                if !LiveTVSettings.shared.largeBuffer {
+                if LiveTVSettings.shared.bufferSize != .large {
                     Button {
                         model.useLargerBuffer()
                     } label: {

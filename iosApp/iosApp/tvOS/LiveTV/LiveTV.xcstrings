@@ -4412,6 +4412,17 @@
         }
       }
     },
+    "livetv.settings.zero" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zero"
+          }
+        }
+      }
+    },
     "livetv.sleep.endOfProgramme" : {
       "extractionState" : "manual",
       "localizations" : {
