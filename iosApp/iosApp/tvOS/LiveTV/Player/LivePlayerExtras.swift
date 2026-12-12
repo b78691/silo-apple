@@ -9,7 +9,7 @@ struct LiveTVZapBanner: View {
 
     var body: some View {
         HStack(spacing: 24) {
-            LiveTVChannelLogo(channel: model.channel, side: 84, cornerRadius: 18, monoSize: 21)
+            LiveTVChannelLogo(channel: model.channel, side: 84, cornerRadius: 18, monoSize: 21, holdsImage: true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: "\(model.channel.number) · \(LiveTVChannelStyle.displayName(model.channel.name))")
                     .font(.liveTV(20, .semibold))

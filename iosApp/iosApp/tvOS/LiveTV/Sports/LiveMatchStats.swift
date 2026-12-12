@@ -367,12 +367,14 @@ final class LiveMatchStatsController {
 
     func turnOn(channel: LiveTVChannel, programme: LiveTVProgramme?) {
         keyKnown = apiKey() != nil
+        if !isOn { LiveTVActivity.shared.enter(.matchStats) }
         isOn = true
         reset(to: target(channel: channel, programme: programme))
         restart()
     }
 
     func turnOff() {
+        if isOn { LiveTVActivity.shared.leave(.matchStats) }
         isOn = false
         loop?.cancel()
         loop = nil

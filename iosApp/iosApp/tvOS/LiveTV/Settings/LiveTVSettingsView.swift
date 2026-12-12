@@ -40,6 +40,7 @@ struct LiveTVSettingsView: View {
     /// Back up to iPhone / Restore from iPhone.
     @State private var phoneTransfer: LiveTVPhoneBackupView.Kind?
     @State private var phoneRestored = false
+    @State private var networkLog = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let monitor = LiveTVSyncMonitor.shared
 
@@ -181,6 +182,9 @@ struct LiveTVSettingsView: View {
                 phoneRestored = restored
                 phoneTransfer = nil
             }
+        }
+        .fullScreenCover(isPresented: $networkLog) {
+            LiveTVNetworkLogView { networkLog = false }
         }
         .fullScreenCover(isPresented: $pinEntry) {
             LiveTVPINView { _ in pinEntry = false; model.changed() }
@@ -726,6 +730,11 @@ struct LiveTVSettingsView: View {
                     Row(id: "phoneRestore", label: t("livetv.settings.phoneRestore", "Restore from iPhone"),
                         sub: t("livetv.settings.phoneRestoreSub", "Replaces Live TV on this Apple TV with a backup from your phone"),
                         kind: .value("") { if !model.isDemo { phoneTransfer = .restore } }),
+                ]),
+                SettingsGroup(title: t("livetv.settings.privacy", "PRIVACY"), rows: [
+                    Row(id: "networkLog", label: t("livetv.settings.networkLog", "Network activity"),
+                        sub: t("livetv.settings.networkLogSub", "Every request Live TV makes, kept on this Apple TV. Flags any made while you weren't using Live TV"),
+                        kind: .value("") { networkLog = true }),
                 ]),
             ]
         case .guide:

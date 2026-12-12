@@ -22,7 +22,8 @@ final class LiveTVURLSessionTransport: LiveTVTransport, @unchecked Sendable {
     let session: URLSession
 
     init(configuration: URLSessionConfiguration = LiveTVURLSessionTransport.defaultConfiguration()) {
-        session = URLSession(configuration: configuration)
+        // Every request is written to the on-device network log.
+        session = URLSession(configuration: configuration, delegate: LiveTVNetworkObserver.api, delegateQueue: nil)
     }
 
     static func defaultConfiguration() -> URLSessionConfiguration {

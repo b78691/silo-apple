@@ -1453,6 +1453,39 @@
         }
       }
     },
+    "livetv.menu.matchLayoutPanel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel"
+          }
+        }
+      }
+    },
+    "livetv.menu.matchLayoutTicker" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ticker"
+          }
+        }
+      }
+    },
+    "livetv.menu.matchStats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live match stats"
+          }
+        }
+      }
+    },
     "livetv.menu.noAudio" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2032,6 +2065,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What's on"
+          }
+        }
+      }
+    },
+    "livetv.netlog.clean" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 24 hours: no requests while Live TV wasn't in use"
+          }
+        }
+      }
+    },
+    "livetv.netlog.clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "livetv.netlog.clearTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the network log?"
+          }
+        }
+      }
+    },
+    "livetv.netlog.explain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every request Live TV makes: your provider, ESPN, TheSportsDB, API-Sports and logos. Kept on this Apple TV for 24 hours, without logins, keys or addresses. Video streams aren't listed."
+          }
+        }
+      }
+    },
+    "livetv.netlog.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No requests in the last 24 hours."
+          }
+        }
+      }
+    },
+    "livetv.netlog.scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the code with your iPhone's Camera on the same network to download the log as a text file."
+          }
+        }
+      }
+    },
+    "livetv.netlog.send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to iPhone"
+          }
+        }
+      }
+    },
+    "livetv.netlog.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network activity"
           }
         }
       }
@@ -3444,6 +3565,182 @@
         }
       }
     },
+    "livetv.settings.apiSportsChecking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsInterval" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update every"
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsIntervalInfo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ""
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsIntervalSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-Sports only; ESPN updates once a minute. Auto spreads today's requests over the match"
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsKey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-Sports key"
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsKeyInvalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-Sports didn't accept that key. Nothing changed."
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsKeyNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live match stats come from ESPN first, with no key. Your own API-Sports key (dashboard.api-football.com) is used only for a match ESPN doesn't have. It is kept on this Apple TV, in the Keychain, and is not part of the settings backup. Leave it empty to remove it."
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsKeyRefused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-Sports no longer accepts this key."
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsKeyRemoved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key removed: ESPN only"
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsKeySub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your own key, for football matches ESPN doesn't have. Kept in the Keychain."
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsKeyUnchecked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved. API-Sports couldn't be reached to check it."
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsKeyValid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key accepted"
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsPlan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan"
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsPlanSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select to check again (not counted by API-Sports)"
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsPlanUnknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not checked"
+          }
+        }
+      }
+    },
+    "livetv.settings.apiSportsUnreachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-Sports couldn't be reached."
+          }
+        }
+      }
+    },
     "livetv.settings.auto" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3499,6 +3796,17 @@
         }
       }
     },
+    "livetv.settings.bufferInfo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ""
+          }
+        }
+      }
+    },
     "livetv.settings.bufferOff" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3506,6 +3814,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "0 seconds (off)"
+          }
+        }
+      }
+    },
+    "livetv.settings.bufferSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seconds of video kept ready: Zero always live, Normal ≈ 4–6 s behind, Large 18 s+ and steadier"
           }
         }
       }
@@ -4005,6 +4324,17 @@
         }
       }
     },
+    "livetv.settings.largeLong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large: 18 seconds or more behind live"
+          }
+        }
+      }
+    },
     "livetv.settings.lastSync" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4104,6 +4434,72 @@
         }
       }
     },
+    "livetv.settings.matchStats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LIVE MATCH STATS"
+          }
+        }
+      }
+    },
+    "livetv.settings.matchStatsBoth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ESPN, then API-Sports"
+          }
+        }
+      }
+    },
+    "livetv.settings.matchStatsEspnOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ESPN only"
+          }
+        }
+      }
+    },
+    "livetv.settings.matchStatsInfo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ""
+          }
+        }
+      }
+    },
+    "livetv.settings.matchStatsSources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources"
+          }
+        }
+      }
+    },
+    "livetv.settings.matchStatsSourcesSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback Menu › Live match stats. Nothing is requested until you turn it on"
+          }
+        }
+      }
+    },
     "livetv.settings.myGroups" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4137,6 +4533,17 @@
         }
       }
     },
+    "livetv.settings.networkBufferInfo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ""
+          }
+        }
+      }
+    },
     "livetv.settings.networkBufferSub" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4144,6 +4551,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plays a little behind live to ride out a slow connection"
+          }
+        }
+      }
+    },
+    "livetv.settings.networkLog" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network activity"
+          }
+        }
+      }
+    },
+    "livetv.settings.networkLogSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every request Live TV makes, kept on this Apple TV. Flags any made while you weren't using Live TV"
           }
         }
       }
@@ -4192,6 +4621,17 @@
         }
       }
     },
+    "livetv.settings.normalLong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal: about 4–6 seconds behind live"
+          }
+        }
+      }
+    },
     "livetv.settings.notSet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4199,6 +4639,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not set"
+          }
+        }
+      }
+    },
+    "livetv.settings.ok" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
           }
         }
       }
@@ -4309,6 +4760,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preferred audio"
+          }
+        }
+      }
+    },
+    "livetv.settings.privacy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PRIVACY"
           }
         }
       }
@@ -4892,6 +5354,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zero"
+          }
+        }
+      }
+    },
+    "livetv.settings.zeroLong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zero: always live, no buffer"
           }
         }
       }

@@ -19,7 +19,10 @@ struct LivePlayerView: View {
 
     /// `catcher` is the invisible full-screen focus owner while the controls
     /// are hidden.
-    enum Control: Hashable { case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, audio, menu, close, problemRetry, problemLive }
+    enum Control: Hashable {
+        case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, audio, menu, close, problemRetry, problemLive
+        case matchStats, statsPanel, statsTicker, statsOff
+    }
     enum Overlay: Equatable { case guide, audio, menu, numberPad, sports }
     /// Sports: the score of the game on this channel and the other games on.
     private let sports = SportsCenter.shared
@@ -120,7 +123,8 @@ struct LivePlayerView: View {
         }
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: model.statsVisible)
         .onExitCommand {
-            if overlay != nil { closeOverlay() }
+            if statsPickerOpen { statsPickerOpen = false; focusSoon(.matchStats) }
+            else if overlay != nil { closeOverlay() }
             else if model.controlsVisible { model.controlsVisible = false }
             // The stats panel goes before the player does.
             else if model.statsVisible { model.statsVisible = false }
@@ -129,6 +133,7 @@ struct LivePlayerView: View {
         .onPlayPauseCommand { model.togglePlayPause(); showControls() }
         .onAppear {
             LiveTVOnAir.shared.playerOpen = true
+            LiveTVActivity.shared.enter(.player)
             // Scores for the game on this channel, once Sports has been set up.
             sports.reloadPreferences()
             if sports.country != nil, !sportsFollowing {
@@ -144,6 +149,7 @@ struct LivePlayerView: View {
         }
         .onDisappear {
             LiveTVOnAir.shared.playerOpen = false
+            LiveTVActivity.shared.leave(.player)
             hideTask?.cancel()
             focusTask?.cancel()
             bannerTask?.cancel()
@@ -180,7 +186,7 @@ struct LivePlayerView: View {
             guard !model.controlsVisible else { return }
             showBanner()
         }
-        .onChange(of: focus) { _, _ in scheduleHide() }
+        .onChange(of: focus) { _, new in focusChanged(to: new) }
         .onChange(of: model.controlsVisible) { _, visible in
             // Hiding (timer, Menu) hands focus to the catcher, so the next
             // click or touch reaches it; showing puts it on Play/Pause.
@@ -521,7 +527,7 @@ struct LivePlayerView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 18) {
-                    LiveTVChannelLogo(channel: model.channel, side: 72, cornerRadius: 16, monoSize: 19)
+                    LiveTVChannelLogo(channel: model.channel, side: 72, cornerRadius: 16, monoSize: 19, holdsImage: true)
                         .shadow(color: .black.opacity(0.4), radius: 15, y: 10)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(LiveTVText.channelNumber(model.channel.number))
@@ -713,18 +719,19 @@ struct LivePlayerView: View {
                     roundButton("sportscourt.fill", .sports,
                                 label: LiveTVText.string("livetv.sports.liveGames", "Live games")) { open(.sports) }
                 }
+                // Live match stats, one press away: only on a match it can follow.
+                LiveTicking { matchStatsButton }
                 if let onMultiview {
-                    pillButton("square.grid.2x2", LiveTVText.string("livetv.player.multiview", "Multiview"), .multiview) {
-                        onMultiview()
-                    }
+                    roundButton("square.grid.2x2", .multiview,
+                                label: LiveTVText.string("livetv.player.multiview", "Multiview")) { onMultiview() }
                 }
-                pillButton("rectangle.split.3x1", LiveTVText.string("livetv.player.guide", "Guide"), .guide) { open(.guide) }
+                roundButton("rectangle.split.3x1", .guide,
+                            label: LiveTVText.string("livetv.player.guide", "Guide")) { open(.guide) }
                 // Audio tracks, one press away (the Playback Menu has them too).
                 roundButton("speaker.wave.2.fill", .audio,
                             label: LiveTVText.string("livetv.player.audioTracks", "Audio tracks")) { open(.audio) }
-                pillButton("slider.horizontal.3", LiveTVText.string("livetv.player.menu", "Playback Menu"), .menu) {
-                    open(.menu)
-                }
+                roundButton("slider.horizontal.3", .menu,
+                            label: LiveTVText.string("livetv.player.menu", "Playback Menu")) { open(.menu) }
                 roundButton("xmark", .close, label: LiveTVText.string("livetv.player.exit", "Exit playback")) { onClose() }
             }
         }
@@ -767,17 +774,104 @@ struct LivePlayerView: View {
         .accessibilityLabel(Text(label))
     }
 
-    private func pillButton(_ symbol: String, _ title: String, _ id: Control, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 21, weight: .semibold))
-                Text(title).font(.liveTV(24, .semibold))
+    /// The live match stats button and, above it, its small picker: Panel,
+    /// Ticker, Off. Shown only on a live match stats can follow.
+    @ViewBuilder
+    private var matchStatsButton: some View {
+        let stats = model.matchStats
+        if case .live = model.mode, stats.target(channel: model.channel, programme: model.programme) != nil {
+            Button { toggleStatsPicker() } label: {
+                Image(systemName: stats.isOn ? "chart.bar.fill" : "chart.bar")
+                    .font(.system(size: 26, weight: .semibold))
+                    .frame(width: 66, height: 66)
             }
-            .padding(.horizontal, 26)
-            .frame(height: 64)
+            .buttonStyle(LivePlayerControlStyle(border: stats.isOn ? LiveTVTokens.Color.live : nil))
+            .focused($focus, equals: .matchStats)
+            .accessibilityLabel(Text(LiveTVText.string("livetv.menu.matchStats", "Live match stats")))
+            .overlay(alignment: .bottom) {
+                if statsPickerOpen {
+                    matchStatsPicker.offset(y: -84)
+                }
+            }
         }
-        .buttonStyle(LivePlayerControlStyle())
+    }
+
+    private var matchStatsPicker: some View {
+        let stats = model.matchStats
+        return VStack(spacing: 6) {
+            statsChoice(LiveTVText.string("livetv.menu.matchLayoutPanel", "Panel"), "rectangle.righthalf.filled",
+                        .statsPanel, selected: stats.isOn && stats.layout == .panel) { setMatchStats(.panel) }
+            statsChoice(LiveTVText.string("livetv.menu.matchLayoutTicker", "Ticker"), "rectangle.bottomhalf.filled",
+                        .statsTicker, selected: stats.isOn && stats.layout == .ticker) { setMatchStats(.ticker) }
+            statsChoice(LiveTVText.string("livetv.menu.off", "Off"), "xmark", .statsOff, selected: !stats.isOn) {
+                setMatchStats(nil)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.94)))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(LiveTVTokens.Color.white(0.12), lineWidth: 1))
+        .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
+        .fixedSize()
+        .focusSection()
+    }
+
+    private func statsChoice(_ title: String, _ symbol: String, _ id: Control, selected: Bool,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).frame(width: 26)
+                Text(title).font(.liveTV(22, .semibold))
+                Spacer(minLength: 24)
+                Image(systemName: "checkmark").font(.system(size: 18, weight: .bold)).opacity(selected ? 1 : 0)
+            }
+            .padding(.horizontal, 20)
+            .frame(width: 240, height: 56)
+        }
+        .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.03, selected: false, themed: false))
         .focused($focus, equals: id)
+    }
+
+    private static let statsPickerControls: Set<Control> = [.matchStats, .statsPanel, .statsTicker, .statsOff]
+
+    /// The stats picker closes once focus leaves it; any move restarts the
+    /// controls' countdown.
+    private func focusChanged(to new: Control?) {
+        if statsPickerOpen, !(new.map { Self.statsPickerControls.contains($0) } ?? false) {
+            statsPickerOpen = false
+        }
+        scheduleHide()
+    }
+
+    /// Focus to a control that appears (or stays) in this same update, once
+    /// it exists. `moveFocus` only brings focus back from the catcher.
+    private func focusSoon(_ target: Control) {
+        Task { @MainActor in
+            await Task.yield()
+            focus = target
+        }
+    }
+
+    /// Opens the picker on the current choice, or closes it.
+    private func toggleStatsPicker() {
+        statsPickerOpen.toggle()
+        guard statsPickerOpen else { return }
+        let stats = model.matchStats
+        focusSoon(!stats.isOn ? .statsOff : (stats.layout == .panel ? .statsPanel : .statsTicker))
+    }
+
+    /// Panel or Ticker turns the stats on in that layout; nil turns them off.
+    private func setMatchStats(_ layout: LiveMatchStatsLayout?) {
+        let stats = model.matchStats
+        if let layout {
+            stats.layout = layout
+            if !stats.isOn { stats.turnOn(channel: model.channel, programme: model.programme) }
+        } else if stats.isOn {
+            stats.turnOff()
+        }
+        statsPickerOpen = false
+        focusSoon(.matchStats)
+        scheduleHide()
     }
 
     /// Adds the playing channel to its account's Favourites, or takes it
@@ -822,6 +916,8 @@ struct LivePlayerView: View {
 
     /// A short message at the top (a channel number that doesn't exist).
     @State private var flashMessage: String?
+    /// The small Panel / Ticker / Off picker above the live match stats button.
+    @State private var statsPickerOpen = false
     @State private var flashTask: Task<Void, Never>?
 
     private func flash(_ message: String) {
@@ -899,7 +995,7 @@ struct LivePlayerView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: Self.hideDelay * 1_000_000_000)
             // Demo mode (no engine) keeps the controls up for screenshots.
-            guard !Task.isCancelled, overlay == nil, model.phase != .paused, model.problem == nil,
+            guard !Task.isCancelled, overlay == nil, !statsPickerOpen, model.phase != .paused, model.problem == nil,
                   model.engine != nil else { return }
             model.controlsVisible = false
         }

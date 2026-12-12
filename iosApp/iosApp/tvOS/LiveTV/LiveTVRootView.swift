@@ -73,6 +73,12 @@ struct LiveTVRootView: View {
             reminders.startClock()
             await open()
         }
+        // For the network log: requests while the tab is on screen are yours.
+        .onAppear {
+            LiveTVActivity.shared.enter(.tab)
+            LiveTVNetworkLog.shared.prune()
+        }
+        .onDisappear { LiveTVActivity.shared.leave(.tab) }
         .onChange(of: activeID) { _, id in settingsModel.activeAccountID = id }
         .onChange(of: monitor.lineupRevision(activeID)) { _, _ in reloadGuide() }
         .onChange(of: monitor.guideRevision(activeID)) { _, _ in reloadGuide() }

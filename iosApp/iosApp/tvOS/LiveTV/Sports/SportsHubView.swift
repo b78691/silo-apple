@@ -72,10 +72,11 @@ struct SportsHubView: View {
         .onAppear {
             center.reloadPreferences()
             center.beginLiveUpdates()
+            LiveTVActivity.shared.enter(.sportsHub)
             if center.country == nil { showCountryPicker = true }
             focus = .heroPrimary
         }
-        .onDisappear { center.endLiveUpdates() }
+        .onDisappear { center.endLiveUpdates(); LiveTVActivity.shared.leave(.sportsHub) }
         .task {
             await center.load()
             await loadMyTeams()

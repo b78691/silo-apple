@@ -12,7 +12,10 @@ enum LiveTVImages {
             let session = URLSessionConfiguration.default
             session.urlCache = nil
             session.httpMaximumConnectionsPerHost = 2
-            return DataLoader(configuration: session)
+            let loader = DataLoader(configuration: session)
+            // Logo downloads go in the on-device network log too.
+            loader.delegate = LiveTVNetworkObserver.images
+            return loader
         }()
         let memory = ImageCache()
         memory.costLimit = 24 * 1024 * 1024
@@ -47,12 +50,18 @@ struct LiveTVChannelLogo: View {
     var monoSize: CGFloat = 15
     /// "Show channel logos"; off draws the short name on the tint.
     var showsLogo: Bool = LiveTVSettings.shared.showChannelLogos
+    /// The player's logo: loaded as soon as the tile exists and kept, even
+    /// while the controls are faded out, with one retry. Guide rows use the
+    /// lazy loader, which stops for rows scrolled away.
+    var holdsImage = false
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(LiveTVChannelStyle.tint(for: channel))
-            if showsLogo, let url = channel.iconURL.flatMap(URL.init(string:)), url.scheme?.hasPrefix("http") == true {
+            if showsLogo, holdsImage, let url = logoURL {
+                LiveTVHeldLogo(url: url, side: side - 8) { mono }
+            } else if showsLogo, let url = logoURL {
                 // Fades in when it arrives (instantly from the memory cache).
                 LazyImage(request: LiveTVImages.request(url, side: side - 8),
                           transaction: Transaction(animation: LiveTVTokens.crossfade)) { state in
@@ -76,6 +85,16 @@ struct LiveTVChannelLogo: View {
         .accessibilityHidden(true)
     }
 
+    /// The provider's logo address, trimmed; only http(s).
+    private var logoURL: URL? {
+        guard let text = channel.iconURL?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+              let url = URL(string: text) ?? text.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed)
+                  .flatMap(URL.init(string:)),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https"
+        else { return nil }
+        return url
+    }
+
     private var mono: some View {
         Text(LiveTVChannelStyle.mono(for: channel))
             .font(.liveTV(monoSize, .heavy))
@@ -84,6 +103,44 @@ struct LiveTVChannelLogo: View {
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .padding(.horizontal, 4)
+    }
+}
+
+/// A logo loaded once the view exists and kept while it does (opacity 0
+/// included), from the shared logo cache, with one retry after a failure.
+struct LiveTVHeldLogo<Placeholder: View>: View {
+    var url: URL
+    var side: CGFloat
+    @ViewBuilder var placeholder: () -> Placeholder
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit).padding(4)
+            } else {
+                placeholder()
+            }
+        }
+        .task(id: url) { await load() }
+    }
+
+    private func load() async {
+        let request = LiveTVImages.request(url, side: side)
+        if let cached = LiveTVImages.pipeline.cache[request] {
+            image = cached.image
+            return
+        }
+        image = nil
+        for attempt in 0..<2 {
+            if let loaded = try? await LiveTVImages.pipeline.image(for: request) {
+                withAnimation(LiveTVTokens.crossfade) { image = loaded }
+                return
+            }
+            guard attempt == 0, !Task.isCancelled else { return }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
     }
 }
 
