@@ -89,7 +89,7 @@ struct LiveTVCategoryEditor: View {
         ZStack(alignment: .topLeading) {
             // The guide shows through, dimmed; darker behind the list.
             LinearGradient(colors: [Color.black.opacity(0.62), Color.black.opacity(0.78)], startPoint: .top, endPoint: .bottom)
-            LinearGradient(colors: [LiveTVTokens.Color.backgroundBottom.opacity(0.96), LiveTVTokens.Color.backgroundBottom.opacity(0.75)],
+            LinearGradient(stops: [.init(color: LiveTVTokens.Color.backgroundBottom, location: 0), .init(color: LiveTVTokens.Color.backgroundBottom, location: 0.8), .init(color: LiveTVTokens.Color.backgroundBottom.opacity(0.85), location: 1)],
                            startPoint: .leading, endPoint: .trailing)
                 .frame(width: G.pageMargin + G.sidebarWidth + 60)
 
