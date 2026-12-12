@@ -154,7 +154,9 @@ final class LiveTVGuideModel {
         categories = withUnlocks(await source.categories())
         // Per account (two providers share no group ids); the older shared key
         // is read once so an upgrade keeps the group.
-        let preferred = preferredCategoryID ?? LiveTVAccountStore.shared.lastCategory(source.accountID)
+        // "Open Live TV Here" (a category's hold card) wins over the last one shown.
+        let preferred = preferredCategoryID ?? LiveTVAccountStore.shared.startCategory(source.accountID)
+            ?? LiveTVAccountStore.shared.lastCategory(source.accountID)
             ?? LiveTVSettings.shared.defaults.string(forKey: "livetv.lastCategory")
         let initial = categories.first { $0.id == preferred && !$0.isLocked }
             ?? categories.first { if case .provider = $0.kind { return !$0.isLocked && $0.count > 0 } else { return false } }

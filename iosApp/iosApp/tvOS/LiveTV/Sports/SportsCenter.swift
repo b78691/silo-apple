@@ -479,16 +479,55 @@ final class SportsCenter {
         SportsChannelGroup.ordered(channelGroups(for: fixture), first: country)
     }
 
-    /// The channel to play for a fixture: the best in the viewer's country,
-    /// else the best anywhere.
+    /// The channel to play for a fixture: the one chosen for its league
+    /// ("Always watch … on") when its guide shows the game, else the best
+    /// in the viewer's country, else the best anywhere.
     func bestGroup(for fixture: SportsFixture) -> SportsChannelGroup? {
-        countries(for: fixture).first?.1.first
+        _ = ruleRevision
+        if let chosen = leagueChannel(fixture.league),
+           let group = channelGroups(for: fixture).first(where: { $0.id == chosen }) {
+            return group
+        }
+        return countries(for: fixture).first?.1.first
     }
 
-    /// Every channel showing the fixture, best first: Up/Down in the player
-    /// moves between them.
+    /// Every channel showing the fixture, best first (the league's chosen
+    /// channel leading): Up/Down in the player moves between them.
     func lineup(for fixture: SportsFixture) -> [LiveTVChannel] {
-        countries(for: fixture).flatMap { $0.1.map(\.primary.channel) }
+        var list = countries(for: fixture).flatMap { $0.1.map(\.primary.channel) }
+        if let best = bestGroup(for: fixture)?.primary.channel,
+           let index = list.firstIndex(where: { $0.accountID == best.accountID && $0.streamID == best.streamID }) {
+            list.insert(list.remove(at: index), at: 0)
+        }
+        return list
+    }
+
+    // MARK: A league's channel
+
+    /// The channel group chosen for a league (nil: ask each time).
+    func leagueChannel(_ league: SportsLeague) -> String? {
+        settings.sportsLeagueChannels[league.rawValue]
+    }
+
+    func setLeagueChannel(_ groupID: String?, for league: SportsLeague) {
+        var rules = settings.sportsLeagueChannels
+        rules[league.rawValue] = groupID
+        settings.sportsLeagueChannels = rules
+        ruleRevision += 1
+    }
+
+    /// Bumped when a league's channel changes, so Watch buttons redraw.
+    private(set) var ruleRevision = 0
+
+    /// Channels that show this league's games in the guide (from every game
+    /// of it in the fixtures), the viewer's country first.
+    func channelCandidates(for league: SportsLeague) -> [SportsChannelGroup] {
+        var seen = Set<String>()
+        var all: [SportsChannelGroup] = []
+        for fixture in fixtures where fixture.league == league {
+            for group in channelGroups(for: fixture) where seen.insert(group.id).inserted { all.append(group) }
+        }
+        return SportsChannelGroup.ordered(all, first: country).flatMap(\.1)
     }
 
     /// The game on `channel` now, if it is showing one that is live.

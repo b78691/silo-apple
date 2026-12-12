@@ -151,10 +151,39 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         case .provider(let id):
             list = (try? await store.channels(accountID: accountID, categoryID: id)) ?? []
         }
+        // The user's own channel order for this category wins over the sort.
+        let custom = Self.channelOrderKey(category).map { accounts.channelOrder(accountID, categoryID: $0) } ?? []
+        if !custom.isEmpty {
+            list = LiveTVAccountStore.applyOrder(custom.map(String.init), to: list, id: { String($0.streamID) })
+            order = .provider
+        }
         let hiddenChannels = accounts.hiddenChannels(accountID)
         if !hiddenChannels.isEmpty { list.removeAll { hiddenChannels.contains($0.streamID) } }
         if settings.hideChannelsWithoutGuide { list = await withGuide(list) }
-        return Self.arranged(renamed(list), order: order, numbering: settings.channelNumbering)
+        return numbered(Self.arranged(renamed(list), order: order, numbering: settings.channelNumbering))
+    }
+
+    /// Where a category's own channel order is kept (provider categories and
+    /// All Channels; Favourites and the user's groups keep theirs in their
+    /// own lists; Recent is always newest first).
+    static func channelOrderKey(_ category: LiveTVGuideCategory) -> String? {
+        switch category.kind {
+        case .provider(let id): return id
+        case .all: return "★all"
+        case .favourites, .recent, .custom: return nil
+        }
+    }
+
+    /// The user's channel numbers in place of the provider's (or the
+    /// sequential ones).
+    private func numbered(_ list: [LiveTVChannel]) -> [LiveTVChannel] {
+        let numbers = accounts.channelNumbers(accountID)
+        guard !numbers.isEmpty else { return list }
+        return list.map { channel in
+            var channel = channel
+            if let number = numbers[channel.streamID] { channel.number = number }
+            return channel
+        }
     }
 
     /// Channels by id in that order, locked and hidden ones left out.
@@ -165,13 +194,15 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         return list.filter { !isLocked($0, locked) && !hiddenChannels.contains($0.streamID) }
     }
 
-    /// The user's names in place of the provider's.
+    /// The user's names (and numbers) in place of the provider's.
     private func renamed(_ list: [LiveTVChannel]) -> [LiveTVChannel] {
         let names = accounts.channelNames(accountID)
-        guard !names.isEmpty else { return list }
+        let numbers = accounts.channelNumbers(accountID)
+        guard !names.isEmpty || !numbers.isEmpty else { return list }
         return list.map { channel in
             var channel = channel
             if let name = names[channel.streamID] { channel.name = name }
+            if let number = numbers[channel.streamID] { channel.number = number }
             return channel
         }
     }
@@ -217,11 +248,9 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         let since = now.addingTimeInterval(-TimeInterval(settings.epgPastDays) * 86_400)
         let found = (try? await store.searchProgrammes(accountID: accountID, title: query, from: since, now: now,
                                                        limit: limit * 2)) ?? []
-        let names = accounts.channelNames(accountID)
         var result: [(LiveTVChannel, LiveTVProgramme)] = []
         for (channel, programme) in found where !isLocked(channel, locked) && !hiddenChannels.contains(channel.streamID) {
-            var channel = channel
-            if let name = names[channel.streamID] { channel.name = name }
+            guard let channel = renamed([channel]).first else { continue }
             result.append((channel, programme))
             if result.count >= limit { break }
         }
@@ -245,14 +274,26 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
                                                     settings: settings)
     }
 
-    /// A channel by the number shown in the guide (provider numbering), for
-    /// the player's number pad.
+    /// A channel by its number (the user's number where they set one, else
+    /// the provider's), for the player's number pad.
     func channel(number: Int) async -> LiveTVChannel? {
         let locked = await lockedCategoryIDs()
         let hiddenChannels = accounts.hiddenChannels(accountID)
+        let numbers = accounts.channelNumbers(accountID)
+        let all = ((try? await store.allChannels(accountID: accountID)) ?? [])
+            .filter { !isLocked($0, locked) && !hiddenChannels.contains($0.streamID) }
+        if let streamID = numbers.first(where: { $0.value == number })?.key,
+           let channel = all.first(where: { $0.streamID == streamID }) {
+            return renamed([channel]).first
+        }
+        // A channel given another number no longer answers to its own.
+        return renamed(all.filter { $0.number == number && numbers[$0.streamID] == nil }).first
+    }
+
+    /// Every channel's own (provider) number, by stream id: for Channel Number's swap.
+    func providerNumbers() async -> [Int: Int] {
         let all = (try? await store.allChannels(accountID: accountID)) ?? []
-        return renamed(all.filter { $0.number == number && !isLocked($0, locked) && !hiddenChannels.contains($0.streamID) })
-            .first
+        return Dictionary(all.map { ($0.streamID, $0.number) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Locked groups: the user's, plus adult groups by name while that lock is on.

@@ -11,12 +11,16 @@ struct LiveTVMultiviewTray: View {
     var title: String
     /// A channel was picked.
     var onPick: (LiveTVChannel) -> Void
+    /// A saved set was picked (it replaces the pictures).
+    var onOpenSet: (LiveTVMultiviewSet) -> Void = { _ in }
+    /// Save current set (nil: nothing on screen to save).
+    var onSaveSet: (() -> Void)? = nil
 
     enum Source: Hashable {
-        case favourites, recent, group(LiveTVGuideCategory), search(String)
+        case favourites, recent, group(LiveTVGuideCategory), search(String), sets
     }
 
-    private enum Focus: Hashable { case account(String), source(String), card(Int) }
+    private enum Focus: Hashable { case account(String), source(String), card(Int), set(String), saveSet }
 
     @State private var accountID: String?
     @State private var source: Source = .favourites
@@ -28,6 +32,10 @@ struct LiveTVMultiviewTray: View {
     @State private var showSearch = false
     @State private var isLoading = false
     @State private var sources: [String: LiveTVStoreGuideSource] = [:]
+    @State private var savedSets: [LiveTVMultiviewSet] = []
+    /// A set Select was held on: Rename / Delete.
+    @State private var heldSet: LiveTVMultiviewSet?
+    @State private var renamingSet: LiveTVMultiviewSet?
     @FocusState private var focus: Focus?
 
     private let accounts = LiveTVAccountStore.shared.accounts
@@ -66,6 +74,9 @@ struct LiveTVMultiviewTray: View {
                 chip(id: .source("search"), selected: isSearch) {
                     Label(searchTitle, systemImage: "magnifyingglass")
                 } action: { showSearch = true }
+                chip(id: .source("sets"), selected: source == .sets) {
+                    Label(LiveTVText.string("livetv.mv.savedSets", "Saved Sets"), systemImage: "square.grid.2x2")
+                } action: { source = .sets }
             }
             .padding(.top, 20)
             .focusSection()
@@ -106,7 +117,9 @@ struct LiveTVMultiviewTray: View {
 
     @ViewBuilder
     private var cards: some View {
-        if channels.isEmpty {
+        if source == .sets {
+            setCards
+        } else if channels.isEmpty {
             Text(isLoading ? LiveTVText.loading : emptyText)
                 .font(.liveTV(24))
                 .foregroundStyle(LiveTVTokens.Color.white(0.6))
@@ -170,6 +183,93 @@ struct LiveTVMultiviewTray: View {
         .focused($focus, equals: .card(index))
     }
 
+    // MARK: Saved sets
+
+    private var setCards: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 22) {
+                ForEach(savedSets) { set in
+                    Button {
+                        // Letting go of a held Select opens Rename / Delete, not the set.
+                        guard !LiveTVSelectHoldCatcher.justHeld() else { return }
+                        onOpenSet(set)
+                    } label: { setCard(set) }
+                        .buttonStyle(LiveTVFocusStyle(focusedScale: 1.06, cornerRadius: 18))
+                        .focused($focus, equals: .set(set.id))
+                }
+                if let onSaveSet {
+                    Button(action: onSaveSet) {
+                        VStack(spacing: 12) {
+                            Image(systemName: "square.and.arrow.down").font(.system(size: 30, weight: .semibold))
+                            Text(LiveTVText.string("livetv.mv.saveCurrent", "Save current set")).font(.liveTV(20, .semibold))
+                        }
+                        .frame(width: 330, height: 214)
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(LiveTVTokens.Color.white(0.3), style: StrokeStyle(lineWidth: 2, dash: [10, 8])))
+                    }
+                    .buttonStyle(LiveTVFocusStyle(background: .clear, focusedScale: 1.06, cornerRadius: 18))
+                    .focused($focus, equals: .saveSet)
+                }
+                if savedSets.isEmpty && onSaveSet == nil {
+                    Text(LiveTVText.string("livetv.mv.noSets", "No saved sets yet. Open the options on a picture to save one."))
+                        .font(.liveTV(22)).foregroundStyle(LiveTVTokens.Color.white(0.6))
+                        .frame(height: 214)
+                }
+            }
+            .padding(.vertical, 20)
+            .padding(.horizontal, 4)
+        }
+        .scrollClipDisabled()
+        .focusSection()
+        .background {
+            LiveTVSelectHoldCatcher(isActive: heldSetCandidate != nil, onHold: { heldSet = heldSetCandidate })
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+        }
+        .confirmationDialog(heldSet?.name ?? "", isPresented: Binding(get: { heldSet != nil }, set: { if !$0 { heldSet = nil } }),
+                            titleVisibility: .visible, presenting: heldSet) { set in
+            Button(LiveTVText.string("livetv.catedit.rename", "Rename")) { renamingSet = set }
+            Button(LiveTVText.string("livetv.mv.deleteSet", "Delete Set"), role: .destructive) {
+                LiveTVSettings.shared.multiviewSets.removeAll { $0.id == set.id }
+                savedSets = LiveTVSettings.shared.multiviewSets
+            }
+        }
+        .fullScreenCover(item: $renamingSet) { set in
+            LiveTVTextEntryView(title: LiveTVText.string("livetv.catedit.rename", "Rename"), prompt: set.name,
+                                initial: set.name) { name in
+                renamingSet = nil
+                guard let name, !name.isEmpty else { return }
+                var sets = LiveTVSettings.shared.multiviewSets
+                if let i = sets.firstIndex(where: { $0.id == set.id }) { sets[i].name = String(name.prefix(40)) }
+                LiveTVSettings.shared.multiviewSets = sets
+                savedSets = sets
+            }
+        }
+    }
+
+    private var heldSetCandidate: LiveTVMultiviewSet? {
+        guard heldSet == nil, renamingSet == nil, case .set(let id) = focus else { return nil }
+        return savedSets.first { $0.id == id }
+    }
+
+    private func setCard(_ set: LiveTVMultiviewSet) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LazyVGrid(columns: [GridItem(.fixed(58), spacing: 6), GridItem(.fixed(58), spacing: 6)], spacing: 6) {
+                ForEach(Array(set.channels.prefix(4).enumerated()), id: \.offset) { _, ref in
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color(liveTVHex: LiveTVChannelStyle.palette[Int(UInt(bitPattern: ref.streamID) % UInt(LiveTVChannelStyle.palette.count))]))
+                        .frame(width: 58, height: 33)
+                }
+            }
+            .frame(width: 122, alignment: .leading)
+            Text(set.name).font(.liveTV(22, .bold)).lineLimit(1).padding(.top, 18)
+            Text(LiveTVText.string("livetv.mv.setCount", "\(set.channels.count) channels"))
+                .font(.liveTV(17)).opacity(0.65).padding(.top, 4)
+        }
+        .padding(22)
+        .frame(width: 330, height: 214, alignment: .topLeading)
+    }
+
     private func chip<Content: View>(id: Focus, selected: Bool, @ViewBuilder label: () -> Content,
                                    action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -193,6 +293,7 @@ struct LiveTVMultiviewTray: View {
         case .recent: kind = "recent"
         case .group(let g): kind = "group:" + g.id
         case .search(let text): kind = "search:" + text
+        case .sets: kind = "sets"
         }
         return "\(accountID ?? "")#\(kind)"
     }
@@ -216,6 +317,7 @@ struct LiveTVMultiviewTray: View {
         case .recent: return LiveTVText.string("livetv.mv.noRecent", "Nothing watched on this provider yet.")
         case .group: return LiveTVText.string("livetv.mv.emptyGroup", "This group has no channels.")
         case .search: return LiveTVText.string("livetv.mv.noResults", "No channels match.")
+        case .sets: return ""
         }
     }
 
@@ -259,6 +361,10 @@ struct LiveTVMultiviewTray: View {
             list = await guide.channels(in: group)
         case .search(let text):
             list = await guide.searchChannels(text, limit: 100)
+        case .sets:
+            savedSets = LiveTVSettings.shared.multiviewSets
+            channels = []
+            return
         }
         guard !Task.isCancelled else { return }
         channels = list

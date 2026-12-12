@@ -228,6 +228,8 @@ struct LiveTVGuideRow: View, Equatable {
     private var channelCell: some View {
         let isOn = isActive && model.isHeroRow(channel)
         return Button {
+            // Letting go of a held Select opens the channel's card, not the groups.
+            guard !LiveTVSelectHoldCatcher.justHeld() else { return }
             model.mode = .sidebar
             if let id = model.selectedCategoryID { model.requestFocus(.category(id)) }
         } label: {

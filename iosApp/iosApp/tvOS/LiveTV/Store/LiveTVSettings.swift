@@ -290,6 +290,28 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "livetv.sportsHideScores") }
     }
 
+    /// Sports: "Always watch [league] on…", by league: the channel group's id
+    /// (`SportsChannelGroup.id`: country, account and channel name).
+    var sportsLeagueChannels: [String: String] {
+        get { defaults.dictionary(forKey: "livetv.sportsLeagueChannels") as? [String: String] ?? [:] }
+        set {
+            if newValue.isEmpty { defaults.removeObject(forKey: "livetv.sportsLeagueChannels") }
+            else { defaults.set(newValue, forKey: "livetv.sportsLeagueChannels") }
+        }
+    }
+
+    /// Multiview's saved sets, in the order saved.
+    var multiviewSets: [LiveTVMultiviewSet] {
+        get {
+            guard let data = defaults.data(forKey: "livetv.multiviewSets") else { return [] }
+            return (try? JSONDecoder().decode([LiveTVMultiviewSet].self, from: data)) ?? []
+        }
+        set {
+            if newValue.isEmpty { defaults.removeObject(forKey: "livetv.multiviewSets") }
+            else { defaults.set(try? JSONEncoder().encode(newValue), forKey: "livetv.multiviewSets") }
+        }
+    }
+
     /// Sports: the teams the viewer follows (My Teams), in the order followed.
     var sportsFavourites: [SportsFavourite] {
         get {

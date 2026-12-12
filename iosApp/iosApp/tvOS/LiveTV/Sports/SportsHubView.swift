@@ -29,6 +29,8 @@ struct SportsHubView: View {
     /// another cover is still going away fails).
     @State private var pendingWatch: (channel: LiveTVChannel, lineup: [LiveTVChannel])?
     @State private var pendingMultiview: [LiveTVChannel]?
+    /// The game Select was held on: its card is open.
+    @State private var gameCard: SportsFixture?
     @FocusState private var focus: Focus?
     @State private var now = Date()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -77,6 +79,9 @@ struct SportsHubView: View {
             focus = .heroPrimary
         }
         .onDisappear { center.endLiveUpdates(); LiveTVActivity.shared.leave(.sportsHub) }
+        .modifier(SportsGameHolding(held: heldFixture, card: $gameCard,
+                                    onWatch: { channel, lineup in pendingWatch = (channel, lineup) },
+                                    onDismiss: playPending))
         .task {
             await center.load()
             await loadMyTeams()
@@ -169,6 +174,18 @@ struct SportsHubView: View {
         return live.first(where: inMyCountry) ?? live.first(where: hasChannel)
             ?? upcoming.first(where: inMyCountry) ?? upcoming.first(where: hasChannel)
             ?? live.first ?? upcoming.first
+    }
+
+    /// The game focus is on (the hero's buttons, a side card or a shelf
+    /// card): holding Select there opens its card.
+    private var heldFixture: SportsFixture? {
+        guard gameCard == nil, detail == nil else { return nil }
+        switch focus {
+        case .heroPrimary?, .heroSecondary?: return hero
+        case .side(let id)?: return center.fixture(id: id)
+        case .card(let key)?: return key.split(separator: "|").last.flatMap { center.fixture(id: String($0)) }
+        default: return nil
+        }
     }
 
     /// The two cards beside the hero: other live games, then what's next.
@@ -307,7 +324,7 @@ struct SportsHubView: View {
             if let hero { heroCard(hero) }
             VStack(spacing: 20) {
                 ForEach(side) { fixture in
-                    Button { detail = fixture } label: { sideCard(fixture) }
+                    Button { if !LiveTVSelectHoldCatcher.justHeld() { detail = fixture } } label: { sideCard(fixture) }
                         .buttonStyle(LiveTVFocusStyle(background: theme.surface(0.07), foreground: .white, cornerRadius: 22))
                         .focused($focus, equals: .side(fixture.id))
                 }
@@ -367,7 +384,7 @@ struct SportsHubView: View {
             Spacer(minLength: 0)
             HStack(spacing: 16) {
                 heroPrimary(fixture, best: best)
-                Button { detail = fixture } label: {
+                Button { if !LiveTVSelectHoldCatcher.justHeld() { detail = fixture } } label: {
                     LiveTVPillLabel(systemImage: "tv",
                                     title: total > 0
                                         ? LiveTVText.string("livetv.sports.whereCount", "Where to watch · \(total)")
@@ -417,7 +434,7 @@ struct SportsHubView: View {
     @ViewBuilder
     private func heroPrimary(_ fixture: SportsFixture, best: SportsChannelGroup?) -> some View {
         if let best, fixture.state != .scheduled || fixture.kickoff <= now.addingTimeInterval(15 * 60) {
-            Button { onWatch(best.primary.channel, center.lineup(for: fixture)) } label: {
+            Button { if !LiveTVSelectHoldCatcher.justHeld() { onWatch(best.primary.channel, center.lineup(for: fixture)) } } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "play.fill").font(.system(size: 22, weight: .bold))
                     Text(LiveTVText.string("livetv.sports.watchOn", "Watch on \(best.name)")).font(.liveTV(24, .semibold)).lineLimit(1)
@@ -651,7 +668,7 @@ struct SportsHubView: View {
                 LazyHStack(spacing: 24) {
                     ForEach(section.fixtures) { fixture in
                         let best = center.bestGroup(for: fixture)
-                        Button { detail = fixture } label: {
+                        Button { if !LiveTVSelectHoldCatcher.justHeld() { detail = fixture } } label: {
                             SportsFixtureCardLabel(fixture: fixture, best: best,
                                                    otherCount: max(center.channelGroups(for: fixture).count - 1, 0),
                                                    hideScores: center.hideScores, starred: center.isStarred(fixture))

@@ -12,9 +12,18 @@ struct LiveTVSearchView: View {
     let source: LiveTVGuideSource
     var onPlay: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void
     var onClose: () -> Void
+    /// A channel's hold card offers Add to Multiview.
+    var canMultiview = false
+    var onMultiview: (LiveTVChannel) -> Void = { _ in }
+    /// Something was changed from a channel's card (favourite, group, number).
+    var onChanged: () -> Void = {}
     /// Demo mode (screenshots): a search already typed.
     var initialQuery = ""
 
+    @FocusState private var focusedChannel: Int?
+    @State private var channelEdit: LiveTVChannelEditorRequest?
+    @State private var groupChannel: LiveTVChannel?
+    @State private var newGroupChannel: LiveTVChannel?
     @State private var query = ""
     @State private var channels: [LiveTVChannel] = []
     @State private var nowOn: [String: LiveTVProgramme] = [:]
@@ -51,18 +60,57 @@ struct LiveTVSearchView: View {
         .onExitCommand(perform: onClose)
         .task(id: query) { await search() }
         .onAppear { if !initialQuery.isEmpty, query.isEmpty { query = initialQuery } }
+        .background {
+            LiveTVSelectHoldCatcher(isActive: heldChannel != nil, onHold: { if let channel = heldChannel { openCard(channel) } })
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+        }
+        .modifier(LiveTVChannelEditing(request: $channelEdit, isFavourite: { source.isFavourite($0) },
+                                       canMultiview: canMultiview, onAction: cardAction,
+                                       onClosed: { changed in if changed { refresh() } }))
+        .modifier(LiveTVSearchGroupPicker(source: source, groupChannel: $groupChannel, newGroupChannel: $newGroupChannel,
+                                          onChanged: { refresh() }))
+    }
+
+    // MARK: A channel's card
+
+    private var heldChannel: LiveTVChannel? {
+        guard channelEdit == nil, let id = focusedChannel else { return nil }
+        return channels.first { $0.streamID == id }
+    }
+
+    private func openCard(_ channel: LiveTVChannel) {
+        channelEdit = LiveTVChannelEditorRequest(accountID: source.accountID, context: .search, channel: channel, channels: [channel])
+    }
+
+    private func cardAction(_ action: LiveTVChannelEditAction, _ channel: LiveTVChannel) {
+        switch action {
+        case .watch: onPlay(channel, nil, false)
+        case .favourite:
+            source.setFavourite(channel, !source.isFavourite(channel))
+            onChanged()
+        case .addToGroup: groupChannel = channel
+        case .multiview: onMultiview(channel)
+        case .rename, .hide: break
+        }
+    }
+
+    /// Results again (a new number shows), and the guide behind catches up.
+    private func refresh() {
+        onChanged()
+        Task { await search(immediately: true) }
     }
 
     // MARK: Searching
 
-    private func search() async {
+    private func search(immediately: Bool = false) async {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             channels = []; programmes = []; nowOn = [:]; searchedFor = ""
             return
         }
         // Wait for a pause in typing; a newer key cancels this search.
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        if !immediately { try? await Task.sleep(nanoseconds: 300_000_000) }
         guard !Task.isCancelled else { return }
         isSearching = true
         defer { isSearching = false }
@@ -85,8 +133,13 @@ struct LiveTVSearchView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 24) {
                     ForEach(channels) { channel in
-                        Button { onPlay(channel, nil, false) } label: { channelCard(channel) }
+                        Button {
+                            // Letting go of a held Select opens the card, not the channel.
+                            guard !LiveTVSelectHoldCatcher.justHeld() else { return }
+                            onPlay(channel, nil, false)
+                        } label: { channelCard(channel) }
                             .buttonStyle(LiveTVSettingsRowStyle(radius: 20, scale: 1.05, selected: false))
+                            .focused($focusedChannel, equals: channel.streamID)
                     }
                 }
                 .padding(.vertical, 20)
@@ -208,6 +261,41 @@ struct LiveTVSearchView: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 120)
         .foregroundStyle(.white)
+    }
+}
+#endif
+#if os(tvOS)
+/// Add to a Group… from a search result's card: the user's groups, or a new one.
+struct LiveTVSearchGroupPicker: ViewModifier {
+    let source: LiveTVGuideSource
+    @Binding var groupChannel: LiveTVChannel?
+    @Binding var newGroupChannel: LiveTVChannel?
+    var onChanged: () -> Void
+
+    func body(content: Content) -> some View {
+        let store = LiveTVAccountStore.shared
+        return content
+            .confirmationDialog(LiveTVText.string("livetv.more.addToGroup", "Add to a group…"),
+                                isPresented: Binding(get: { groupChannel != nil }, set: { if !$0 { groupChannel = nil } }),
+                                titleVisibility: .visible, presenting: groupChannel) { channel in
+                ForEach(store.customGroups(source.accountID)) { group in
+                    Button(group.name) {
+                        store.setChannel(channel.streamID, inGroup: group.id, true, accountID: source.accountID)
+                        onChanged()
+                    }
+                }
+                Button(LiveTVText.string("livetv.group.new", "New group…")) { newGroupChannel = channel }
+            }
+            .fullScreenCover(item: $newGroupChannel) { channel in
+                LiveTVTextEntryView(title: LiveTVText.string("livetv.group.newTitle", "New group"),
+                                    prompt: LiveTVText.string("livetv.group.namePrompt", "Football, Kids, News…")) { name in
+                    newGroupChannel = nil
+                    guard let name, !name.isEmpty else { return }
+                    let group = store.addCustomGroup(named: name, accountID: source.accountID)
+                    store.setChannel(channel.streamID, inGroup: group.id, true, accountID: source.accountID)
+                    onChanged()
+                }
+            }
     }
 }
 #endif

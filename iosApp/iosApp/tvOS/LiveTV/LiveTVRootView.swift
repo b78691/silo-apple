@@ -106,6 +106,10 @@ struct LiveTVRootView: View {
                 onOpenSports: { screen = .sports },
                 accounts: accounts,
                 onSwitchAccount: { switchAccount(to: $0) },
+                onAccountsChanged: {
+                    accounts = LiveTVAccountStore.shared.accounts
+                    settingsModel.loadAccounts()
+                },
                 onWatch: { channel, programme, fromStart in
                     playback = LiveTVPlaybackRequest.make(channel: channel, programme: programme,
                                                           fromStart: fromStart, lineup: model.channels)

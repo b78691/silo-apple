@@ -24,6 +24,8 @@ struct LiveTVGuideView: View {
     /// Every account: with two or more, the toolbar offers a switcher.
     var accounts: [LiveTVAccount] = []
     var onSwitchAccount: ((String) -> Void)?
+    /// An account was renamed or made default (the switcher's hold card).
+    var onAccountsChanged: (() -> Void)? = nil
     var onWatch: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void = { _, _, _ in }
     /// Something covers the guide (the full-screen player): the preview stops.
     var isCovered: Bool = false
@@ -50,6 +52,10 @@ struct LiveTVGuideView: View {
     @State private var editingCategory: LiveTVGuideCategory?
     /// A locked category held: the PIN comes first.
     @State private var pinForEdit: LiveTVGuideCategory?
+    /// A channel's hold card (a channel, or a group's Reorder Channels).
+    @State private var channelEdit: LiveTVChannelEditorRequest?
+    /// Add to Multiview from Search: once Search has gone.
+    @State private var pendingMultiview: LiveTVChannel?
     /// A short confirmation at the bottom ("Added to Favourites").
     @State private var notice: String?
     @State private var noticeTask: Task<Void, Never>?
@@ -187,11 +193,63 @@ struct LiveTVGuideView: View {
         }
     }
 
+    /// Holding Select on a channel's number, logo or name opens its card.
+    private var heldChannel: LiveTVChannelEditorRequest? {
+        guard case .channel(let id) = focus, isGrid, !isCovered, !isTopMenuFocused, scenePhase == .active,
+              channelEdit == nil, held == nil, !showMore, !showSearch,
+              let channel = model.channels.first(where: { $0.streamID == id }),
+              let category = model.selectedCategory
+        else { return nil }
+        return LiveTVChannelEditorRequest(accountID: model.source.accountID, context: .guide(category),
+                                          channel: channel, channels: model.channels)
+    }
+
     private func openHold() {
         if let category = heldCategory {
             if category.isLocked { pinForEdit = category } else { editingCategory = category }
+        } else if let request = heldChannel {
+            channelEdit = request
         } else {
             openHeldMenu()
+        }
+    }
+
+    private func searchView() -> LiveTVSearchView {
+        LiveTVSearchView(
+            source: model.source,
+            onPlay: { channel, programme, fromStart in
+                pendingWatch = (channel, programme, fromStart)
+                showSearch = false
+            },
+            onClose: { showSearch = false },
+            canMultiview: onMultiview != nil,
+            onMultiview: { channel in
+                pendingMultiview = channel
+                showSearch = false
+            },
+            onChanged: { Task { await model.reload() } }
+        )
+    }
+
+    /// A choice on a channel's card, once the card has gone.
+    private func channelAction(_ action: LiveTVChannelEditAction, _ channel: LiveTVChannel) {
+        switch action {
+        case .watch: onWatch(channel, nil, false)
+        case .rename: renameChannel = channel
+        case .favourite: model.toggleFavourite(channel)
+        case .addToGroup: groupChannel = channel
+        case .hide: Task { await model.hide(channel) }
+        case .multiview: onMultiview?(channel)
+        }
+    }
+
+    /// A group's Reorder Channels: its channel card opens on "pick one".
+    private func reorderChannels(of category: LiveTVGuideCategory) {
+        Task {
+            let channels = await model.source.channels(in: category)
+            guard !channels.isEmpty else { return }
+            channelEdit = LiveTVChannelEditorRequest(accountID: model.source.accountID, context: .guide(category),
+                                                     channel: nil, channels: channels)
         }
     }
 
@@ -241,7 +299,7 @@ struct LiveTVGuideView: View {
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
-            LiveTVSelectHoldCatcher(isActive: holdOpensMenu || heldCategory != nil, onHold: openHold)
+            LiveTVSelectHoldCatcher(isActive: holdOpensMenu || heldCategory != nil || heldChannel != nil, onHold: openHold)
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
         }
@@ -276,7 +334,10 @@ struct LiveTVGuideView: View {
         }
         .modifier(LiveTVCategoryEditing(accountID: model.source.accountID, categories: model.categories,
                                         editing: $editingCategory, pinForEdit: $pinForEdit,
-                                        onClosed: categoryEditClosed))
+                                        onClosed: categoryEditClosed, onReorderChannels: reorderChannels(of:)))
+        .modifier(LiveTVChannelEditing(request: $channelEdit, isFavourite: { model.isFavourite($0) },
+                                       canMultiview: onMultiview != nil, onAction: channelAction,
+                                       onClosed: { changed in if changed { Task { await model.reload() } } }))
         .fullScreenCover(item: $pinCategory) { category in
             LiveTVPINView(mode: .verify) { unlocked in
                 pinCategory = nil
@@ -284,10 +345,7 @@ struct LiveTVGuideView: View {
             }
         }
         .fullScreenCover(isPresented: $showSearch, onDismiss: playPending) {
-            LiveTVSearchView(source: model.source, onPlay: { channel, programme, fromStart in
-                pendingWatch = (channel, programme, fromStart)
-                showSearch = false
-            }, onClose: { showSearch = false })
+            searchView()
         }
         .fullScreenCover(item: $catchUpChannel, onDismiss: playPending) { channel in
             LiveTVCatchUpView(channel: channel, source: model.source, onPlay: { programme in
@@ -648,6 +706,11 @@ struct LiveTVGuideView: View {
     }
 
     private func playPending() {
+        if let channel = pendingMultiview {
+            pendingMultiview = nil
+            onMultiview?(channel)
+            return
+        }
         guard let pending = pendingWatch else { return }
         pendingWatch = nil
         onWatch(pending.channel, pending.programme, pending.fromStart)
@@ -709,13 +772,15 @@ struct LiveTVGuideView: View {
         .focused($focus, equals: .toolbar("account"))
         .accessibilityLabel(Text(LiveTVText.string("livetv.guide.switchAccount", "Switch account")))
         .accessibilityValue(Text(currentAccountName))
-        .confirmationDialog(LiveTVText.string("livetv.guide.switchAccount", "Switch account"),
-                            isPresented: $showAccounts, titleVisibility: .visible) {
-            ForEach(accounts) { account in
-                Button(account.id == model.source.accountID ? "✓ " + account.name : account.name) {
-                    onSwitchAccount?(account.id)
-                }
-            }
+        .fullScreenCover(isPresented: $showAccounts) {
+            LiveTVAccountSwitcher(currentID: model.source.accountID, onSwitch: { id in
+                showAccounts = false
+                onSwitchAccount?(id)
+            }, onClose: { changed in
+                showAccounts = false
+                if changed { onAccountsChanged?() }
+            })
+            .presentationBackground(.clear)
         }
     }
 

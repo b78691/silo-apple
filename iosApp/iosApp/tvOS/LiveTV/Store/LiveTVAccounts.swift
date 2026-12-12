@@ -34,6 +34,10 @@ final class LiveTVAccountStore: @unchecked Sendable {
         static func customGroups(_ id: String) -> String { "livetv.customGroups.\(id)" }
         static func customGuideURL(_ id: String) -> String { "livetv.customGuideURL.\(id)" }
         static func categoryNames(_ id: String) -> String { "livetv.categoryNames.\(id)" }
+        static func channelOrders(_ id: String) -> String { "livetv.channelOrders.\(id)" }
+        static func channelNumbers(_ id: String) -> String { "livetv.channelNumbers.\(id)" }
+        static func startCategory(_ id: String) -> String { "livetv.startCategory.\(id)" }
+        static let defaultAccount = "livetv.defaultAccount"
     }
 
     /// Channels kept in Recent, newest first.
@@ -64,14 +68,29 @@ final class LiveTVAccountStore: @unchecked Sendable {
         return accounts
     }
 
-    /// The account the guide shows: the one picked last, else the first.
+    /// The account the guide shows: the one picked this run, else the
+    /// default (account switcher › Make Default), else the one picked last,
+    /// else the first.
     var activeAccount: LiveTVAccount? {
         let list = accounts
+        if !pickedThisRun, let id = defaultAccountID, let account = list.first(where: { $0.id == id }) { return account }
         let id = defaults.string(forKey: Key.activeAccount)
         return list.first { $0.id == id } ?? list.first
     }
 
+    private var pickedThisRun = false
+
+    /// The account Live TV opens on (nil: the one picked last).
+    var defaultAccountID: String? {
+        get { defaults.string(forKey: Key.defaultAccount) }
+        set {
+            if let newValue { defaults.set(newValue, forKey: Key.defaultAccount) }
+            else { defaults.removeObject(forKey: Key.defaultAccount) }
+        }
+    }
+
     func setActiveAccount(_ accountID: String) {
+        pickedThisRun = true
         defaults.set(accountID, forKey: Key.activeAccount)
     }
 
@@ -128,6 +147,10 @@ final class LiveTVAccountStore: @unchecked Sendable {
         defaults.removeObject(forKey: Key.customGroups(accountID))
         defaults.removeObject(forKey: Key.customGuideURL(accountID))
         defaults.removeObject(forKey: Key.categoryNames(accountID))
+        defaults.removeObject(forKey: Key.channelOrders(accountID))
+        defaults.removeObject(forKey: Key.channelNumbers(accountID))
+        defaults.removeObject(forKey: Key.startCategory(accountID))
+        if defaultAccountID == accountID { defaultAccountID = nil }
         LiveTVChannelPrefs.shared.removeAccount(accountID)
         defaults.removeObject(forKey: LiveTVSettings.lastChannelKey(accountID))
         if defaults.string(forKey: Key.activeAccount) == accountID {
@@ -218,6 +241,81 @@ final class LiveTVAccountStore: @unchecked Sendable {
         var list = recentChannels(accountID).filter { $0 != streamID }
         list.insert(streamID, at: 0)
         defaults.set(Array(list.prefix(Self.recentCapacity)), forKey: Key.recentChannels(accountID))
+    }
+
+    /// Takes one channel out of Recent.
+    func removeRecent(_ streamID: Int, accountID: String) {
+        defaults.set(recentChannels(accountID).filter { $0 != streamID }, forKey: Key.recentChannels(accountID))
+    }
+
+    func clearRecent(_ accountID: String) {
+        defaults.removeObject(forKey: Key.recentChannels(accountID))
+    }
+
+    /// The category Live TV opens on for the account ("Open Live TV Here"),
+    /// whatever was shown last.
+    func startCategory(_ accountID: String) -> String? {
+        defaults.string(forKey: Key.startCategory(accountID))
+    }
+
+    func setStartCategory(_ categoryID: String?, accountID: String) {
+        if let categoryID { defaults.set(categoryID, forKey: Key.startCategory(accountID)) }
+        else { defaults.removeObject(forKey: Key.startCategory(accountID)) }
+    }
+
+    // MARK: Channel order and numbers
+
+    /// The user's channel order in a provider category (or All Channels,
+    /// "★all"), by stream id; empty for the provider's order.
+    func channelOrder(_ accountID: String, categoryID: String) -> [Int] {
+        let stored = defaults.dictionary(forKey: Key.channelOrders(accountID)) as? [String: [Int]] ?? [:]
+        return stored[categoryID] ?? []
+    }
+
+    func setChannelOrder(_ streamIDs: [Int], categoryID: String, accountID: String) {
+        var stored = defaults.dictionary(forKey: Key.channelOrders(accountID)) as? [String: [Int]] ?? [:]
+        stored[categoryID] = streamIDs.isEmpty ? nil : streamIDs
+        if stored.isEmpty { defaults.removeObject(forKey: Key.channelOrders(accountID)) }
+        else { defaults.set(stored, forKey: Key.channelOrders(accountID)) }
+    }
+
+    /// The user's channel numbers, by stream id (only those changed).
+    func channelNumbers(_ accountID: String) -> [Int: Int] {
+        let stored = defaults.dictionary(forKey: Key.channelNumbers(accountID)) as? [String: Int] ?? [:]
+        return Dictionary(stored.compactMap { key, value in Int(key).map { ($0, value) } },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
+    func setChannelNumbers(_ numbers: [Int: Int], accountID: String) {
+        let stored = Dictionary(numbers.map { (String($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        if stored.isEmpty { defaults.removeObject(forKey: Key.channelNumbers(accountID)) }
+        else { defaults.set(stored, forKey: Key.channelNumbers(accountID)) }
+    }
+
+    /// Gives `streamID` the number `number` (nil: the provider's). A channel
+    /// already answering to that number takes this one's old number, so no
+    /// two channels ever share one. `providerNumbers` are every channel's
+    /// own numbers, by stream id.
+    func assignChannelNumber(_ number: Int?, streamID: Int, providerNumbers: [Int: Int], accountID: String) {
+        var numbers = channelNumbers(accountID)
+        let effective = { (id: Int) -> Int? in numbers[id] ?? providerNumbers[id] }
+        let old = effective(streamID)
+        // Going back to the provider's number swaps too, if it was given away.
+        let target = number ?? providerNumbers[streamID]
+        if let target, target != old,
+           let holder = providerNumbers.keys.sorted().first(where: { $0 != streamID && effective($0) == target }) {
+            numbers[holder] = old
+        }
+        numbers[streamID] = number
+        // A number that is the provider's own isn't stored.
+        numbers = numbers.filter { $0.value != providerNumbers[$0.key] }
+        setChannelNumbers(numbers, accountID: accountID)
+    }
+
+    /// Deletes one of the user's groups (its channels stay where they are).
+    func deleteCustomGroup(_ groupID: String, accountID: String) {
+        setCustomGroups(customGroups(accountID).filter { $0.id != groupID }, accountID: accountID)
+        if startCategory(accountID) == "★group:\(groupID)" { setStartCategory(nil, accountID: accountID) }
     }
 
     /// The group the guide showed last on the account.

@@ -19,6 +19,22 @@ enum LiveTVLiveStream {
     }
 }
 
+/// A saved Multiview set ("Saturday football"): its channels in their
+/// places, the layout, the big picture and the one heard.
+struct LiveTVMultiviewSet: Codable, Equatable, Identifiable, Sendable {
+    struct Ref: Codable, Equatable, Sendable {
+        var accountID: String
+        var streamID: Int
+    }
+
+    var id: String
+    var name: String
+    var channels: [Ref]
+    var layout: String
+    var mainIndex: Int?
+    var soundIndex: Int?
+}
+
 /// One picture in Multiview: a channel, its own engine, and what it plays.
 @MainActor
 @Observable
@@ -172,6 +188,59 @@ final class LiveTVMultiviewModel {
     func makeMain(_ tile: LiveTVMultiviewTile) {
         mainID = tile.id
         layout = .focus
+    }
+
+    /// Two pictures change places (holding a picture and pressing an arrow).
+    /// In the focus layout the big place stays big: whichever moves into it
+    /// becomes the big picture.
+    func swap(_ a: UUID, _ b: UUID) {
+        guard let i = tiles.firstIndex(where: { $0.id == a }), let j = tiles.firstIndex(where: { $0.id == b }) else { return }
+        tiles.swapAt(i, j)
+        if mainID == a { mainID = b } else if mainID == b { mainID = a }
+    }
+
+    // MARK: Saved sets
+
+    /// The pictures as they are now, as a set to save.
+    func currentSet(named name: String) -> LiveTVMultiviewSet {
+        LiveTVMultiviewSet(
+            id: UUID().uuidString, name: name,
+            channels: tiles.map { LiveTVMultiviewSet.Ref(accountID: $0.channel.accountID, streamID: $0.channel.streamID) },
+            layout: layout.rawValue,
+            mainIndex: tiles.firstIndex { $0.id == mainID },
+            soundIndex: tiles.firstIndex { $0.id == selectedID }
+        )
+    }
+
+    /// Why `set` can't open: more pictures than an account's connections.
+    func setRefusal(_ set: LiveTVMultiviewSet) -> String? {
+        let needed = Dictionary(grouping: set.channels, by: \.accountID).mapValues(\.count)
+        for (accountID, count) in needed {
+            if let max = maxConnections[accountID], count > max {
+                let name = LiveTVAccountStore.shared.accounts.first { $0.id == accountID }?.name ?? ""
+                return LiveTVText.string("livetv.mv.setTooBig", "This set needs \(count) connections; \(name) allows \(max).")
+            }
+        }
+        return nil
+    }
+
+    /// Replaces the pictures with `set`'s channels, in its places, with its
+    /// layout and sound. Returns how many couldn't be opened.
+    @discardableResult
+    func open(_ set: LiveTVMultiviewSet, channels: [LiveTVChannel]) -> Int {
+        tiles.forEach { remove($0) }
+        var missed = 0
+        var opened: [Int: UUID] = [:]
+        for (index, ref) in set.channels.enumerated() {
+            guard let channel = channels.first(where: { $0.accountID == ref.accountID && $0.streamID == ref.streamID }),
+                  let tile = add(channel)
+            else { missed += 1; continue }
+            opened[index] = tile.id
+        }
+        layout = Layout(rawValue: set.layout) ?? .grid
+        if let main = set.mainIndex.flatMap({ opened[$0] }) { mainID = main }
+        if let sound = set.soundIndex.flatMap({ opened[$0] }) { select(sound) }
+        return missed
     }
 
     /// The outline moved: the sound follows now, the TV's mode once it rests.

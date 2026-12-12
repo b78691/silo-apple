@@ -27,6 +27,13 @@ struct LiveTVMultiviewView: View {
     @State private var hintsTask: Task<Void, Never>?
     @State private var notice: String?
     @State private var noticeTask: Task<Void, Never>?
+    /// The picture being moved (Select held on it): arrows swap it.
+    @State private var movingID: UUID?
+    /// Save Multiview Set's name card.
+    @State private var savingSet = false
+    @State private var setName = ""
+    @FocusState private var saveFocus: SaveField?
+    private enum SaveField: Hashable { case name, save, cancel }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var showsProvider: Bool { LiveTVAccountStore.shared.accounts.count > 1 }
@@ -44,9 +51,17 @@ struct LiveTVMultiviewView: View {
                 emptySlot(frame: frame)
             }
             if trayTarget != nil {
-                LiveTVMultiviewTray(model: model, initialAccountID: trayAccountID, title: trayTitle) { pick($0) }
+                LiveTVMultiviewTray(model: model, initialAccountID: trayAccountID, title: trayTitle,
+                                    onPick: { pick($0) }, onOpenSet: { openSet($0) },
+                                    onSaveSet: model.tiles.isEmpty ? nil : { startSavingSet() })
                     .frame(width: 1920, height: 1080, alignment: .bottom)
                     .transition(.move(edge: .bottom))
+            }
+            if let id = movingID, let frame = frames[.tile(id)] {
+                moveArrows(around: frame, frames: frames)
+            }
+            if savingSet {
+                saveSetCard
             }
             if hintsVisible, trayTarget == nil, menuTileID == nil, !model.tiles.isEmpty {
                 hints
@@ -85,7 +100,11 @@ struct LiveTVMultiviewView: View {
                 showLabels()
             }
         }
-        .onExitCommand { back() }
+        .onExitCommand {
+            if movingID != nil { drop() }
+            else if savingSet { endSavingSet() }
+            else { back() }
+        }
         .onPlayPauseCommand { model.togglePlayPause() }
         .onAppear {
             if opensTray || model.tiles.isEmpty { trayTarget = .add } else { focusSelected() }
@@ -169,16 +188,23 @@ struct LiveTVMultiviewView: View {
     private func tileView(_ tile: LiveTVMultiviewTile, frame: CGRect) -> some View {
         let selected = tile.id == model.selectedID
         let compact = trayTarget != nil || frame.width < 600
+        let moving = movingID == tile.id
         return LiveTVMultiviewTileView(tile: tile, isSelected: selected || trayTarget == .replace(tile.id),
                                        showsLabels: labelsVisible || trayTarget != nil, compact: compact,
                                        showsProvider: showsProvider)
             .frame(width: frame.width, height: frame.height)
             .contentShape(Rectangle())
-            .focusable(trayTarget == nil && menuTileID == nil)
+            // While one picture moves it is the only one focus can be on,
+            // so every arrow comes here and swaps it.
+            .focusable(trayTarget == nil && menuTileID == nil && !savingSet && (movingID == nil || moving))
             .focusEffectDisabled()
             .focused($focus, equals: .tile(tile.id))
-            .onTapGesture { openMenu(tile) }
-            .onLongPressGesture(minimumDuration: 0.6) { fullScreen(tile) }
+            .onTapGesture { moving ? drop() : openMenu(tile) }
+            .onLongPressGesture(minimumDuration: 0.6) { startMoving(tile) }
+            .modifier(LiveTVMoveHandler(isOn: moving) { direction in move(tile, direction, frames: currentFrames) })
+            .scaleEffect(moving ? 1.04 : 1)
+            .shadow(color: .black.opacity(moving ? 0.7 : 0), radius: 40, y: 30)
+            .zIndex(moving ? 3 : 0)
             .position(x: frame.midX, y: frame.midY)
             .accessibilityLabel(Text(verbatim: "\(tile.channel.number) \(tile.channel.name)"))
     }
@@ -203,7 +229,7 @@ struct LiveTVMultiviewView: View {
         )
         .foregroundStyle(LiveTVTokens.Color.white(isFocused || targeted ? 1 : 0.8))
         .contentShape(Rectangle())
-        .focusable(trayTarget == nil && menuTileID == nil)
+        .focusable(trayTarget == nil && menuTileID == nil && movingID == nil && !savingSet)
         .focusEffectDisabled()
         .focused($focus, equals: .empty)
         .onTapGesture { openTray(.add) }
@@ -215,7 +241,7 @@ struct LiveTVMultiviewView: View {
         HStack(spacing: 34) {
             hint(LiveTVText.string("livetv.mv.hintMove", "Move"), LiveTVText.string("livetv.mv.hintMoveText", "switch picture & sound"))
             hint(LiveTVText.string("livetv.mv.hintClick", "Click"), LiveTVText.string("livetv.mv.hintClickText", "options"))
-            hint(LiveTVText.string("livetv.mv.hintHold", "Hold Click"), LiveTVText.string("livetv.mv.hintHoldText", "full screen"))
+            hint(LiveTVText.string("livetv.mv.hintHold", "Hold Click"), LiveTVText.string("livetv.mv.hintHoldMove", "move picture"))
             hint(LiveTVText.string("livetv.mv.hintBack", "Back"), LiveTVText.string("livetv.mv.hintBackText", "leave Multiview"))
         }
         .font(.liveTV(20, .medium))
@@ -282,6 +308,10 @@ struct LiveTVMultiviewView: View {
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
                 }
+                menuRow("square.and.arrow.down", LiveTVText.string("livetv.mv.saveSet", "Save Multiview Set"), id: "saveSet") {
+                    closeMenu()
+                    startSavingSet()
+                }
                 divider
                 menuRow("xmark", LiveTVText.string("livetv.mv.remove", "Remove from Multiview"), id: "remove",
                         destructive: true) {
@@ -332,6 +362,156 @@ struct LiveTVMultiviewView: View {
         .focused($focus, equals: .menu("layout-" + layout.rawValue))
         .accessibilityLabel(Text(layout == .grid ? LiveTVText.string("livetv.mv.layoutGrid", "Grid")
                                  : LiveTVText.string("livetv.mv.layoutFocus", "One big picture")))
+    }
+
+    // MARK: Moving a picture
+
+    private var currentFrames: [Slot: CGRect] {
+        Self.frames(for: slots, main: model.mainID.map(Slot.tile), layout: effectiveLayout, trayOpen: trayTarget != nil)
+    }
+
+    private func startMoving(_ tile: LiveTVMultiviewTile) {
+        guard model.tiles.count > 1, trayTarget == nil, menuTileID == nil else { return }
+        menuTileID = nil
+        movingID = tile.id
+        model.select(tile.id)
+        // The picture takes the arrows from here on; keep focus on it.
+        Task { @MainActor in
+            await Task.yield()
+            focus = .tile(tile.id)
+        }
+        flash(LiveTVText.string("livetv.mv.moving", "Moving \(LiveTVChannelStyle.displayName(tile.channel.name)) · arrows to swap · Select to drop"))
+    }
+
+    private func drop() {
+        movingID = nil
+        notice = nil
+        focusSelected()
+    }
+
+    /// The picture whose centre is nearest in `direction`, if any.
+    static func neighbour(of id: UUID, _ direction: MoveCommandDirection, frames: [Slot: CGRect], tiles: [UUID]) -> UUID? {
+        guard let from = frames[.tile(id)] else { return nil }
+        let candidates = tiles.filter { $0 != id }.compactMap { other -> (UUID, CGFloat)? in
+            guard let frame = frames[.tile(other)] else { return nil }
+            let dx = frame.midX - from.midX, dy = frame.midY - from.midY
+            let inDirection: Bool
+            switch direction {
+            case .left: inDirection = dx < -1 && abs(dy) <= abs(dx) + from.height / 2
+            case .right: inDirection = dx > 1 && abs(dy) <= abs(dx) + from.height / 2
+            case .up: inDirection = dy < -1 && abs(dx) <= abs(dy) + from.width / 2
+            case .down: inDirection = dy > 1 && abs(dx) <= abs(dy) + from.width / 2
+            @unknown default: inDirection = false
+            }
+            return inDirection ? (other, dx * dx + dy * dy) : nil
+        }
+        return candidates.min { $0.1 < $1.1 }?.0
+    }
+
+    private func move(_ tile: LiveTVMultiviewTile, _ direction: MoveCommandDirection, frames: [Slot: CGRect]) {
+        guard let other = Self.neighbour(of: tile.id, direction, frames: frames, tiles: model.tiles.map(\.id)) else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.86)) {
+            model.swap(tile.id, other)
+        }
+    }
+
+    /// Arrows on the moving picture's sides where it can go.
+    private func moveArrows(around frame: CGRect, frames: [Slot: CGRect]) -> some View {
+        let ids = model.tiles.map(\.id)
+        let id = movingID ?? UUID()
+        let arrows: [(MoveCommandDirection, String, CGPoint)] = [
+            (.left, "chevron.left", CGPoint(x: frame.minX, y: frame.midY)),
+            (.right, "chevron.right", CGPoint(x: frame.maxX, y: frame.midY)),
+            (.up, "chevron.up", CGPoint(x: frame.midX, y: frame.minY)),
+            (.down, "chevron.down", CGPoint(x: frame.midX, y: frame.maxY)),
+        ]
+        return ZStack {
+            ForEach(arrows.filter { Self.neighbour(of: id, $0.0, frames: frames, tiles: ids) != nil }, id: \.1) { arrow in
+                Image(systemName: arrow.1)
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(Color(red: 11 / 255, green: 13 / 255, blue: 16 / 255))
+                    .frame(width: 64, height: 64)
+                    .background(Circle().fill(Color.white.opacity(0.92)))
+                    .shadow(color: .black.opacity(0.4), radius: 12, y: 8)
+                    .position(arrow.2)
+            }
+        }
+        .frame(width: 1920, height: 1080)
+        .allowsHitTesting(false)
+        .zIndex(5)
+    }
+
+    // MARK: Saved sets
+
+    private func startSavingSet() {
+        trayTarget = nil
+        setName = ""
+        savingSet = true
+        Task { @MainActor in
+            await Task.yield()
+            saveFocus = .name
+        }
+    }
+
+    private func endSavingSet() {
+        savingSet = false
+        focusSelected()
+    }
+
+    private var saveSetCard: some View {
+        let count = model.tiles.count
+        let sound = model.selected.map { LiveTVChannelStyle.displayName($0.channel.name) } ?? ""
+        return ZStack {
+            LiveTVEditScrim()
+            VStack(alignment: .leading, spacing: 14) {
+                LiveTVEditHeader(title: LiveTVText.string("livetv.mv.saveSet", "Save Multiview Set"),
+                                 subtitle: LiveTVText.string("livetv.mv.saveSetSub", "\(count) channels · sound from \(sound)"))
+                TextField(LiveTVText.string("livetv.mv.setPrompt", "Saturday football"), text: $setName)
+                    .font(.liveTV(24))
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { saveFocus = .save }
+                    .focused($saveFocus, equals: .name)
+                    .frame(width: 540)
+                HStack(spacing: 12) {
+                    LiveTVEditButton(title: LiveTVText.string("livetv.entry.save", "Save"), kind: .primary,
+                                     focus: $saveFocus, field: SaveField.save) { saveSet() }
+                    LiveTVEditButton(title: LiveTVText.string("livetv.entry.cancel", "Cancel"),
+                                     focus: $saveFocus, field: SaveField.cancel) { endSavingSet() }
+                }
+                .focusSection()
+            }
+            .frame(width: 540, alignment: .leading)
+            .liveTVEditCard()
+        }
+        .frame(width: 1920, height: 1080)
+        .zIndex(10)
+    }
+
+    private func saveSet() {
+        let trimmed = setName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? LiveTVText.string("livetv.mv.setDefaultName", "My set") : String(trimmed.prefix(40))
+        LiveTVSettings.shared.multiviewSets.append(model.currentSet(named: name))
+        endSavingSet()
+        flash(LiveTVText.string("livetv.mv.setSaved", "Saved “\(name)”"))
+    }
+
+    /// A saved set replaces the pictures (its channels from the cache).
+    private func openSet(_ set: LiveTVMultiviewSet) {
+        if let refusal = model.setRefusal(set) { return flash(refusal) }
+        Task {
+            var channels: [LiveTVChannel] = []
+            for (accountID, refs) in Dictionary(grouping: set.channels, by: \.accountID) {
+                channels += (try? await LiveTVStore.shared.channels(accountID: accountID, streamIDs: refs.map(\.streamID))) ?? []
+            }
+            let missed = model.open(set, channels: channels)
+            closeTray()
+            if missed > 0 {
+                flash(LiveTVText.string("livetv.mv.setMissed", "\(missed) of the set's channels couldn't be opened."))
+            }
+            if model.tiles.isEmpty { onLeave(nil) }
+        }
     }
 
     // MARK: Actions
@@ -609,6 +789,18 @@ struct LiveTVMultiviewLayoutIcon: View {
         }
         .foregroundStyle(LiveTVTokens.Color.white(0.55))
         .padding(8)
+    }
+}
+#endif
+#if os(tvOS)
+/// Arrow presses go to `action` only while `isOn` (a picture being moved);
+/// otherwise the focus engine moves between pictures as usual.
+struct LiveTVMoveHandler: ViewModifier {
+    var isOn: Bool
+    var action: (MoveCommandDirection) -> Void
+
+    func body(content: Content) -> some View {
+        if isOn { content.onMoveCommand(perform: action) } else { content }
     }
 }
 #endif

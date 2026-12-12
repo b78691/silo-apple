@@ -10,9 +10,12 @@ struct LiveTVCategoryEditing: ViewModifier {
     @Binding var editing: LiveTVGuideCategory?
     @Binding var pinForEdit: LiveTVGuideCategory?
     var onClosed: (LiveTVGuideCategory, Bool) -> Void
+    /// A group's Reorder Channels: runs once the card has gone.
+    var onReorderChannels: (LiveTVGuideCategory) -> Void = { _ in }
 
     /// Unlocked: opens once the PIN screen has gone (one cover at a time).
     @State private var unlocked: LiveTVGuideCategory?
+    @State private var reorderChannelsOf: LiveTVGuideCategory?
 
     func body(content: Content) -> some View {
         content
@@ -25,8 +28,15 @@ struct LiveTVCategoryEditing: ViewModifier {
                     pinForEdit = nil
                 }
             }
-            .fullScreenCover(item: $editing) { category in
-                LiveTVCategoryEditor(accountID: accountID, category: category, categories: categories) { changed in
+            .fullScreenCover(item: $editing, onDismiss: {
+                if let group = reorderChannelsOf { onReorderChannels(group) }
+                reorderChannelsOf = nil
+            }) { category in
+                LiveTVCategoryEditor(accountID: accountID, category: category, categories: categories,
+                                     onReorderChannels: {
+                                         reorderChannelsOf = category
+                                         editing = nil
+                                     }) { changed in
                     onClosed(category, changed)
                 }
                 .presentationBackground(.clear)
@@ -53,11 +63,16 @@ struct LiveTVCategoryEditor: View {
     let category: LiveTVGuideCategory
     /// The sidebar as it was when Select was held.
     let categories: [LiveTVGuideCategory]
+    /// One of your groups: Reorder Channels (the guide opens the channel card).
+    var onReorderChannels: () -> Void = {}
     /// `true` when something changed (the guide re-reads its categories).
     var onClose: (Bool) -> Void
 
-    private enum Stage { case menu, reorder, rename }
-    private enum Field: Hashable { case reorder, rename, top, bottom, up, down, done, name, save, providerName }
+    private enum Stage { case menu, reorder, rename, confirmHide, confirmDelete }
+    private enum Field: Hashable {
+        case reorder, rename, top, bottom, up, down, done, name, save, providerName
+        case openHere, lock, hide, reorderChannels, delete, yes, no
+    }
 
     @State private var stage: Stage = .menu
     /// The provider's categories as the sidebar lists them; the one moving is in here.
@@ -68,6 +83,8 @@ struct LiveTVCategoryEditor: View {
     @State private var providerNames: [String: String] = [:]
     @State private var name = ""
     @State private var changed = false
+    /// Lock with no parental PIN yet: one is chosen first.
+    @State private var settingPIN = false
     @FocusState private var focus: Field?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -107,7 +124,7 @@ struct LiveTVCategoryEditor: View {
         .foregroundStyle(.white)
         .onExitCommand {
             switch stage {
-            case .rename: show(.menu)
+            case .rename, .confirmHide, .confirmDelete: show(.menu)
             case .menu, .reorder: onClose(changed)
             }
         }
@@ -216,6 +233,8 @@ struct LiveTVCategoryEditor: View {
             case .menu: menuCard
             case .reorder: reorderCard
             case .rename: renameCard
+            case .confirmHide: confirmCard(hide: true)
+            case .confirmDelete: confirmCard(hide: false)
             }
         }
         .padding(24)
@@ -227,7 +246,9 @@ struct LiveTVCategoryEditor: View {
     }
 
     private var menuCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let opensHere = LiveTVAccountStore.shared.startCategory(accountID) == category.id
+        let locked = LiveTVAccountStore.shared.lockedCategories(accountID).contains(category.id)
+        return VStack(alignment: .leading, spacing: 8) {
             Text(category.name).font(.liveTV(26, .bold)).lineLimit(1)
             Text(menuSubtitle).font(.liveTV(17)).foregroundStyle(LiveTVTokens.Color.white(0.55))
                 .padding(.bottom, 6)
@@ -235,12 +256,105 @@ struct LiveTVCategoryEditor: View {
                 option(t("livetv.catedit.reorder", "Reorder"),
                        t("livetv.catedit.reorderSub", "Send to the top, the bottom, or one step at a time"),
                        "arrow.up.arrow.down", .reorder) { show(.reorder) }
+            } else {
+                option(t("livetv.chedit.reorderChannels", "Reorder Channels"),
+                       t("livetv.catedit.reorderChannelsSub", "Set the order inside this group"),
+                       "arrow.up.arrow.down", .reorderChannels) { onReorderChannels() }
             }
             option(t("livetv.catedit.rename", "Rename"),
                    t("livetv.catedit.renameSub", "Show your own name in the guide"),
                    "pencil", .rename) { show(.rename) }
+            option(opensHere ? t("livetv.catedit.opensHere", "Opens Here") : t("livetv.catedit.openHere", "Open Live TV Here"),
+                   opensHere ? t("livetv.catedit.opensHereSub", "Select to stop starting here")
+                       : t("livetv.catedit.openHereSub", "Start on this category every time"),
+                   opensHere ? "checkmark.circle.fill" : "house", .openHere) { toggleOpenHere() }
+            if isProvider {
+                option(locked ? t("livetv.catedit.unlock", "Unlock") : t("livetv.catedit.lock", "Lock"),
+                       locked ? t("livetv.catedit.unlockSub", "Opens without the parental PIN")
+                           : t("livetv.catedit.lockSub", "Needs the parental PIN to open"),
+                       locked ? "lock.open" : "lock", .lock) { toggleLock(locked: locked) }
+                option(t("livetv.catedit.hide", "Hide"), t("livetv.catedit.hideSub", "Take it out of the guide (undo in Settings)"),
+                       "eye.slash", .hide) { show(.confirmHide) }
+            } else {
+                LiveTVEditDivider()
+                LiveTVEditOption(title: t("livetv.catedit.delete", "Delete Group"),
+                                 subtitle: t("livetv.catedit.deleteSub", "Its channels aren't deleted"),
+                                 symbol: "trash", destructive: true, focus: $focus, field: Field.delete) { show(.confirmDelete) }
+            }
         }
         .frame(width: 460, alignment: .leading)
+        .fullScreenCover(isPresented: $settingPIN) {
+            LiveTVPINView(mode: .set) { saved in
+                settingPIN = false
+                if saved { lock() }
+            }
+        }
+    }
+
+    private func confirmCard(hide: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LiveTVEditHeader(title: hide ? t("livetv.catedit.hideTitle", "Hide “\(category.name)”?")
+                                : t("livetv.catedit.deleteTitle", "Delete “\(category.name)”?"),
+                             subtitle: hide ? t("livetv.catedit.hideNote", "Show it again from Settings › Channels.")
+                                : t("livetv.catedit.deleteNote", "The group goes. Its channels stay in their own categories."))
+            HStack(spacing: 12) {
+                LiveTVEditButton(title: t("livetv.entry.cancel", "Cancel"), focus: $focus, field: Field.no) { show(.menu) }
+                LiveTVEditButton(title: hide ? t("livetv.catedit.hide", "Hide") : t("livetv.catedit.delete", "Delete Group"),
+                                 kind: .destructive, focus: $focus, field: Field.yes) {
+                    hide ? hideCategory() : deleteGroup()
+                }
+            }
+            .padding(.top, 10)
+        }
+        .frame(width: 520, alignment: .leading)
+    }
+
+    // MARK: More actions
+
+    private func toggleOpenHere() {
+        let store = LiveTVAccountStore.shared
+        let opensHere = store.startCategory(accountID) == category.id
+        store.setStartCategory(opensHere ? nil : category.id, accountID: accountID)
+        changed = true
+        onClose(true)
+    }
+
+    /// Unlocking needs nothing more (the PIN was asked for to open this card
+    /// on a locked category); locking needs a PIN to exist.
+    private func toggleLock(locked: Bool) {
+        if locked {
+            var ids = LiveTVAccountStore.shared.lockedCategories(accountID)
+            ids.remove(category.id)
+            LiveTVAccountStore.shared.setLockedCategories(ids, accountID: accountID)
+            onClose(true)
+        } else if LiveTVKeychain.shared.parentalPIN == nil {
+            settingPIN = true
+        } else {
+            lock()
+        }
+    }
+
+    private func lock() {
+        var ids = LiveTVAccountStore.shared.lockedCategories(accountID)
+        ids.insert(category.id)
+        LiveTVAccountStore.shared.setLockedCategories(ids, accountID: accountID)
+        onClose(true)
+    }
+
+    private func hideCategory() {
+        var ids = LiveTVAccountStore.shared.hiddenCategories(accountID)
+        ids.insert(category.id)
+        LiveTVAccountStore.shared.setHiddenCategories(ids, accountID: accountID)
+        if LiveTVAccountStore.shared.startCategory(accountID) == category.id {
+            LiveTVAccountStore.shared.setStartCategory(nil, accountID: accountID)
+        }
+        onClose(true)
+    }
+
+    private func deleteGroup() {
+        guard case .custom(let id) = category.kind else { return }
+        LiveTVAccountStore.shared.deleteCustomGroup(id, accountID: accountID)
+        onClose(true)
     }
 
     private var menuSubtitle: String {
@@ -380,7 +494,8 @@ struct LiveTVCategoryEditor: View {
     private func show(_ next: Stage) {
         withAnimation(reduceMotion ? nil : LiveTVTokens.ease(0.25)) { stage = next }
         switch next {
-        case .menu: focusSoon(isProvider ? .reorder : .rename)
+        case .menu: focusSoon(isProvider ? .reorder : .reorderChannels)
+        case .confirmHide, .confirmDelete: focusSoon(.no)
         case .reorder: focusSoon(order.count > 1 ? ((index ?? 0) == 0 ? .down : .top) : .done)
         case .rename:
             name = category.name
@@ -454,7 +569,7 @@ struct LiveTVCategoryEditor: View {
 
     private func load() async {
         order = categories.filter { if case .provider = $0.kind { return true } else { return false } }
-        focusSoon(isProvider ? .reorder : .rename)
+        focusSoon(isProvider ? .reorder : .reorderChannels)
         let accounts = LiveTVAccountStore.shared
         let stored = (try? await LiveTVStore.shared.categories(accountID: accountID)) ?? []
         providerNames = Dictionary(stored.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })

@@ -1,6 +1,105 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "livetv.accounts.default" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "default"
+          }
+        }
+      }
+    },
+    "livetv.accounts.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold an account for more"
+          }
+        }
+      }
+    },
+    "livetv.accounts.isDefault" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default Account"
+          }
+        }
+      }
+    },
+    "livetv.accounts.isDefaultSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select to stop opening on it"
+          }
+        }
+      }
+    },
+    "livetv.accounts.makeDefault" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Default"
+          }
+        }
+      }
+    },
+    "livetv.accounts.makeDefaultSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live TV opens on this account"
+          }
+        }
+      }
+    },
+    "livetv.accounts.refreshSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channels and guide"
+          }
+        }
+      }
+    },
+    "livetv.accounts.showing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing"
+          }
+        }
+      }
+    },
+    "livetv.accounts.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SWITCH ACCOUNT"
+          }
+        }
+      }
+    },
     "livetv.action.favourite" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -287,6 +386,39 @@
         }
       }
     },
+    "livetv.catedit.delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Group"
+          }
+        }
+      }
+    },
+    "livetv.catedit.deleteNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The group goes. Its channels stay in their own categories."
+          }
+        }
+      }
+    },
+    "livetv.catedit.deleteSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its channels aren't deleted"
+          }
+        }
+      }
+    },
     "livetv.catedit.down" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -294,6 +426,105 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Down One"
+          }
+        }
+      }
+    },
+    "livetv.catedit.hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        }
+      }
+    },
+    "livetv.catedit.hideNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show it again from Settings › Channels."
+          }
+        }
+      }
+    },
+    "livetv.catedit.hideSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take it out of the guide (undo in Settings)"
+          }
+        }
+      }
+    },
+    "livetv.catedit.lock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock"
+          }
+        }
+      }
+    },
+    "livetv.catedit.lockSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs the parental PIN to open"
+          }
+        }
+      }
+    },
+    "livetv.catedit.openHere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Live TV Here"
+          }
+        }
+      }
+    },
+    "livetv.catedit.openHereSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start on this category every time"
+          }
+        }
+      }
+    },
+    "livetv.catedit.opensHere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Here"
+          }
+        }
+      }
+    },
+    "livetv.catedit.opensHereSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select to stop starting here"
           }
         }
       }
@@ -331,6 +562,17 @@
         }
       }
     },
+    "livetv.catedit.reorderChannelsSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set the order inside this group"
+          }
+        }
+      }
+    },
     "livetv.catedit.reorderSub" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -360,6 +602,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send to Top"
+          }
+        }
+      }
+    },
+    "livetv.catedit.unlock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock"
+          }
+        }
+      }
+    },
+    "livetv.catedit.unlockSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens without the parental PIN"
           }
         }
       }
@@ -404,6 +668,215 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "YOUR ORDER"
+          }
+        }
+      }
+    },
+    "livetv.chedit.addToGroup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to a Group…"
+          }
+        }
+      }
+    },
+    "livetv.chedit.clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "livetv.chedit.clearRecent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Recent"
+          }
+        }
+      }
+    },
+    "livetv.chedit.clearRecentSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empties the whole list"
+          }
+        }
+      }
+    },
+    "livetv.chedit.clearSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The channels stay; only the list empties."
+          }
+        }
+      }
+    },
+    "livetv.chedit.clearTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Recent?"
+          }
+        }
+      }
+    },
+    "livetv.chedit.hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Channel"
+          }
+        }
+      }
+    },
+    "livetv.chedit.inRecent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in Recent"
+          }
+        }
+      }
+    },
+    "livetv.chedit.multiview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Multiview"
+          }
+        }
+      }
+    },
+    "livetv.chedit.number" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channel Number"
+          }
+        }
+      }
+    },
+    "livetv.chedit.numberNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown in the guide and used by the number pad."
+          }
+        }
+      }
+    },
+    "livetv.chedit.numberSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What the number pad tunes to"
+          }
+        }
+      }
+    },
+    "livetv.chedit.pickHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick the channel to move."
+          }
+        }
+      }
+    },
+    "livetv.chedit.removeRecent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Recent"
+          }
+        }
+      }
+    },
+    "livetv.chedit.reorderChannels" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reorder Channels"
+          }
+        }
+      }
+    },
+    "livetv.chedit.reorderSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each category keeps its own channel order"
+          }
+        }
+      }
+    },
+    "livetv.chedit.reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset to Provider Order"
+          }
+        }
+      }
+    },
+    "livetv.chedit.useProvider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Provider's Number"
+          }
+        }
+      }
+    },
+    "livetv.chedit.watch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch"
           }
         }
       }
@@ -624,6 +1097,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "On now"
+          }
+        }
+      }
+    },
+    "livetv.game.alwaysSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch goes straight there for this league"
+          }
+        }
+      }
+    },
+    "livetv.game.ask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask"
+          }
+        }
+      }
+    },
+    "livetv.game.askEach" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask each time"
+          }
+        }
+      }
+    },
+    "livetv.game.followSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In My Teams with its next games"
+          }
+        }
+      }
+    },
+    "livetv.game.pickSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used by Watch for every game. Where to Watch still lists the rest."
           }
         }
       }
@@ -1893,6 +2421,17 @@
         }
       }
     },
+    "livetv.mv.deleteSet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Set"
+          }
+        }
+      }
+    },
     "livetv.mv.emptyGroup" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1999,6 +2538,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold Click"
+          }
+        }
+      }
+    },
+    "livetv.mv.hintHoldMove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "move picture"
           }
         }
       }
@@ -2113,6 +2663,17 @@
         }
       }
     },
+    "livetv.mv.noSets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No saved sets yet. Open the options on a picture to save one."
+          }
+        }
+      }
+    },
     "livetv.mv.onScreen" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2146,6 +2707,39 @@
         }
       }
     },
+    "livetv.mv.saveCurrent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save current set"
+          }
+        }
+      }
+    },
+    "livetv.mv.saveSet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Multiview Set"
+          }
+        }
+      }
+    },
+    "livetv.mv.savedSets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved Sets"
+          }
+        }
+      }
+    },
     "livetv.mv.search" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2175,6 +2769,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search channels"
+          }
+        }
+      }
+    },
+    "livetv.mv.setDefaultName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My set"
+          }
+        }
+      }
+    },
+    "livetv.mv.setPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saturday football"
           }
         }
       }
