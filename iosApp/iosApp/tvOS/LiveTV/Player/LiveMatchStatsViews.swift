@@ -8,8 +8,6 @@ import SwiftUI
 struct LiveMatchStatsOverlay: View {
     var controller: LiveMatchStatsController
     var hideScores: Bool
-    /// The player's clock, ticking every second ("Updated 20 s ago").
-    var now: Date
     var onLeft = false
 
     var body: some View {
@@ -17,9 +15,9 @@ struct LiveMatchStatsOverlay: View {
         Group {
             if let snapshot = controller.snapshot {
                 if isTicker {
-                    LiveMatchStatsTicker(snapshot: snapshot, hideScores: hideScores, footer: footer(snapshot))
+                    LiveMatchStatsTicker(snapshot: snapshot, hideScores: hideScores, controller: controller)
                 } else {
-                    LiveMatchStatsPanel(snapshot: snapshot, hideScores: hideScores, footer: footer(snapshot),
+                    LiveMatchStatsPanel(snapshot: snapshot, hideScores: hideScores, controller: controller,
                                         notice: controller.notice)
                 }
             } else if let notice = controller.notice {
@@ -34,9 +32,33 @@ struct LiveMatchStatsOverlay: View {
                           : EdgeInsets(top: 56, leading: 56, bottom: 56, trailing: 56))
         .allowsHitTesting(false)
     }
+}
 
-    /// "ESPN · updated 20 s ago", and for API-Sports what's left today.
-    private func footer(_ snapshot: LiveMatchStatsSnapshot) -> (leading: String, trailing: String?) {
+/// "ESPN · updated 20 s ago" and, for API-Sports, what's left today. The
+/// only part that changes every second, so it keeps its own clock and
+/// nothing else redraws with it.
+struct LiveMatchStatsFooter: View {
+    var snapshot: LiveMatchStatsSnapshot
+    var controller: LiveMatchStatsController
+    var compact = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let text = Self.text(snapshot, controller: controller, now: context.date)
+            if compact {
+                Text(verbatim: text.leading)
+            } else {
+                HStack {
+                    Text(verbatim: text.leading)
+                    Spacer()
+                    if let trailing = text.trailing { Text(verbatim: trailing) }
+                }
+            }
+        }
+    }
+
+    static func text(_ snapshot: LiveMatchStatsSnapshot, controller: LiveMatchStatsController,
+                     now: Date) -> (leading: String, trailing: String?) {
         let source = snapshot.source == .espn ? "ESPN" : "API-Sports"
         let ago = max(Int(now.timeIntervalSince(snapshot.fetchedAt)), 0)
         let agoText = ago < 60
@@ -62,7 +84,7 @@ struct LiveMatchStatsOverlay: View {
 struct LiveMatchStatsPanel: View {
     var snapshot: LiveMatchStatsSnapshot
     var hideScores: Bool
-    var footer: (leading: String, trailing: String?)
+    var controller: LiveMatchStatsController
     /// A pause worth saying (the day's requests used up) over the last stats.
     var notice: LiveMatchStatsNotice?
 
@@ -117,11 +139,7 @@ struct LiveMatchStatsPanel: View {
                     .padding(.bottom, 10)
             }
             Divider().overlay(LiveTVTokens.Color.white(0.1))
-            HStack {
-                Text(verbatim: footer.leading)
-                Spacer()
-                if let trailing = footer.trailing { Text(verbatim: trailing) }
-            }
+            LiveMatchStatsFooter(snapshot: snapshot, controller: controller)
             .font(.liveTV(17))
             .foregroundStyle(LiveTVTokens.Color.white(0.5))
             .padding(.top, 14)
@@ -162,7 +180,7 @@ struct LiveMatchStatsPanel: View {
 struct LiveMatchStatsTicker: View {
     var snapshot: LiveMatchStatsSnapshot
     var hideScores: Bool
-    var footer: (leading: String, trailing: String?)
+    var controller: LiveMatchStatsController
 
     var body: some View {
         let colors = LiveMatchStatsColors(snapshot)
@@ -195,7 +213,8 @@ struct LiveMatchStatsTicker: View {
                 if let latest {
                     Text(verbatim: "\(latest.clock) \(latest.title)").font(.liveTV(19, .medium)).lineLimit(1)
                 }
-                Text(verbatim: footer.leading).font(.liveTV(15)).opacity(0.5).lineLimit(1)
+                LiveMatchStatsFooter(snapshot: snapshot, controller: controller, compact: true)
+                    .font(.liveTV(15)).opacity(0.5).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }

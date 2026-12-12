@@ -14,10 +14,6 @@ on:
         type: choice
         default: livetv
         options: [livetv, all]
-      screenshots:
-        description: Run the Apple TV 4K screenshot UI test (once it exists)
-        type: boolean
-        default: false
   # The nightly upstream sync (livetv-upstream-sync.yml) builds and tests the
   # merge it just pushed through this workflow.
   workflow_call:
@@ -51,7 +47,7 @@ env:
 jobs:
   tvos:
     name: tvOS (SiloTV build + tests)
-    # Tests and screenshots run only when started by hand (Actions > Live TV CI
+    # Tests run only when started by hand (Actions > Live TV CI
     # > Run workflow); pushes just build the sideload IPA.
     if: github.event_name == 'workflow_dispatch' || inputs.run_tests == true
     runs-on: xcode-27
@@ -107,8 +103,7 @@ jobs:
 
       # Runner images don't always carry the same simulators (one run had no
       # tvOS 27.0 Apple TV at all, another a broken one). Create a fresh
-      # Apple TV 4K on the newest tvOS runtime and use it for tests and
-      # screenshots.
+      # Apple TV 4K on the newest tvOS runtime and use it for the tests.
       - name: Create Apple TV 4K simulator
         run: |
           runtime=$(xcrun simctl list runtimes -j | python3 -c '
@@ -198,37 +193,6 @@ jobs:
             fi
             grep -E "error:" "$RESULTS_DIR/SiloTV-xcodebuild.log" 2>/dev/null | sort -u | head -50 | sed 's/^/    /' || true
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Demo-mode screenshots (Apple TV 4K, 3840×2160)
-        if: always()
-        run: |
-          app="$DERIVED_DIR/Build/Products/Debug-appletvsimulator/SiloTV.app"
-          [ -d "$app" ] || { echo "No app was built; skipping screenshots."; exit 0; }
-          shots="$RESULTS_DIR/screenshots"
-          mkdir -p "$shots"
-          udid="$TV_UDID"
-          echo "Simulator: $udid"
-          [ -n "$udid" ] || { echo "No simulator was created; skipping screenshots."; exit 0; }
-          # A test run that crashed the simulator leaves it unusable: restart it.
-          xcrun simctl shutdown "$udid" 2>/dev/null || true
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          xcrun simctl install "$udid" "$app"
-          # state → design file name
-          set +e
-          for pair in "01:01-guide-categories-focused" "02:02-guide-epg-focused" \
-                      "03:03-player-live" "04:04-player-behind-live" "05:05-stats-hud" \
-                      "06:06-settings-accounts" "07:07-settings-tv-guide" "08:08-settings-channels" \
-                      "09:09-settings-playback" "10:10-settings-parental" \
-                      "11:11-sports-hub" "12:12-sports-where-to-watch" "13:13-sports-country-picker"                       "14:14-sports-match-centre" "15:15-sports-form-h2h" "16:16-sports-match-table"                       "17:17-sports-league-table" "18:18-sports-team-page"                       "19:19-player-audio-tracks" "20:20-player-playback-menu" "21:21-guide-search"; do
-            state="${pair%%:*}"; name="${pair#*:}"
-            xcrun simctl terminate "$udid" org.siloserver.silo 2>/dev/null || true
-            xcrun simctl launch "$udid" org.siloserver.silo -LiveTVDemo -LiveTVDemoState "$state"
-            sleep 12
-            xcrun simctl io "$udid" screenshot --type=png "$shots/$name.png"
-            sips -g pixelWidth -g pixelHeight "$shots/$name.png" | tail -2
-          done
-          xcrun simctl shutdown "$udid" || true
 
       - name: Upload logs and results
         if: always()

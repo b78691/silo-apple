@@ -176,31 +176,38 @@ enum LiveMatchNames {
             .joined(separator: " ")
     }
 
-    static func same(_ a: String, _ b: String) -> Bool {
-        let x = core(a), y = core(b)
+    /// Each club's names (`SportsTeamNames.aliases`), folded once: the live
+    /// list can hold hundreds of games, so nothing per comparison is rebuilt.
+    private static let aliasGroups: [Set<String>] = SportsTeamNames.aliases.map { entry in
+        Set(([entry.key] + entry.value).map { core($0) })
+    }
+
+    static func same(_ a: String, _ b: String) -> Bool { sameCore(core(a), core(b)) }
+
+    /// `same` for names already folded with `core`.
+    static func sameCore(_ x: String, _ y: String) -> Bool {
         guard !x.isEmpty, !y.isEmpty else { return false }
         if x == y { return true }
         let (short, long) = x.count <= y.count ? (x, y) : (y, x)
         if short.count >= 4, SportsText.contains(long, word: short) { return true }
-        for (name, aliases) in SportsTeamNames.aliases {
-            let all = Set(([name] + aliases).map(core))
-            if all.contains(x) && all.contains(y) { return true }
-        }
-        return false
-    }
-
-    static func matches(_ names: [String], _ candidate: String) -> Bool {
-        names.contains { same($0, candidate) }
+        return aliasGroups.contains { $0.contains(x) && $0.contains(y) }
     }
 
     /// The live game that is `target`, if exactly one fits (home and away
     /// either way round: some guides list the away side first).
     static func find(_ target: LiveMatchTarget, in fixtures: [APISportsFixture]) -> APISportsFixture? {
-        let hits = fixtures.filter { f in
-            (matches(target.homeNames, f.home) && matches(target.awayNames, f.away))
-                || (matches(target.homeNames, f.away) && matches(target.awayNames, f.home))
+        let homes = Set(target.homeNames.map(core)).filter { !$0.isEmpty }
+        let aways = Set(target.awayNames.map(core)).filter { !$0.isEmpty }
+        func fits(_ names: Set<String>, _ candidate: String) -> Bool { names.contains { sameCore($0, candidate) } }
+        var hit: APISportsFixture?
+        for fixture in fixtures {
+            let home = core(fixture.home), away = core(fixture.away)
+            guard (fits(homes, home) && fits(aways, away)) || (fits(homes, away) && fits(aways, home)) else { continue }
+            // Two games fit: neither is trusted.
+            if hit != nil { return nil }
+            hit = fixture
         }
-        return hits.count == 1 ? hits[0] : nil
+        return hit
     }
 
     /// "ARS" for a crest without a logo.
@@ -334,7 +341,15 @@ final class LiveMatchStatsController {
         self.quota = settings.apiSportsQuota
     }
 
-    var hasKey: Bool { apiKey() != nil }
+    /// Whether there is a key, read from the Keychain once per player (and
+    /// again when the stats are turned on), not on every menu redraw.
+    @ObservationIgnored private var keyKnown: Bool?
+    var hasKey: Bool {
+        if let keyKnown { return keyKnown }
+        let known = apiKey() != nil
+        keyKnown = known
+        return known
+    }
 
     /// The game on `channel`, if it is showing one stats can be had for.
     /// Makes no request.
@@ -351,6 +366,7 @@ final class LiveMatchStatsController {
     }
 
     func turnOn(channel: LiveTVChannel, programme: LiveTVProgramme?) {
+        keyKnown = apiKey() != nil
         isOn = true
         reset(to: target(channel: channel, programme: programme))
         restart()
@@ -476,6 +492,9 @@ final class LiveMatchStatsController {
             if id == nil {
                 let (live, quota) = try await client.liveFixtures()
                 record(quota)
+                // Switched off or moved to another channel meanwhile: what
+                // came back belongs to the old game, so nothing is shown.
+                if Task.isCancelled { return nil }
                 guard let found = LiveMatchNames.find(target, in: live) else {
                     memory.notFound.insert(target.key)
                     show(.notFound)
@@ -505,6 +524,7 @@ final class LiveMatchStatsController {
             }
             return next
         } catch let error as APISportsError {
+            if Task.isCancelled { return nil }
             switch error {
             case .badKey:
                 memory.refuse(.badKey, key: key)
@@ -526,6 +546,8 @@ final class LiveMatchStatsController {
                 return 180
             }
         } catch {
+            // Cancelled (switched off, another channel): nothing to show.
+            if Task.isCancelled { return nil }
             // Paused by the gate, no connection: what is shown stays.
             if snapshot == nil { show(.unavailable) }
             return 180

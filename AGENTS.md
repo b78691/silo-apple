@@ -255,6 +255,8 @@ with upstream, not at build time, and not at runtime. When in doubt, leave VOD a
 - **Highest quality, lowest latency by default.** No bitrate or resolution cap and no default cushion;
   default stream format MPEG-TS (HLS only as the per-channel fallback), AetherEngine `.fastZap`, network
   buffer 0, normal buffer. Anything that trades delay for steadiness stays opt-in.
+- **No screenshots.** CI doesn't capture simulator screenshots any more, and none are taken by hand,
+  unless the owner asks for them (this replaces the screenshot steps in `LiveTV-Design/PROMPT.md`).
 - **The guide preview never changes the TV's mode** (no frame-rate or HDR switch); the full-screen player
   and Multiview's outlined picture do match frame rate and dynamic range.
 

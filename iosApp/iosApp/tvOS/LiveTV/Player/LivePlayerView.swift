@@ -79,7 +79,9 @@ struct LivePlayerView: View {
             // Live match stats: out of the way while the controls, a panel
             // or the zap banner (where the strip goes) are up.
             if showsMatchStats {
-                LiveMatchStatsOverlay(controller: model.matchStats, hideScores: sports.hideScores, now: model.now,
+                // It keeps its own one-second clock: reading `model.now` here
+                // would redraw the whole player every second.
+                LiveMatchStatsOverlay(controller: model.matchStats, hideScores: sports.hideScores,
                                       onLeft: model.statsVisible)
                     .transition(.opacity)
             }
