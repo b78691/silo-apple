@@ -13,7 +13,7 @@ struct LivePlaybackMenu: View {
     /// Adds the channel to Favourites or takes it out (the player does it).
     var onFavourite: () -> Void = {}
 
-    enum Item: Hashable { case audio(Int), subtitle(Int?), stats, restart, numberPad, favourite, sleep(Int) }
+    enum Item: Hashable { case audio(Int), subtitle(Int?), stats, matchStats, matchLayout, restart, numberPad, favourite, sleep(Int) }
     @FocusState private var focus: Item?
     /// Re-read engine state after a pick (the engine isn't observed here).
     @State private var revision = 0
@@ -68,6 +68,7 @@ struct LivePlaybackMenu: View {
                         }
                         .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false, themed: false))
                         .focused($focus, equals: .stats)
+                        matchStatsRows
                     }
                     section(LiveTVText.string("livetv.menu.channel", "CHANNEL")) {
                         row(model.isFavourite ? LiveTVText.string("livetv.more.unfavourite", "Remove from Favourites")
@@ -152,6 +153,40 @@ struct LivePlaybackMenu: View {
         }
         .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false, themed: false))
         .focused($focus, equals: item)
+    }
+
+    /// Live match stats: only on a live channel showing a game stats can be
+    /// had for. Showing the row asks for nothing; switching it on does.
+    @ViewBuilder
+    private var matchStatsRows: some View {
+        let stats = model.matchStats
+        if case .live = model.mode, let target = stats.target(channel: model.channel, programme: model.programme) {
+            Button {
+                stats.toggle(channel: model.channel, programme: model.programme)
+            } label: {
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(LiveTVText.string("livetv.menu.matchStats", "Live match stats")).font(.liveTV(22, .medium))
+                        Text(verbatim: "\(target.title) · \(target.espnEligible ? "ESPN" : "API-Sports")")
+                            .font(.liveTV(16)).opacity(0.6).lineLimit(1)
+                    }
+                    Spacer()
+                    LiveTVSwitch(isOn: stats.isOn)
+                }
+                .padding(.horizontal, 22)
+                .frame(height: 88)
+            }
+            .buttonStyle(LiveTVSettingsRowStyle(radius: 14, scale: 1.02, selected: false, themed: false))
+            .focused($focus, equals: .matchStats)
+            if stats.isOn {
+                row(LiveTVText.string("livetv.menu.matchLayout", "Stats layout"),
+                    detail: stats.layout == .panel ? LiveTVText.string("livetv.menu.matchLayoutPanel", "Panel")
+                        : LiveTVText.string("livetv.menu.matchLayoutTicker", "Ticker"),
+                    checked: false, item: .matchLayout, systemImage: "rectangle.split.2x1") {
+                    stats.layout = stats.layout == .panel ? .ticker : .panel
+                }
+            }
+        }
     }
 
     private func emptyRow(_ text: String) -> some View {

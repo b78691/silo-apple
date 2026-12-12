@@ -38,6 +38,7 @@ struct LivePlayerView: View {
     /// Connections in use per provider, asked only while the controls are up.
     @State private var connections = LiveConnectionsMonitor()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -74,6 +75,13 @@ struct LivePlayerView: View {
                     .padding(.top, 150)
                     .transition(.opacity)
                     .allowsHitTesting(false)
+            }
+            // Live match stats: out of the way while the controls, a panel
+            // or the zap banner (where the strip goes) are up.
+            if showsMatchStats {
+                LiveMatchStatsOverlay(controller: model.matchStats, hideScores: sports.hideScores, now: model.now,
+                                      onLeft: model.statsVisible)
+                    .transition(.opacity)
             }
             overlayLayer
             if model.statsVisible && overlay != .guide {
@@ -140,6 +148,7 @@ struct LivePlayerView: View {
             bannerTask?.cancel()
             healthNoticeTask?.cancel()
             connections.stop()
+            model.matchStats.stop()
             model.stop()
             if sportsFollowing {
                 sportsFollowing = false
@@ -149,7 +158,20 @@ struct LivePlayerView: View {
         .onChange(of: model.controlsVisible) { _, _ in updateConnections() }
         // Another provider's channel: its line moves to the top, and the
         // counts change with the stream.
-        .onChange(of: model.channel.streamID) { _, _ in updateConnections() }
+        .onChange(of: model.channel.streamID) { _, _ in
+            updateConnections()
+            model.matchStats.contextChanged(channel: model.channel, programme: model.programme)
+        }
+        // The next programme (or the guide finding the game) may be another game.
+        .onChange(of: model.programme) { _, programme in
+            model.matchStats.contextChanged(channel: model.channel, programme: programme)
+        }
+        .onChange(of: sports.liveFixture(on: model.channel)?.id) { _, _ in
+            model.matchStats.contextChanged(channel: model.channel, programme: model.programme)
+        }
+        .onChange(of: overlay) { _, _ in updateMatchStatsVisibility() }
+        .onChange(of: scenePhase) { _, _ in updateMatchStatsVisibility() }
+        .onChange(of: model.mode) { _, _ in updateMatchStatsVisibility() }
         // The sleep timer ran out.
         .onChange(of: model.sleepTriggered) { _, triggered in if triggered { onClose() } }
         // A reminded programme starting while something else plays.
@@ -196,6 +218,20 @@ struct LivePlayerView: View {
     }
 
     private var controlsShown: Bool { model.controlsVisible && overlay == nil }
+
+    private var showsMatchStats: Bool {
+        guard model.matchStats.isOn, model.matchStats.target != nil, case .live = model.mode else { return false }
+        if model.matchStats.layout == .ticker && bannerVisible { return false }
+        return overlay == nil && !model.controlsVisible
+    }
+
+    /// Live match stats update only while they could be seen: not under
+    /// the guide, not in catch-up, not with the app in the background.
+    private func updateMatchStatsVisibility() {
+        var live = false
+        if case .live = model.mode { live = true }
+        model.matchStats.setVisible(live && overlay != .guide && scenePhase == .active)
+    }
 
     /// Asks the providers while the controls are up; stops when they go.
     private func updateConnections() {

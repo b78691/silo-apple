@@ -29,6 +29,10 @@ actor SportsRequestGate {
     static let sportsDBFree = SportsRequestGate(name: "TheSportsDB", maxConcurrent: 1, perMinute: 8)
     /// TheSportsDB with the viewer's own (paid) key: 100 a minute allowed.
     static let sportsDBPremium = SportsRequestGate(name: "TheSportsDB+", maxConcurrent: 2, perMinute: 50)
+    /// API-Sports with the viewer's own key (live match stats). Every plan
+    /// counts requests per day; the free one also allows 10 a minute, so
+    /// this stays under that whatever the plan.
+    static let apiSports = SportsRequestGate(name: "API-Sports", maxConcurrent: 1, perMinute: 8)
 
     let name: String
     let maxConcurrent: Int
@@ -60,6 +64,12 @@ actor SportsRequestGate {
 
     /// The body of a 2xx response; anything else throws.
     func data(for request: URLRequest, transport: LiveTVTransport) async throws -> Data {
+        try await response(for: request, transport: transport).data
+    }
+
+    /// The body and headers of a 2xx response (API-Sports reports what is
+    /// left of the day's requests in its headers); anything else throws.
+    func response(for request: URLRequest, transport: LiveTVTransport) async throws -> (data: Data, response: HTTPURLResponse) {
         try await acquire()
         defer { release() }
         let data: Data
@@ -73,7 +83,7 @@ actor SportsRequestGate {
         switch response.statusCode {
         case 200..<300:
             recordSuccess()
-            return data
+            return (data, response)
         case 429:
             let retryAfter = response.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
             recordFailure(rateLimited: true, retryAfter: retryAfter)

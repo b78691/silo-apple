@@ -31,6 +31,16 @@ struct LiveTVKeychain: Sendable {
         delete(accountID)
     }
 
+    /// The viewer's API-Sports key (live match stats). Kept here rather than
+    /// in Live TV's settings, so it never goes into the settings backup.
+    static let apiSportsKeyAccount = "api-sports-key"
+
+    var apiSportsKey: String? { read(Self.apiSportsKeyAccount).flatMap { $0.isEmpty ? nil : $0 } }
+
+    func setAPISportsKey(_ key: String?) throws {
+        if let key, !key.isEmpty { try write(key, account: Self.apiSportsKeyAccount) } else { delete(Self.apiSportsKeyAccount) }
+    }
+
     var parentalPIN: String? { read(Self.parentalPINAccount) }
 
     func setParentalPIN(_ pin: String?) throws {

@@ -32,6 +32,9 @@ struct LiveTVSettingsView: View {
     @State private var sportsDBKeyEntry = false
     /// The result of checking the last key entered, under its row.
     @State private var sportsDBKeyStatus: String?
+    @State private var apiSportsKeyEntry = false
+    /// The result of the last API-Sports key check, under its row.
+    @State private var apiSportsKeyStatus: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let monitor = LiveTVSyncMonitor.shared
 
@@ -151,6 +154,20 @@ struct LiveTVSettingsView: View {
                 saveSportsDBKey(text)
             }
         }
+        .fullScreenCover(isPresented: $apiSportsKeyEntry, onDismiss: { model.changed() }) {
+            LiveTVTextEntryView(
+                title: LiveTVText.string("livetv.settings.apiSportsKey", "API-Sports key"),
+                prompt: LiveTVText.string("livetv.settings.sportsDBKeyPrompt", "Your API key"),
+                initial: LiveTVKeychain.shared.apiSportsKey ?? "",
+                keyboard: .URL,
+                note: LiveTVText.string("livetv.settings.apiSportsKeyNote",
+                                        "Live match stats come from ESPN first, with no key. Your own API-Sports key (dashboard.api-football.com) is used only for a match ESPN doesn't have. It is kept on this Apple TV, in the Keychain, and is not part of the settings backup. Leave it empty to remove it.")
+            ) { text in
+                apiSportsKeyEntry = false
+                guard let text else { return }
+                saveAPISportsKey(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
         .fullScreenCover(isPresented: $pinEntry) {
             LiveTVPINView { _ in pinEntry = false; model.changed() }
         }
@@ -182,6 +199,109 @@ struct LiveTVSettingsView: View {
                 sportsDBKeyStatus = LiveTVText.string("livetv.settings.sportsDBKeyUnchecked", "Saved. TheSportsDB couldn't be reached to check it.")
             }
             model.changed()
+        }
+    }
+
+    /// Checks a new API-Sports key with its status call (which API-Sports
+    /// doesn't count against the day's requests). A refused key isn't
+    /// saved; one that can't be checked now is.
+    private func saveAPISportsKey(_ text: String) {
+        let settings = model.settings
+        guard !text.isEmpty else {
+            try? LiveTVKeychain.shared.setAPISportsKey(nil)
+            settings.apiSportsQuota = nil
+            LiveMatchStatsMemory.shared.keyChanged()
+            apiSportsKeyStatus = LiveTVText.string("livetv.settings.apiSportsKeyRemoved", "Key removed: ESPN only")
+            model.changed()
+            return
+        }
+        apiSportsKeyStatus = LiveTVText.string("livetv.settings.sportsDBKeyChecking", "Checking the key…")
+        model.changed()
+        Task {
+            switch await APISportsClient.status(key: text) {
+            case .success(let quota):
+                try? LiveTVKeychain.shared.setAPISportsKey(text)
+                settings.apiSportsQuota = quota
+                LiveMatchStatsMemory.shared.keyChanged()
+                await SportsRequestGate.apiSports.resume()
+                apiSportsKeyStatus = LiveTVText.string("livetv.settings.apiSportsKeyValid", "Key accepted")
+            case .failure(.badKey):
+                apiSportsKeyStatus = LiveTVText.string("livetv.settings.apiSportsKeyInvalid",
+                                                       "API-Sports didn't accept that key. Nothing changed.")
+            case .failure:
+                try? LiveTVKeychain.shared.setAPISportsKey(text)
+                settings.apiSportsQuota = nil
+                LiveMatchStatsMemory.shared.keyChanged()
+                apiSportsKeyStatus = LiveTVText.string("livetv.settings.apiSportsKeyUnchecked",
+                                                       "Saved. API-Sports couldn't be reached to check it.")
+            }
+            model.changed()
+        }
+    }
+
+    /// Asks API-Sports for the key's plan and today's usage again.
+    private func refreshAPISportsPlan() {
+        guard let key = LiveTVKeychain.shared.apiSportsKey else { return }
+        let settings = model.settings
+        apiSportsKeyStatus = LiveTVText.string("livetv.settings.apiSportsChecking", "Checking…")
+        model.changed()
+        Task {
+            switch await APISportsClient.status(key: key) {
+            case .success(let quota):
+                settings.apiSportsQuota = quota
+                apiSportsKeyStatus = nil
+            case .failure(.badKey):
+                apiSportsKeyStatus = LiveTVText.string("livetv.settings.apiSportsKeyRefused", "API-Sports no longer accepts this key.")
+            case .failure:
+                apiSportsKeyStatus = LiveTVText.string("livetv.settings.apiSportsUnreachable", "API-Sports couldn't be reached.")
+            }
+            model.changed()
+        }
+    }
+
+    private func matchStatsRows(_ s: LiveTVSettings) -> [Row] {
+        let t = { (key: StaticString, value: String.LocalizationValue) in LiveTVText.string(key, value) }
+        let key = LiveTVKeychain.shared.apiSportsKey
+        var rows = [
+            Row(id: "matchStatsSources", label: t("livetv.settings.matchStatsSources", "Sources"),
+                sub: t("livetv.settings.matchStatsSourcesSub",
+                       "Playback Menu › Live match stats. Nothing is requested until you turn it on"),
+                kind: .value(key == nil ? t("livetv.settings.matchStatsEspnOnly", "ESPN only")
+                             : t("livetv.settings.matchStatsBoth", "ESPN, then API-Sports")) {
+                    choice = .matchStatsSources
+                }),
+            Row(id: "apiSportsKey", label: t("livetv.settings.apiSportsKey", "API-Sports key"),
+                sub: apiSportsKeyStatus
+                    ?? t("livetv.settings.apiSportsKeySub", "Your own key, for football matches ESPN doesn't have. Kept in the Keychain."),
+                kind: .value(key.map(APISportsClient.masked) ?? t("livetv.settings.notSet", "Not set")) {
+                    apiSportsKeyEntry = true
+                }),
+        ]
+        guard key != nil else { return rows }
+        rows.append(Row(id: "apiSportsPlan", label: t("livetv.settings.apiSportsPlan", "Plan"),
+                        sub: t("livetv.settings.apiSportsPlanSub", "Select to check again (not counted by API-Sports)"),
+                        kind: .value(Self.planLabel(s.apiSportsQuota)) { refreshAPISportsPlan() }))
+        rows.append(Row(id: "apiSportsInterval", label: t("livetv.settings.apiSportsInterval", "Update every"),
+                        sub: t("livetv.settings.apiSportsIntervalSub",
+                               "API-Sports only; ESPN updates once a minute. Auto spreads today's requests over the match"),
+                        kind: .value(Self.intervalLabel(s.apiSportsIntervalSeconds)) { choice = .apiSportsInterval(s) }))
+        return rows
+    }
+
+    /// "Free · 29 of 100 used today".
+    static func planLabel(_ quota: APISportsQuota?) -> String {
+        guard let quota else { return LiveTVText.string("livetv.settings.apiSportsPlanUnknown", "Not checked") }
+        let plan = quota.plan ?? "API-Sports"
+        guard quota.isCurrent(now: Date()), let limit = quota.limit else { return plan }
+        let used = quota.used ?? 0
+        return LiveTVText.string("livetv.settings.apiSportsPlanUsage", "\(plan) · \(used) of \(limit) used today")
+    }
+
+    static func intervalLabel(_ seconds: Int) -> String {
+        switch seconds {
+        case 0: return LiveTVText.string("livetv.settings.auto", "Auto")
+        case ..<60: return LiveTVText.string("livetv.settings.seconds", "\(seconds) seconds")
+        default: return LiveTVText.string("livetv.settings.minutesShort", "\(seconds / 60) min")
         }
     }
 
@@ -703,6 +823,7 @@ struct LiveTVSettingsView: View {
                             sportsDBKeyEntry = true
                         }),
                 ]),
+                SettingsGroup(title: t("livetv.settings.matchStats", "LIVE MATCH STATS"), rows: matchStatsRows(s)),
             ]
         case .playback:
             let feature: [Row] = [
@@ -873,6 +994,34 @@ struct LiveTVChoice {
             Option(label: "HLS (.m3u8)") { s.streamFormat = .hls },
             Option(label: "MPEG-TS (.ts)") { s.streamFormat = .mpegTS },
         ])
+    }
+
+    /// What Live match stats ask for, and when.
+    static var matchStatsSources: LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.matchStatsSources", "Sources"), options: [
+            Option(label: LiveTVText.string("livetv.settings.ok", "OK")) {},
+        ], message: LiveTVText.string("livetv.settings.matchStatsInfo", """
+        Live match stats are off until you turn them on in the Playback Menu, and then update only while they're \
+        on screen. They stop at full time, when you change to something that isn't a match, and when the player closes.
+
+        ESPN first: no key needed, once a minute, for the leagues in Sports.
+
+        API-Sports: only for a football match ESPN doesn't have, with your own key. One request finds the match, \
+        then one per update. Auto spaces them so today's requests last the rest of the match. API-Sports' free plan \
+        (100 a day) only covers past seasons, so live matches need a paid plan.
+        """))
+    }
+
+    static func apiSportsInterval(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.apiSportsInterval", "Update every"),
+                     options: LiveTVSettings.apiSportsIntervalChoices.map { seconds in
+                         Option(label: LiveTVSettingsView.intervalLabel(seconds)) { s.apiSportsIntervalSeconds = seconds }
+                     },
+                     message: LiveTVText.string("livetv.settings.apiSportsIntervalInfo", """
+                     How often API-Sports is asked while the stats are on screen. Auto spreads what's left of today's \
+                     requests over the rest of the match: about every 2 minutes on 100 a day, every 30 seconds on a \
+                     paid plan. A fixed time can use the day up during one match. ESPN is always once a minute.
+                     """))
     }
 
     static func networkBuffer(_ s: LiveTVSettings) -> LiveTVChoice {

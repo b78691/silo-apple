@@ -59,6 +59,8 @@ final class LivePlayerModel {
 
     var controlsVisible = true
     var statsVisible: Bool
+    /// Live match stats (Playback Menu): off until the viewer turns them on.
+    @ObservationIgnored let matchStats = LiveMatchStatsController()
 
     /// Resolution, HDR and frame-rate pills under the programme title.
     private(set) var streamBadges = LiveStreamBadges()

@@ -306,6 +306,38 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue.flatMap { $0.isEmpty ? nil : $0 }, forKey: "livetv.sportsDBKey") }
     }
 
+    /// Live match stats: the panel on the right or the strip at the bottom.
+    var matchStatsLayout: LiveMatchStatsLayout {
+        get { defaults.string(forKey: "livetv.matchStatsLayout").flatMap(LiveMatchStatsLayout.init(rawValue:)) ?? .panel }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.matchStatsLayout") }
+    }
+
+    static let apiSportsIntervalChoices = [0, 30, 60, 120, 300]
+
+    /// Seconds between API-Sports updates; 0 = Auto (today's remaining
+    /// requests spread over what's left of the game). ESPN is always once a
+    /// minute.
+    var apiSportsIntervalSeconds: Int {
+        get {
+            let value = int("livetv.apiSportsInterval", default: 0)
+            return Self.apiSportsIntervalChoices.contains(value) ? value : 0
+        }
+        set {
+            defaults.set(Self.apiSportsIntervalChoices.contains(newValue) ? newValue : 0, forKey: "livetv.apiSportsInterval")
+        }
+    }
+
+    /// The last known plan and usage of the API-Sports key, so Settings can
+    /// show it without asking.
+    var apiSportsQuota: APISportsQuota? {
+        get {
+            defaults.data(forKey: "livetv.apiSportsQuota").flatMap { try? JSONDecoder().decode(APISportsQuota.self, from: $0) }
+        }
+        set {
+            defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "livetv.apiSportsQuota")
+        }
+    }
+
     /// The channel last played on each account ("Open last watched channel").
     static func lastChannelKey(_ accountID: String) -> String { "livetv.lastChannel.\(accountID)" }
 

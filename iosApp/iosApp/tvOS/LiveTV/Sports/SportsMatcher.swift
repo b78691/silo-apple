@@ -33,7 +33,7 @@ enum SportsText {
 /// The names a guide may use for a team.
 enum SportsTeamNames {
     /// Club words that guides drop ("Arsenal FC" → "Arsenal").
-    private static let fillers: Set<String> = [
+    static let fillers: Set<String> = [
         "fc", "afc", "cf", "sc", "ac", "as", "ss", "ssc", "us", "fk", "sk", "sv", "bv", "vfl", "vfb", "tsg", "fsv",
         "rc", "rcd", "ud", "cd", "sd", "ca", "club", "de", "1", "04", "05", "1899", "1846", "1909",
     ]
