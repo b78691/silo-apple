@@ -34,6 +34,43 @@ struct LiveMatchStatsOverlay: View {
     }
 }
 
+/// Keeps the player's live match stats on the right game, and updating only
+/// while they could be seen: not under the guide, not in catch-up, not with
+/// the app in the background.
+struct LiveMatchStatsFollower: ViewModifier {
+    var model: LivePlayerModel
+    /// The Sports hub's game on the channel (it can be found after the
+    /// channel starts).
+    var fixtureID: String?
+    var guideOpen: Bool
+    /// The player's own work on a channel change (the provider's connection count).
+    var onChannelChange: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: model.channel.streamID) { _, _ in
+                onChannelChange()
+                follow(model.programme)
+            }
+            .onChange(of: model.programme) { _, programme in follow(programme) }
+            .onChange(of: fixtureID) { _, _ in follow(model.programme) }
+            .onChange(of: guideOpen) { _, _ in updateVisibility() }
+            .onChange(of: scenePhase) { _, _ in updateVisibility() }
+            .onChange(of: model.mode) { _, _ in updateVisibility() }
+    }
+
+    private func follow(_ programme: LiveTVProgramme?) {
+        model.matchStats.contextChanged(channel: model.channel, programme: programme)
+    }
+
+    private func updateVisibility() {
+        var live = false
+        if case .live = model.mode { live = true }
+        model.matchStats.setVisible(live && !guideOpen && scenePhase == .active)
+    }
+}
+
 /// "ESPN · updated 20 s ago" and, for API-Sports, what's left today. The
 /// only part that changes every second, so it keeps its own clock and
 /// nothing else redraws with it.
