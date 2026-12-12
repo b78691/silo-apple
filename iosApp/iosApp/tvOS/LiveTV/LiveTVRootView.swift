@@ -50,7 +50,8 @@ struct LiveTVRootView: View {
                     onShowAccount: { id in
                         switchAccount(to: id)
                         returnToGuide()
-                    }
+                    },
+                    onRestored: { restored() }
                 )
             case .addAccount, .editAccount:
                 LiveTVAddAccountView(
@@ -58,7 +59,8 @@ struct LiveTVRootView: View {
                     focusRequest: focusRequest,
                     isTopMenuFocused: isTopMenuFocused,
                     onTopMenuFocusRequest: { screen = accounts.isEmpty ? .guide : .settings },
-                    onAdded: { accountAdded($0) }
+                    onAdded: { accountAdded($0) },
+                    onRestored: { restored() }
                 )
             case .guide:
                 guide
@@ -128,7 +130,8 @@ struct LiveTVRootView: View {
                 focusRequest: focusRequest,
                 isTopMenuFocused: isTopMenuFocused,
                 onTopMenuFocusRequest: onTopMenuFocusRequest,
-                onAdded: { accountAdded($0) }
+                onAdded: { accountAdded($0) },
+                onRestored: { restored() }
             )
         } else {
             LiveTVTokens.backgroundGradient
@@ -224,6 +227,20 @@ struct LiveTVRootView: View {
         screen = .guide
         guideFocus += 1
         settingsModel.loadAccounts()
+        Task { await open() }
+    }
+
+    /// A phone backup replaced everything: start over from the restored
+    /// accounts, on the guide.
+    private func restored() {
+        accounts = LiveTVAccountStore.shared.accounts
+        models = [:]
+        recentModelIDs = []
+        activeID = LiveTVAccountStore.shared.activeAccount?.id
+        settingsModel = LiveTVSettingsModel()
+        settingsModel.activeAccountID = activeID
+        screen = .guide
+        guideFocus += 1
         Task { await open() }
     }
 

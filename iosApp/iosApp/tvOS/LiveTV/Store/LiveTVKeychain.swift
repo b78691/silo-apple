@@ -54,6 +54,39 @@ struct LiveTVKeychain: Sendable {
         ] as CFDictionary)
     }
 
+    /// Every secret in this service (passwords by account ID, the PIN, the
+    /// API-Sports key), for the encrypted phone backup.
+    func allValues() -> [String: String] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnAttributes as String: true,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]]
+        else { return [:] }
+        var values: [String: String] = [:]
+        for item in items {
+            guard let account = item[kSecAttrAccount as String] as? String,
+                  let data = item[kSecValueData as String] as? Data,
+                  let value = String(data: data, encoding: .utf8)
+            else { continue }
+            values[account] = value
+        }
+        return values
+    }
+
+    /// Replaces every secret in this service with `values` (a restore).
+    func replaceAll(with values: [String: String]) throws {
+        removeAll()
+        for (account, value) in values {
+            try write(value, account: account)
+        }
+    }
+
     private func baseQuery(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

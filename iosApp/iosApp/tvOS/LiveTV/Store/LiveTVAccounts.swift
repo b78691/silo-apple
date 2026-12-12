@@ -295,6 +295,13 @@ final class LiveTVAccountStore: @unchecked Sendable {
         defaults.set(ids.sorted(), forKey: Key.hiddenCategories(accountID))
     }
 
+    /// Forgets what's kept in memory after a phone restore rewrote the suite.
+    func reloadFromDefaults() {
+        lock.lock(); defer { lock.unlock() }
+        cachedAccounts = nil
+        generation += 1
+    }
+
     private func mutate(_ change: (inout [LiveTVAccount]) -> Void) {
         lock.lock(); defer { lock.unlock() }
         var list = decodeAccounts()

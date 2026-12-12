@@ -13,6 +13,8 @@ struct LiveTVSettingsView: View {
     var onAccountRemoved: () -> Void = {}
     /// Makes another account the one the guide shows.
     var onShowAccount: (String) -> Void = { _ in }
+    /// A phone backup was restored: Live TV reloads.
+    var onRestored: () -> Void = {}
     /// Demo screenshots: the control to focus in the detail pane.
     var demoFocus: String?
 
@@ -35,6 +37,9 @@ struct LiveTVSettingsView: View {
     @State private var apiSportsKeyEntry = false
     /// The result of the last API-Sports key check, under its row.
     @State private var apiSportsKeyStatus: String?
+    /// Back up to iPhone / Restore from iPhone.
+    @State private var phoneTransfer: LiveTVPhoneBackupView.Kind?
+    @State private var phoneRestored = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let monitor = LiveTVSyncMonitor.shared
 
@@ -166,6 +171,15 @@ struct LiveTVSettingsView: View {
                 apiSportsKeyEntry = false
                 guard let text else { return }
                 saveAPISportsKey(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
+        .fullScreenCover(item: $phoneTransfer, onDismiss: {
+            model.changed()
+            if phoneRestored { phoneRestored = false; onRestored() }
+        }) { kind in
+            LiveTVPhoneBackupView(kind: kind) { restored in
+                phoneRestored = restored
+                phoneTransfer = nil
             }
         }
         .fullScreenCover(isPresented: $pinEntry) {
@@ -706,6 +720,12 @@ struct LiveTVSettingsView: View {
                     Row(id: "backup", label: t("livetv.settings.backupRow", "Copy on this Apple TV"),
                         sub: t("livetv.settings.backupSub", "Brings your accounts, favourites and group changes back after the app is reinstalled"),
                         kind: .value(model.backupStatus) { model.backUpNow() }),
+                    Row(id: "phoneBackup", label: t("livetv.settings.phoneBackup", "Back up to iPhone"),
+                        sub: t("livetv.settings.phoneBackupSub", "A password-protected file for your phone. It restores on any install of Silo, even one signed with a new certificate"),
+                        kind: .value("") { if !model.isDemo { phoneTransfer = .backup } }),
+                    Row(id: "phoneRestore", label: t("livetv.settings.phoneRestore", "Restore from iPhone"),
+                        sub: t("livetv.settings.phoneRestoreSub", "Replaces Live TV on this Apple TV with a backup from your phone"),
+                        kind: .value("") { if !model.isDemo { phoneTransfer = .restore } }),
                 ]),
             ]
         case .guide:

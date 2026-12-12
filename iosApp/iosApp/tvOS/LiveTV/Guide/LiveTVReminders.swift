@@ -50,6 +50,17 @@ final class LiveTVReminders {
         }
     }
 
+    /// Reads the reminders again after a phone restore rewrote the suite.
+    func reloadFromDefaults() {
+        due = nil
+        if let data = defaults.data(forKey: key),
+           let stored = try? JSONDecoder().decode([LiveTVReminder].self, from: data) {
+            reminders = stored.filter { $0.stop > now() }
+        } else {
+            reminders = []
+        }
+    }
+
     func isSet(accountID: String, streamID: Int, start: Date) -> Bool {
         let id = LiveTVReminder.id(accountID: accountID, streamID: streamID, start: start)
         return reminders.contains { $0.id == id }

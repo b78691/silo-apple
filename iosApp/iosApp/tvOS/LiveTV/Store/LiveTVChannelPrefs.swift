@@ -67,6 +67,13 @@ final class LiveTVChannelPrefs: @unchecked Sendable {
         if let data = try? JSONEncoder().encode(entries) { defaults.set(data, forKey: key) }
     }
 
+    /// Forgets what's kept in memory after a phone restore rewrote the suite.
+    func reloadFromDefaults() {
+        lock.lock(); defer { lock.unlock() }
+        cache = nil
+        order = []
+    }
+
     /// Forgets an account's channels (the account was removed).
     func removeAccount(_ accountID: String) {
         lock.lock(); defer { lock.unlock() }

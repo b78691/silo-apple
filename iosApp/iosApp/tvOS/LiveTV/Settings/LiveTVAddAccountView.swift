@@ -13,8 +13,10 @@ struct LiveTVAddAccountView: View {
     var isTopMenuFocused: Bool = false
     var onTopMenuFocusRequest: (() -> Void)?
     var onAdded: (LiveTVAccount) -> Void
+    /// Restore from iPhone finished (not offered when editing): Live TV reloads.
+    var onRestored: (() -> Void)? = nil
 
-    enum Field: Hashable { case name, server, username, password, add }
+    enum Field: Hashable { case name, server, username, password, add, restore }
 
     @State private var name = ""
     @State private var server = ""
@@ -22,6 +24,8 @@ struct LiveTVAddAccountView: View {
     @State private var password = ""
     @State private var isChecking = false
     @State private var error: String?
+    @State private var phoneRestore = false
+    @State private var phoneRestored = false
     @FocusState private var focus: Field?
 
     var body: some View {
@@ -80,6 +84,17 @@ struct LiveTVAddAccountView: View {
                     .focused($focus, equals: .add)
                     .disabled(isChecking)
 
+                    if editing == nil, onRestored != nil {
+                        Button { phoneRestore = true } label: {
+                            LiveTVPillLabel(systemImage: "iphone.and.arrow.forward",
+                                            title: LiveTVText.string("livetv.add.restore", "Restore from iPhone"),
+                                            height: 64, font: .liveTV(24, .semibold), horizontalPadding: 34)
+                        }
+                        .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.12), foreground: .white))
+                        .focused($focus, equals: .restore)
+                        .disabled(isChecking)
+                    }
+
                     if let error {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .font(.liveTV(21, .medium))
@@ -106,6 +121,14 @@ struct LiveTVAddAccountView: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
         .onExitCommand { onTopMenuFocusRequest?() }
+        .fullScreenCover(isPresented: $phoneRestore, onDismiss: {
+            if phoneRestored { phoneRestored = false; onRestored?() }
+        }) {
+            LiveTVPhoneBackupView(kind: .restore) { restored in
+                phoneRestored = restored
+                phoneRestore = false
+            }
+        }
         .onAppear {
             guard let editing, server.isEmpty else { return }
             name = editing.name
@@ -146,7 +169,7 @@ struct LiveTVAddAccountView: View {
                 case .name: focus = .server
                 case .server: focus = .username
                 case .username: focus = .password
-                case .password, .add: focus = .add
+                case .password, .add, .restore: focus = .add
                 }
             }
         }

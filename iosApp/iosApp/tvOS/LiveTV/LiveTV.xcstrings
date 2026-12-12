@@ -166,6 +166,17 @@
         }
       }
     },
+    "livetv.add.restore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore from iPhone"
+          }
+        }
+      }
+    },
     "livetv.add.saveFailed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2146,6 +2157,424 @@
         }
       }
     },
+    "livetv.phone.backupTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back up to iPhone"
+          }
+        }
+      }
+    },
+    "livetv.phone.close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "livetv.phone.confirmPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the password again"
+          }
+        }
+      }
+    },
+    "livetv.phone.confirmTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore this backup?"
+          }
+        }
+      }
+    },
+    "livetv.phone.continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        }
+      }
+    },
+    "livetv.phone.damaged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This backup file is damaged and can't be opened."
+          }
+        }
+      }
+    },
+    "livetv.phone.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "livetv.phone.encryptFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The backup couldn't be made. Try again."
+          }
+        }
+      }
+    },
+    "livetv.phone.encrypting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypting your backup…"
+          }
+        }
+      }
+    },
+    "livetv.phone.enterExplain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password you chose when you made this backup."
+          }
+        }
+      }
+    },
+    "livetv.phone.enterTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the backup's password"
+          }
+        }
+      }
+    },
+    "livetv.phone.expired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link has closed. Open this screen again for a new code."
+          }
+        }
+      }
+    },
+    "livetv.phone.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The transfer couldn't start. Try again."
+          }
+        }
+      }
+    },
+    "livetv.phone.mismatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The two passwords don't match."
+          }
+        }
+      }
+    },
+    "livetv.phone.newer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This backup was made by a newer version of Silo. Update Silo, then try again."
+          }
+        }
+      }
+    },
+    "livetv.phone.noAccounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No accounts"
+          }
+        }
+      }
+    },
+    "livetv.phone.noNetwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Apple TV isn't connected to a network."
+          }
+        }
+      }
+    },
+    "livetv.phone.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Backup"
+          }
+        }
+      }
+    },
+    "livetv.phone.opening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening the backup…"
+          }
+        }
+      }
+    },
+    "livetv.phone.passwordExplain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a password for this backup. The file is encrypted with it, so nobody can open it without the password. Keep it safe: a backup can't be restored without it."
+          }
+        }
+      }
+    },
+    "livetv.phone.passwordPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password (at least 8 characters)"
+          }
+        }
+      }
+    },
+    "livetv.phone.passwordShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password"
+          }
+        }
+      }
+    },
+    "livetv.phone.replaces" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This replaces everything in Live TV on this Apple TV."
+          }
+        }
+      }
+    },
+    "livetv.phone.restore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore"
+          }
+        }
+      }
+    },
+    "livetv.phone.restoreFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The backup couldn't be restored. Nothing was changed."
+          }
+        }
+      }
+    },
+    "livetv.phone.restoreTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore from iPhone"
+          }
+        }
+      }
+    },
+    "livetv.phone.restoredExplain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your accounts, favourites, groups and settings are back. Channels and the guide download again now."
+          }
+        }
+      }
+    },
+    "livetv.phone.restoredTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live TV is restored"
+          }
+        }
+      }
+    },
+    "livetv.phone.restoring" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restoring…"
+          }
+        }
+      }
+    },
+    "livetv.phone.scanBackup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point your iPhone's Camera at the code and open the link. Your iPhone must be on the same network as this Apple TV. Download the file and keep it in Files."
+          }
+        }
+      }
+    },
+    "livetv.phone.scanBackupTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan with your iPhone"
+          }
+        }
+      }
+    },
+    "livetv.phone.scanRestore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point your iPhone's Camera at the code and open the link, then choose your backup file. Your iPhone must be on the same network as this Apple TV."
+          }
+        }
+      }
+    },
+    "livetv.phone.sent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to your iPhone"
+          }
+        }
+      }
+    },
+    "livetv.phone.starting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting a code ready…"
+          }
+        }
+      }
+    },
+    "livetv.phone.tooShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use at least 8 characters."
+          }
+        }
+      }
+    },
+    "livetv.phone.waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for your iPhone…"
+          }
+        }
+      }
+    },
+    "livetv.phone.waitingFile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the backup file…"
+          }
+        }
+      }
+    },
+    "livetv.phone.wrongPassword" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That password isn't right."
+          }
+        }
+      }
+    },
     "livetv.pin.enter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3803,6 +4232,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parental Controls"
+          }
+        }
+      }
+    },
+    "livetv.settings.phoneBackup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back up to iPhone"
+          }
+        }
+      }
+    },
+    "livetv.settings.phoneBackupSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A password-protected file for your phone. It restores on any install of Silo, even one signed with a new certificate"
+          }
+        }
+      }
+    },
+    "livetv.settings.phoneRestore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore from iPhone"
+          }
+        }
+      }
+    },
+    "livetv.settings.phoneRestoreSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replaces Live TV on this Apple TV with a backup from your phone"
           }
         }
       }

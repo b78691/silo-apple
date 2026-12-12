@@ -363,6 +363,12 @@ final class LiveTVFormatMemory: @unchecked Sendable {
         return loaded
     }
 
+    /// Forgets what's kept in memory after a phone restore rewrote the suite.
+    func reloadFromDefaults() {
+        lock.lock(); defer { lock.unlock() }
+        cache = nil
+    }
+
     func format(accountID: String, streamID: Int) -> (video: String?, audio: String?) {
         lock.lock(); defer { lock.unlock() }
         let entry = all()["\(accountID)#\(streamID)"] ?? []

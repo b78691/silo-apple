@@ -81,6 +81,12 @@ final class SportsCenter {
         if hideScores != settings.sportsHideScores { hideScores = settings.sportsHideScores }
     }
 
+    /// Reads every sports choice again after a phone restore rewrote the suite.
+    func reloadFromDefaults() {
+        reloadPreferences()
+        favourites = settings.sportsFavourites
+    }
+
     /// Whether the viewer entered their own TheSportsDB key.
     var hasOwnSportsDBKey: Bool { settings.sportsDBKey != nil }
 

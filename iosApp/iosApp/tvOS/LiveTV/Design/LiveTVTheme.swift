@@ -26,6 +26,14 @@ final class LiveTVTheme: @unchecked Sendable {
         genreColours = settings?.genreColours ?? .bar
     }
 
+    /// Reads the colours again after a phone restore rewrote the suite.
+    func reloadFromDefaults() {
+        guard let settings else { return }
+        background = settings.guideBackground
+        selection = settings.guideSelection
+        genreColours = settings.genreColours
+    }
+
     /// Back to Silo's own look.
     func reset() {
         background = .silo
