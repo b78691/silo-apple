@@ -36,7 +36,7 @@ enum LiveTVChannelEditAction {
 /// sets the number the guide shows and the number pad tunes to, swapping
 /// with any channel that had it. In Recent the card can take it out of Recent
 /// or clear the list.
-struct LiveTVChannelEditor: View {
+struct LiveTVChannelCard: View {
     let request: LiveTVChannelEditorRequest
     var isFavourite: Bool
     var canMultiview: Bool
@@ -550,7 +550,7 @@ struct LiveTVChannelEditing: ViewModifier {
             changed = false
             if let action { onAction(action.0, action.1) }
         }) { request in
-            LiveTVChannelEditor(request: request, isFavourite: request.channel.map(isFavourite) ?? false,
+            LiveTVChannelCard(request: request, isFavourite: request.channel.map(isFavourite) ?? false,
                                 canMultiview: canMultiview,
                                 onAction: { action, channel in
                                     pending = (action, channel)
