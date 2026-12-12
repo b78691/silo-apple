@@ -86,7 +86,7 @@ struct LiveTVCategoryOrderView: View {
                     .font(.liveTV(18, .semibold).monospacedDigit())
                     .opacity(0.55)
                     .frame(width: 44, alignment: .leading)
-                Text(category.name).font(.liveTV(22, isMoving ? .semibold : .medium)).lineLimit(1)
+                Text(LiveTVAccountStore.shared.displayName(of: category)).font(.liveTV(22, isMoving ? .semibold : .medium)).lineLimit(1)
                 Spacer()
                 Text(verbatim: "\(category.channelCount)").font(.liveTV(18)).opacity(0.55)
             }
@@ -104,7 +104,7 @@ struct LiveTVCategoryOrderView: View {
             default: break
             }
         }
-        .accessibilityLabel(Text(verbatim: "\(index + 1). \(category.name)"))
+        .accessibilityLabel(Text(verbatim: "\(index + 1). \(LiveTVAccountStore.shared.displayName(of: category))"))
         .accessibilityHint(Text(isMoving ? LiveTVText.string("livetv.order.dropHint", "Select to drop")
                                 : LiveTVText.string("livetv.order.pickHint", "Select to move")))
     }

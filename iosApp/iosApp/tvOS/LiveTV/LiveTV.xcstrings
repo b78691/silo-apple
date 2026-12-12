@@ -276,6 +276,138 @@
         }
       }
     },
+    "livetv.catedit.bottom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to Bottom"
+          }
+        }
+      }
+    },
+    "livetv.catedit.down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Down One"
+          }
+        }
+      }
+    },
+    "livetv.catedit.rename" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename"
+          }
+        }
+      }
+    },
+    "livetv.catedit.renameSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show your own name in the guide"
+          }
+        }
+      }
+    },
+    "livetv.catedit.reorder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reorder"
+          }
+        }
+      }
+    },
+    "livetv.catedit.reorderSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to the top, the bottom, or one step at a time"
+          }
+        }
+      }
+    },
+    "livetv.catedit.saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every move is saved as you go."
+          }
+        }
+      }
+    },
+    "livetv.catedit.top" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to Top"
+          }
+        }
+      }
+    },
+    "livetv.catedit.up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up One"
+          }
+        }
+      }
+    },
+    "livetv.catedit.useProvider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Provider's Name"
+          }
+        }
+      }
+    },
+    "livetv.catedit.yourGroup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your group"
+          }
+        }
+      }
+    },
+    "livetv.catedit.yourOrder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YOUR ORDER"
+          }
+        }
+      }
+    },
     "livetv.customGuide.invalid" : {
       "extractionState" : "manual",
       "localizations" : {

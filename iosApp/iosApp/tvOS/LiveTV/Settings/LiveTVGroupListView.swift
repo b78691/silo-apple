@@ -31,7 +31,7 @@ struct LiveTVGroupListView: View {
                             let on = isOn(category)
                             Button { toggle(category) } label: {
                                 HStack {
-                                    Text(category.name).font(.liveTV(22, .medium)).lineLimit(1)
+                                    Text(LiveTVAccountStore.shared.displayName(of: category)).font(.liveTV(22, .medium)).lineLimit(1)
                                     Text(verbatim: "\(category.channelCount)").font(.liveTV(18)).opacity(0.55)
                                     Spacer()
                                     LiveTVSwitch(isOn: on)

@@ -46,6 +46,10 @@ struct LiveTVGuideView: View {
     @State private var pinCategory: LiveTVGuideCategory?
     /// The programme Select was held on: its menu is open.
     @State private var held: HeldProgramme?
+    /// The category Select was held on: Reorder / Rename is open.
+    @State private var editingCategory: LiveTVGuideCategory?
+    /// A locked category held: the PIN comes first.
+    @State private var pinForEdit: LiveTVGuideCategory?
     /// A short confirmation at the bottom ("Added to Favourites").
     @State private var notice: String?
     @State private var noticeTask: Task<Void, Never>?
@@ -170,6 +174,37 @@ struct LiveTVGuideView: View {
         return true
     }
 
+    /// Holding Select on one of the sidebar's own groups (a provider's
+    /// category or one of yours) opens Reorder / Rename.
+    private var heldCategory: LiveTVGuideCategory? {
+        guard case .category(let id) = focus, !isGrid, !isCovered, !isTopMenuFocused, scenePhase == .active,
+              editingCategory == nil, pinForEdit == nil, pinCategory == nil, !showMore, !showSearch,
+              let category = model.categories.first(where: { $0.id == id })
+        else { return nil }
+        switch category.kind {
+        case .provider, .custom: return category
+        case .favourites, .recent, .all: return nil
+        }
+    }
+
+    private func openHold() {
+        if let category = heldCategory {
+            if category.isLocked { pinForEdit = category } else { editingCategory = category }
+        } else {
+            openHeldMenu()
+        }
+    }
+
+    /// Back from Reorder / Rename: the sidebar shows the new order and
+    /// names, and focus is on the category again.
+    private func categoryEditClosed(_ category: LiveTVGuideCategory, changed: Bool) {
+        editingCategory = nil
+        Task {
+            if changed { await model.reload() }
+            moveFocus(to: .category(category.id))
+        }
+    }
+
     /// The menu for the focused programme (or the empty row's channel).
     private func openHeldMenu() {
         guard case .cell(let id) = focus,
@@ -206,7 +241,7 @@ struct LiveTVGuideView: View {
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
-            LiveTVSelectHoldCatcher(isActive: holdOpensMenu, onHold: openHeldMenu)
+            LiveTVSelectHoldCatcher(isActive: holdOpensMenu || heldCategory != nil, onHold: openHold)
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
         }
@@ -239,6 +274,9 @@ struct LiveTVGuideView: View {
             guard let request, !isTopMenuFocused else { return }
             moveFocus(to: request.target)
         }
+        .modifier(LiveTVCategoryEditing(accountID: model.source.accountID, categories: model.categories,
+                                        editing: $editingCategory, pinForEdit: $pinForEdit,
+                                        onClosed: categoryEditClosed))
         .fullScreenCover(item: $pinCategory) { category in
             LiveTVPINView(mode: .verify) { unlocked in
                 pinCategory = nil

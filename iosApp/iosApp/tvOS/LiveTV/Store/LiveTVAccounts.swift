@@ -33,6 +33,7 @@ final class LiveTVAccountStore: @unchecked Sendable {
         static func channelNames(_ id: String) -> String { "livetv.channelNames.\(id)" }
         static func customGroups(_ id: String) -> String { "livetv.customGroups.\(id)" }
         static func customGuideURL(_ id: String) -> String { "livetv.customGuideURL.\(id)" }
+        static func categoryNames(_ id: String) -> String { "livetv.categoryNames.\(id)" }
     }
 
     /// Channels kept in Recent, newest first.
@@ -126,6 +127,7 @@ final class LiveTVAccountStore: @unchecked Sendable {
         defaults.removeObject(forKey: Key.channelNames(accountID))
         defaults.removeObject(forKey: Key.customGroups(accountID))
         defaults.removeObject(forKey: Key.customGuideURL(accountID))
+        defaults.removeObject(forKey: Key.categoryNames(accountID))
         LiveTVChannelPrefs.shared.removeAccount(accountID)
         defaults.removeObject(forKey: LiveTVSettings.lastChannelKey(accountID))
         if defaults.string(forKey: Key.activeAccount) == accountID {
@@ -260,6 +262,35 @@ final class LiveTVAccountStore: @unchecked Sendable {
 
     func setLockedCategories(_ ids: Set<String>, accountID: String) {
         defaults.set(ids.sorted(), forKey: Key.lockedCategories(accountID))
+    }
+
+    /// The user's names for the provider's categories, by category id.
+    func categoryNames(_ accountID: String) -> [String: String] {
+        defaults.dictionary(forKey: Key.categoryNames(accountID)) as? [String: String] ?? [:]
+    }
+
+    /// The category's name as the guide shows it: the user's, else the provider's.
+    func displayName(of category: LiveTVCategory) -> String {
+        categoryNames(category.accountID)[category.id] ?? category.name
+    }
+
+    /// Renames a category; an empty name restores the provider's.
+    func setCategoryName(_ name: String?, categoryID: String, accountID: String) {
+        var stored = categoryNames(accountID)
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        stored[categoryID] = trimmed.isEmpty ? nil : String(trimmed.prefix(60))
+        if stored.isEmpty { defaults.removeObject(forKey: Key.categoryNames(accountID)) }
+        else { defaults.set(stored, forKey: Key.categoryNames(accountID)) }
+    }
+
+    /// Renames one of the user's own groups (an empty name keeps the old one).
+    func renameCustomGroup(_ groupID: String, to name: String, accountID: String) {
+        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !trimmed.isEmpty else { return }
+        var groups = customGroups(accountID)
+        guard let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
+        groups[index].name = trimmed
+        setCustomGroups(groups, accountID: accountID)
     }
 
     /// The user's category order (category ids), empty for the provider's.

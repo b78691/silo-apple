@@ -119,7 +119,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         for category in provider where !hidden.contains(category.id) {
             let isLocked = locked.contains(category.id)
             if isLocked && settings.hideLockedGroups { continue }
-            result.append(LiveTVGuideCategory(kind: .provider(category.id), name: category.name,
+            result.append(LiveTVGuideCategory(kind: .provider(category.id), name: accounts.displayName(of: category),
                                               count: counts[category.id] ?? 0, isLocked: isLocked))
         }
         return result

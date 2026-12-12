@@ -54,6 +54,8 @@ struct LiveTVCategoriesSidebar: View, Equatable {
     private func row(_ category: LiveTVGuideCategory) -> some View {
         let isSelected = model.selectedCategoryID == category.id
         return Button {
+            // Letting go of a held Select opens Reorder / Rename, never the group as well.
+            guard !LiveTVSelectHoldCatcher.justHeld() else { return }
             if category.isLocked { onLocked(category); return }
             if isSelected {
                 model.enterGrid()
