@@ -12,16 +12,20 @@ import SwiftUI
 ///
 /// Place it in a `PhoneDetailPageSurface` that keeps the side safe area: the
 /// split reads those insets, and the single column extends back under them.
-struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View, PaneContent: View>: View {
+struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View, PaneContent: View, DuoLandscape: View>: View {
     let scrollState: PhoneDetailScrollState
     /// The single-column page.
     @ViewBuilder let column: () -> Column
-    /// The artwork spread behind the split page.
+    /// The artwork spread behind the split page and Duo landscape canvas.
     @ViewBuilder let paneArtwork: () -> PaneArtwork
     /// The title, facts, actions, and playback selectors for the sidebar.
     @ViewBuilder let paneSidebar: () -> PaneSidebar
     /// Everything else, for the content pane beside the sidebar.
     @ViewBuilder let paneContent: () -> PaneContent
+    /// The full-bleed canvas for the flat open iPhone Duo in landscape,
+    /// whose controls sit in iOS's trailing vertical toolbar. A page without
+    /// one keeps the split there.
+    let duoLandscape: (() -> DuoLandscape)?
 
     /// The page's size and side insets. A single column reads only the
     /// insets, so while neither the old nor the new size could split, a
@@ -29,16 +33,32 @@ struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View,
     /// over several passes as the detail is presented, and each store would
     /// rebuild the whole page.
     @State private var page = PageGeometry()
+    #if os(iOS)
+    @State private var activeFold: ActiveFoldDivision?
+    @Environment(\.siloVerticalToolbarEdge) private var verticalToolbarEdge
+    #endif
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         Group {
+            #if os(iOS)
+            if let activeFold, activeFold.orientation == .horizontal {
+                tabletopSplit(activeFold)
+            } else if usesDuoLandscapeCanvas {
+                duoLandscapePage
+            } else if PhoneDetailHeroLayout.usesSplitLayout(pageSize: page.size, verticalSizeClass: verticalSizeClass) {
+                split
+            } else {
+                singleColumn
+            }
+            #else
             if PhoneDetailHeroLayout.usesSplitLayout(pageSize: page.size, verticalSizeClass: verticalSizeClass) {
                 split
             } else {
                 singleColumn
             }
+            #endif
         }
         .onGeometryChange(for: PageGeometry.self) { proxy in
             PageGeometry(
@@ -52,6 +72,16 @@ struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View,
                 page = geometry
             }
         }
+        #if os(iOS)
+        .onGeometryChange(for: ActiveFoldDivision?.self) { proxy in
+            ActiveFoldDivision.from(proxy)
+        } action: { fold in
+            if fold != activeFold {
+                activeFold = fold
+            }
+        }
+        .preference(key: DetailUsesDuoLandscapeCanvasKey.self, value: usesDuoLandscapeCanvas)
+        #endif
     }
 
     /// Whether a page this size splits in any size class.
@@ -92,17 +122,239 @@ struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View,
             trailing: page.trailingInset
         ))
     }
+
+    private var hasVerticalEdgeBar: Bool {
+        verticalToolbarEdge != nil || statusColumn != nil
+    }
+
+    /// The one place that decides the open Duo landscape canvas; the detail
+    /// screen reads it through `DetailUsesDuoLandscapeCanvasKey`.
+    private var usesDuoLandscapeCanvas: Bool {
+        duoLandscape != nil && PhoneDetailHeroLayout.usesDuoLandscapeCanvas(
+            isPhoneIdiom: PhoneDetailHeroLayout.isPhoneIdiom,
+            pageSize: page.size,
+            verticalSizeClass: verticalSizeClass,
+            hasVerticalEdgeBar: hasVerticalEdgeBar,
+            activeFold: activeFold
+        )
+    }
+
+    @ViewBuilder
+    private var duoLandscapePage: some View {
+        if let duoLandscape {
+            PhoneDetailDuoLandscapePage(
+                page: page,
+                scrollState: scrollState,
+                paneArtwork: paneArtwork,
+                content: duoLandscape
+            )
+            .environment(\.statusColumn, statusColumn)
+        }
+    }
     #endif
 
     private var split: some View {
+        #if os(iOS)
+        PhoneDetailSplitPage(
+            page: page,
+            activeVerticalFold: activeFold?.orientation == .vertical ? activeFold : nil,
+            paneArtwork: paneArtwork,
+            paneSidebar: paneSidebar,
+            paneContent: paneContent
+        )
+        #else
         PhoneDetailSplitPage(
             page: page,
             paneArtwork: paneArtwork,
             paneSidebar: paneSidebar,
             paneContent: paneContent
         )
+        #endif
+    }
+
+    #if os(iOS)
+    /// Half-folded Tabletop detail layout: hero artwork fills the upper pane
+    /// cleanly above the horizontal hinge, while interactive actions, metadata,
+    /// overview, episodes, and credits scroll in the lower pane below the hinge.
+    private func tabletopSplit(_ fold: ActiveFoldDivision) -> some View {
+        let topHeight = max(0, (fold.frame.minY - ActiveFoldDivision.clearance).rounded(.down))
+        let hingeGap = (fold.frame.height + ActiveFoldDivision.clearance * 2).rounded(.up)
+        return VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                paneArtwork()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: topHeight)
+                    .clipped()
+                LinearGradient(
+                    colors: [.clear, Color.black.opacity(0.65)],
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: topHeight)
+
+            Color.clear
+                .frame(height: hingeGap)
+                .accessibilityHidden(true)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 24) {
+                    paneSidebar()
+                        .padding(.horizontal, SiloTheme.safePadding)
+                    paneContent()
+                }
+                .padding(.top, SiloTheme.padding)
+                .padding(.bottom, 40)
+            }
+            .coordinateSpace(name: PhoneDetailScrollCoordinateSpace.name)
+            .detailScrollDismissal()
+            .phoneDetailScrollTracking(scrollState)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .ignoresSafeArea(edges: .top)
+    }
+    #endif
+}
+
+extension PhoneDetailPageLayout {
+    init(
+        scrollState: PhoneDetailScrollState,
+        @ViewBuilder column: @escaping () -> Column,
+        @ViewBuilder paneArtwork: @escaping () -> PaneArtwork,
+        @ViewBuilder paneSidebar: @escaping () -> PaneSidebar,
+        @ViewBuilder paneContent: @escaping () -> PaneContent,
+        @ViewBuilder duoLandscape: @escaping () -> DuoLandscape
+    ) {
+        self.scrollState = scrollState
+        self.column = column
+        self.paneArtwork = paneArtwork
+        self.paneSidebar = paneSidebar
+        self.paneContent = paneContent
+        self.duoLandscape = duoLandscape
     }
 }
+
+extension PhoneDetailPageLayout where DuoLandscape == EmptyView {
+    /// A page without the open Duo canvas.
+    init(
+        scrollState: PhoneDetailScrollState,
+        @ViewBuilder column: @escaping () -> Column,
+        @ViewBuilder paneArtwork: @escaping () -> PaneArtwork,
+        @ViewBuilder paneSidebar: @escaping () -> PaneSidebar,
+        @ViewBuilder paneContent: @escaping () -> PaneContent
+    ) {
+        self.scrollState = scrollState
+        self.column = column
+        self.paneArtwork = paneArtwork
+        self.paneSidebar = paneSidebar
+        self.paneContent = paneContent
+        duoLandscape = nil
+    }
+}
+
+#if os(iOS)
+/// An active physical hinge division crossing a detail view, in the view's
+/// local coordinate space. Ensures split panes (Book) and tabletop hero/actions
+/// (Tabletop) stay completely clear of the fold crease even when window
+/// dimensions stay identical.
+struct ActiveFoldDivision: Equatable {
+    enum Orientation: Equatable {
+        case vertical
+        case horizontal
+    }
+
+    let orientation: Orientation
+    let frame: CGRect
+
+    static let clearance: CGFloat = 12
+    static let minimumPaneDimension: CGFloat = 200
+
+    init?(containerSize: CGSize, foldFrame: CGRect, isActive: Bool) {
+        guard isActive, containerSize.width > 0, containerSize.height > 0 else { return nil }
+        if foldFrame.height > foldFrame.width,
+           foldFrame.minY <= 1, foldFrame.maxY >= containerSize.height - 1 {
+            let leadingSpace = foldFrame.minX - Self.clearance
+            let trailingSpace = containerSize.width - foldFrame.maxX - Self.clearance
+            guard leadingSpace >= Self.minimumPaneDimension,
+                  trailingSpace >= Self.minimumPaneDimension else { return nil }
+            self.orientation = .vertical
+            self.frame = foldFrame
+        } else if foldFrame.width > foldFrame.height,
+                  foldFrame.minX <= 1, foldFrame.maxX >= containerSize.width - 1 {
+            let topSpace = foldFrame.minY - Self.clearance
+            let bottomSpace = containerSize.height - foldFrame.maxY - Self.clearance
+            guard topSpace >= Self.minimumPaneDimension,
+                  bottomSpace >= Self.minimumPaneDimension else { return nil }
+            self.orientation = .horizontal
+            self.frame = foldFrame
+        } else {
+            return nil
+        }
+    }
+
+    func bookSidebarWidth(defaultWidth: CGFloat, margin: CGFloat) -> CGFloat {
+        let maxClearWidth = (frame.minX - margin * 2 - Self.clearance).rounded(.down)
+        return max(0, min(defaultWidth, maxClearWidth))
+    }
+
+    func bookFoldGap(sidebarWidth: CGFloat, margin: CGFloat) -> CGFloat {
+        let sidebarOuterMaxX = sidebarWidth + margin * 2
+        return max(0, (frame.maxX + Self.clearance - sidebarOuterMaxX).rounded(.up))
+    }
+
+    static func from(_ proxy: GeometryProxy) -> ActiveFoldDivision? {
+        #if canImport(SwiftUICore, _version: 8.0.85)
+        if #available(iOS 27.1, *) {
+            return proxy.reservedRegions(kind: .division).lazy.compactMap { region in
+                ActiveFoldDivision(
+                    containerSize: proxy.size,
+                    foldFrame: region.frame,
+                    isActive: region.isActive
+                )
+            }.first
+        }
+        #endif
+        return nil
+    }
+}
+
+/// Shared fold-aware split chrome decision used by both `PhoneDetailPageLayout`
+/// and `ItemDetailView` so tabletop folds disable split sidebar chrome and book
+/// folds propagate the exact narrowed sidebar width to `PhoneDetailTopChrome`.
+struct PhoneDetailSplitChromeMetrics: Equatable {
+    let isSplitSidebar: Bool
+    let sidebarWidth: CGFloat
+
+    static func resolve(
+        pageSize: CGSize,
+        verticalSizeClass: UserInterfaceSizeClass?,
+        activeFold: ActiveFoldDivision?
+    ) -> PhoneDetailSplitChromeMetrics {
+        if activeFold?.orientation == .horizontal {
+            return PhoneDetailSplitChromeMetrics(isSplitSidebar: false, sidebarWidth: 0)
+        }
+        guard PhoneDetailHeroLayout.usesSplitLayout(
+            pageSize: pageSize,
+            verticalSizeClass: verticalSizeClass
+        ) else {
+            return PhoneDetailSplitChromeMetrics(isSplitSidebar: false, sidebarWidth: 0)
+        }
+        let defaultWidth = PhoneDetailHeroLayout.splitSidebarWidth(forPageWidth: pageSize.width)
+        let resolvedWidth: CGFloat
+        if let activeFold, activeFold.orientation == .vertical {
+            resolvedWidth = activeFold.bookSidebarWidth(
+                defaultWidth: defaultWidth,
+                margin: PhoneDetailHeroLayout.splitSidebarMargin
+            )
+        } else {
+            resolvedWidth = defaultWidth
+        }
+        return PhoneDetailSplitChromeMetrics(isSplitSidebar: true, sidebarWidth: resolvedWidth)
+    }
+}
+#endif
 
 /// The page every iPhone, iPad and Mac title detail draws, for movies, series
 /// and audiobooks alike: the artwork surface, `PhoneDetailPageLayout`'s
@@ -138,11 +390,13 @@ struct PhoneDetailPage<Hero: View, SidebarExtras: View, BelowOverview: View, Bel
             fallbackBackdropURL: fallbackBackdropURL
         ) {
             PhoneDetailPageLayout(scrollState: scrollState) {
-                VStack(alignment: .leading, spacing: horizontalSizeClass == .regular ? 16 : 32) {
-                    hero(nil)
-                    PhoneDetailBelowFold { belowFold() }
+                PhoneDetailDuoPoseReader { pose in
+                    VStack(alignment: .leading, spacing: (horizontalSizeClass == .regular || pose != .other) ? 16 : 32) {
+                        hero(nil)
+                        PhoneDetailBelowFold { belowFold() }
+                    }
+                    .padding(.bottom, 40)
                 }
-                .padding(.bottom, 40)
             } paneArtwork: {
                 hero(.artwork)
             } paneSidebar: {
@@ -157,6 +411,13 @@ struct PhoneDetailPage<Hero: View, SidebarExtras: View, BelowOverview: View, Bel
                         belowOverview()
                     }
                     .padding(.horizontal, SiloTheme.safePadding)
+                    belowFold()
+                }
+                .padding(.bottom, 40)
+            } duoLandscape: {
+                VStack(alignment: .leading, spacing: 14) {
+                    hero(.duoCanvas)
+                        .padding(.horizontal, SiloTheme.safePadding)
                     belowFold()
                 }
                 .padding(.bottom, 40)
@@ -201,6 +462,9 @@ struct PhoneDetailDuoPoseReader<Content: View>: View {
 /// it reads does not rebuild a single-column page as the area settles.
 private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneContent: View>: View {
     let page: PageGeometry
+    #if os(iOS)
+    let activeVerticalFold: ActiveFoldDivision?
+    #endif
     let paneArtwork: () -> PaneArtwork
     let paneSidebar: () -> PaneSidebar
     let paneContent: () -> PaneContent
@@ -211,13 +475,13 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
     /// The sidebar panel's height, read only where `centersSidebar`.
     @State private var sidebarHeight: CGFloat = 0
     @Environment(\.detailPageTopSafeArea) private var topSafeArea
-    #if os(iOS)
-    @Environment(\.systemStatusBand) private var systemStatusBand
-    #endif
 
-    /// Clears the floating Close and Remote buttons, which sit 9pt below the
-    /// top edge and are 44pt tall. The content pane scrolls beneath this inset
-    /// rather than under the buttons, so it needs no backing strip.
+    /// Clears the floating Close and Remote buttons inside the top of the
+    /// sidebar so the title logo never overlaps them on short or scrolled panes.
+    static var sidebarTopInset: CGFloat {
+        PhoneDetailHeroLayout.splitSidebarButtonInset + SiloTheme.topBarIconHitSize + 8
+    }
+    /// Clears the floating Close and Remote buttons on the right content pane.
     static var contentPaneTopInset: CGFloat { 9 + SiloTheme.topBarIconHitSize + 12 }
     /// Room left below the lead section when it pulls the sections up.
     static var contentPaneBottomInset: CGFloat { 20 }
@@ -231,22 +495,6 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
         PhoneDetailHeroLayout.isPhoneIdiom
     }
 
-    /// On the open iPhone Duo the time and connection status stand in the
-    /// content pane's top corner, under the artwork's top shade, so a pane
-    /// that starts at the top (beside a cover) starts below them instead, as
-    /// the pane beside a backdrop does. Zero elsewhere.
-    private var coverContentTopBesideStatus: CGFloat {
-        #if os(iOS)
-        guard let systemStatusBand else { return 0 }
-        return max(
-            (topSafeArea + Self.contentPaneTopInset).rounded(.up),
-            (systemStatusBand.statusFrame.maxY + SiloTheme.padding).rounded(.up)
-        )
-        #else
-        return 0
-        #endif
-    }
-
     var body: some View {
         let artworkHeight = page.artworkHeight
         // The sections begin where the artwork starts fading out, or higher
@@ -258,7 +506,7 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
         let paneTop = (topSafeArea + Self.contentPaneTopInset).rounded(.up)
         let coverContentTop = max(
             (topSafeArea + PhoneDetailHeroLayout.splitSidebarMargin + 10).rounded(.up),
-            coverContentTopBesideStatus
+            paneTop
         )
         // Align to whole points so the top padding moves by whole pixels at
         // every display scale instead of oscillating against subpixel-rounded
@@ -266,17 +514,39 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
         let contentTop = sidebarOwnsCover
             ? coverContentTop
             : max(paneTop, min(fadeTop, leadTop).rounded(.down))
+        let resolvedSidebarWidth: CGFloat = {
+            #if os(iOS)
+            if let activeVerticalFold {
+                return activeVerticalFold.bookSidebarWidth(
+                    defaultWidth: page.sidebarWidth,
+                    margin: PhoneDetailHeroLayout.splitSidebarMargin
+                )
+            }
+            #endif
+            return page.sidebarWidth
+        }()
+        let bookGap: CGFloat = {
+            #if os(iOS)
+            if let activeVerticalFold {
+                return activeVerticalFold.bookFoldGap(
+                    sidebarWidth: resolvedSidebarWidth,
+                    margin: PhoneDetailHeroLayout.splitSidebarMargin
+                )
+            }
+            #endif
+            return 0
+        }()
         return HStack(alignment: .top, spacing: 0) {
             ScrollView(.vertical, showsIndicators: false) {
                 paneSidebar()
                     .padding(.horizontal, 18)
                     .frame(
                         minHeight: Self.centersSidebar
-                            ? max(sidebarHeight - Self.contentPaneTopInset - Self.sidebarBottomInset, 0)
+                            ? max(sidebarHeight - Self.sidebarTopInset - Self.sidebarBottomInset, 0)
                             : nil
                     )
-                    // Clears Close + Remote, which sit 10pt inside the top of the sidebar.
-                    .padding(.top, Self.contentPaneTopInset)
+                    // Clears Close + Remote inside the top corners of the sidebar.
+                    .padding(.top, Self.sidebarTopInset)
                     .padding(.bottom, Self.sidebarBottomInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -288,12 +558,17 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
             }
             .onPreferenceChange(SplitSidebarOwnsCoverKey.self) { sidebarOwnsCover = $0 }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(width: page.sidebarWidth)
-            .clipShape(.rect(cornerRadius: 32, style: .continuous))
-            .siloGlass(in: .rect(cornerRadius: 32, style: .continuous), tint: .black.opacity(0.32))
+            .frame(width: resolvedSidebarWidth)
+            .modifier(SplitSidebarGlassSurface())
             .padding(.horizontal, PhoneDetailHeroLayout.splitSidebarMargin)
             .padding(.bottom, PhoneDetailHeroLayout.splitSidebarMargin)
             .padding(.top, topSafeArea + PhoneDetailHeroLayout.splitSidebarMargin)
+
+            if bookGap > 0 {
+                Color.clear
+                    .frame(width: bookGap)
+                    .accessibilityHidden(true)
+            }
 
             ScrollView(.vertical, showsIndicators: false) {
                 paneContent()
@@ -339,6 +614,183 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
             .environment(\.detailSplitCoverSlot, paneTop...max(paneTop, contentTop - 24))
             .offset(x: -page.leadingInset)
         }
+    }
+}
+
+#if os(iOS)
+/// The flat open iPhone Duo's landscape detail page: the artwork across the
+/// window with its top ~40% left open, the hero anchored low, and the first
+/// section (episodes or cast) peeking at the bottom edge. The page's controls
+/// sit in iOS's trailing vertical toolbar.
+private struct PhoneDetailDuoLandscapePage<PaneArtwork: View, Content: View>: View {
+    let page: PageGeometry
+    let scrollState: PhoneDetailScrollState
+    let paneArtwork: () -> PaneArtwork
+    let content: () -> Content
+
+    @State private var contentScroll = ContentPaneScroll()
+    @State private var sidebarOwnsCover = false
+    @Environment(\.detailPageTopSafeArea) private var topSafeArea
+
+    private static var leadingGutter: CGFloat { 10 }
+
+    var body: some View {
+        let artworkHeight = max(
+            min(page.windowWidth * 9 / 16, page.size.height * 0.92),
+            page.size.height * 0.80
+        )
+        let deepStageTop = max(
+            topSafeArea + 28,
+            (page.size.height * 0.36).rounded(.down)
+        )
+        let coverTop = max(topSafeArea + 28, 36)
+        let contentTop = sidebarOwnsCover ? coverTop : deepStageTop
+
+        ScrollView(.vertical, showsIndicators: false) {
+            content()
+                .padding(.top, contentTop)
+                .padding(.leading, Self.leadingGutter)
+        }
+        .environment(\.duoDetailScrollState, scrollState)
+        .onPreferenceChange(SplitSidebarOwnsCoverKey.self) { sidebarOwnsCover = $0 }
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
+        } action: { _, offset in
+            contentScroll.update(offset: offset, fadeDistance: max(contentTop + 120, 240))
+        }
+        .coordinateSpace(name: PhoneDetailScrollCoordinateSpace.name)
+        .scrollClipDisabled()
+        .detailScrollDismissal()
+        .phoneDetailScrollTracking(scrollState)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Rails keep clear of the leading edge while bleeding softly underneath
+        // the translucent trailing vertical bar.
+        .mask(alignment: .leading) {
+            Rectangle().padding(.trailing, -page.trailingInset)
+        }
+        .background(alignment: .topLeading) {
+            DuoLandscapeArtwork(
+                scroll: contentScroll,
+                size: CGSize(width: page.windowWidth, height: artworkHeight),
+                isCoverWash: sidebarOwnsCover,
+                artwork: paneArtwork
+            )
+            .offset(x: -page.leadingInset)
+        }
+    }
+}
+
+/// Full-bleed widescreen backdrop behind `PhoneDetailDuoLandscapePage` with a
+/// lower-focused protective scrim so the upper backdrop stays open and bright
+/// while hero typography and peeking lower rails stay readable.
+private struct DuoLandscapeArtwork<Artwork: View>: View {
+    let scroll: ContentPaneScroll
+    let size: CGSize
+    let isCoverWash: Bool
+    let artwork: () -> Artwork
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let progress = scroll.progress
+        artwork()
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .overlay {
+                if !isCoverWash {
+                    // Gentle leading scrim protects the left-aligned title and
+                    // synopsis without darkening the upper backdrop sky/faces.
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.46), location: 0),
+                            .init(color: .black.opacity(0.20), location: 0.36),
+                            .init(color: .clear, location: 0.62),
+                            .init(color: .black.opacity(0.14), location: 1),
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .mask {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0),
+                                .init(color: .black.opacity(0.35), location: 0.28),
+                                .init(color: .black, location: 0.56),
+                                .init(color: .black, location: 1),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                }
+            }
+            .overlay {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.10), location: 0),
+                        .init(color: .clear, location: 0.24),
+                        .init(color: .black.opacity(0.10), location: 0.42),
+                        .init(color: .black.opacity(0.64), location: 0.62),
+                        .init(color: .black.opacity(0.92), location: 0.80),
+                        .init(color: .black, location: 0.94),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .blur(radius: reduceTransparency ? 0 : 28 * progress)
+            .overlay(Color.black.opacity((reduceTransparency ? 0.72 : 0.48) * progress))
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.78),
+                        .init(color: .black.opacity(0.55), location: 0.90),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+#endif
+
+/// Clips and applies Liquid Glass to the split detail sidebar with corners
+/// concentric to the display bezel on iOS 26+ (so the outer edge gap stays
+/// equidistant around both straight edges and curved corners on iPhone Duo),
+/// keeping the 32pt fallback on iPad and earlier OS releases.
+private struct SplitSidebarGlassSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            let shape = ConcentricRectangle(
+                corners: .concentric(minimum: .fixed(PhoneDetailHeroLayout.splitSidebarMinimumCornerRadius)),
+                isUniform: true
+            )
+            content
+                .clipShape(shape)
+                .siloGlass(in: shape, tint: .black.opacity(0.32))
+        } else {
+            let shape = RoundedRectangle(
+                cornerRadius: PhoneDetailHeroLayout.splitSidebarCornerRadius,
+                style: .continuous
+            )
+            content
+                .clipShape(shape)
+                .siloGlass(in: shape, tint: .black.opacity(0.32))
+        }
+        #else
+        let shape = RoundedRectangle(
+            cornerRadius: PhoneDetailHeroLayout.splitSidebarMinimumCornerRadius,
+            style: .continuous
+        )
+        content
+            .clipShape(shape)
+            .siloGlass(in: shape, tint: .black.opacity(0.32))
+        #endif
     }
 }
 
@@ -649,6 +1101,11 @@ extension EnvironmentValues {
     /// portrait. False everywhere else.
     @Entry var detailUsesCenteredColumn = false
 
+    /// Set by the detail screen while its page shows the open iPhone Duo
+    /// landscape canvas (`DetailUsesDuoLandscapeCanvasKey`), so the content
+    /// views put their controls in the toolbar rail.
+    @Entry var detailUsesDuoLandscapeCanvas = false
+
     #if os(macOS)
     /// The detail page's height in the window, set by `PhoneDetailPageSurface`.
     /// Zero until measured.
@@ -731,4 +1188,17 @@ private struct PageGeometry: Equatable {
         PhoneDetailHeroLayout.splitSidebarWidth(forPageWidth: size.width)
     }
 }
+
+#if os(iOS)
+/// Whether a `PhoneDetailPageLayout` below shows the open iPhone Duo
+/// landscape canvas. The layout decides it; the detail screen reads it to
+/// move Close, Remote and the page's actions into the toolbar rail.
+struct DetailUsesDuoLandscapeCanvasKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+#endif
 #endif

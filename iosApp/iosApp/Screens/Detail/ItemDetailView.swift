@@ -143,6 +143,13 @@ struct PhoneDetailTopChrome: View {
     /// Close and Remote paired inside the top of the leading glass sidebar
     /// instead of stranding Remote across the backdrop on the far trailing edge.
     var pairsTrailingInSplitSidebar: Bool = false
+    /// Leaves Remote out of the native toolbar because the page's open Duo
+    /// landscape rail (`DetailDuoToolbarRail`) carries it, grouped with Rate
+    /// and More.
+    var omitsTrailingToolbarItem: Bool = false
+    /// Resolved split sidebar width (accounting for active book-posture vertical
+    /// folds). When nil, falls back to `PhoneDetailHeroLayout.splitSidebarWidth`.
+    var splitSidebarWidth: CGFloat? = nil
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -155,7 +162,7 @@ struct PhoneDetailTopChrome: View {
     @Environment(\.layoutDirection) private var layoutDirection
     #if os(iOS)
     @State private var statusColumn: StatusColumnLayout?
-    @Environment(\.systemStatusBand) private var systemStatusBand
+    @Environment(\.siloVerticalToolbarEdge) private var verticalToolbarEdge
     #endif
 
     /// Follows the hero's own compact/expanded choice, so the soft edge and
@@ -194,7 +201,7 @@ struct PhoneDetailTopChrome: View {
                 timing: scrollGlass,
                 scrollState: scrollState,
                 topInset: cornerInset == nil ? buttonsTopInset : 9,
-                horizontalInset: max(96, scrollTitleInsetBesideStatus)
+                horizontalInset: 96
             )
 
             if pairsTrailingInSplitSidebar {
@@ -215,8 +222,8 @@ struct PhoneDetailTopChrome: View {
 
                         trailingButton
                     }
-                    .padding(.horizontal, 10)
-                    .frame(width: PhoneDetailHeroLayout.splitSidebarWidth(forPageWidth: layoutWidth))
+                    .padding(.horizontal, PhoneDetailHeroLayout.splitSidebarButtonInset)
+                    .frame(width: splitSidebarWidth ?? PhoneDetailHeroLayout.splitSidebarWidth(forPageWidth: layoutWidth))
                     .padding(.leading, PhoneDetailHeroLayout.splitSidebarMargin)
                     .padding(.top, cornerInset ?? PhoneDetailHeroLayout.splitCloseButtonInset)
 
@@ -224,7 +231,7 @@ struct PhoneDetailTopChrome: View {
                 }
             } else {
                 HStack {
-                    if let leadingSystemName, !usesStatusColumnNavigation {
+                    if let leadingSystemName, !usesNativeBarNavigation {
                         Button(action: onLeadingTap) {
                             controlIcon(
                                 systemName: leadingSystemName,
@@ -237,13 +244,11 @@ struct PhoneDetailTopChrome: View {
 
                     Spacer(minLength: 20)
 
-                    if !isBesideStatusColumn {
+                    if !usesNativeBarNavigation {
                         trailingButton
                     }
                 }
                 .padding(.horizontal, cornerInset ?? 18)
-                // The time is on the physical right in both layout directions.
-                .padding(layoutDirection == .rightToLeft ? .leading : .trailing, trailingInsetBesideStatus)
                 .padding(.top, buttonsTopInset)
             }
         }
@@ -266,22 +271,27 @@ struct PhoneDetailTopChrome: View {
         } action: { column in
             statusColumn = column
         }
-        // The page hides the navigation bar so its artwork reaches the top.
-        // On the folded iPhone Duo the bar runs down the status column
-        // beside the artwork and pairs Close/Back with Remote cleanly at the
-        // top of the column instead of stranding Remote at the bottom.
-        .toolbar(usesStatusColumnNavigation ? .visible : .hidden, for: .navigationBar)
+        // Use the native transparent navigation bar whenever a vertical edge
+        // bar is active (Closed Duo) or on regular×regular single-column
+        // presentations (Open Duo Portrait, iPad Portrait) so Close, nested
+        // Back, and Remote sit in system-managed Liquid Glass chrome clear of
+        // the clock and vertical bar. Regular compact iPhone keeps its floating
+        // hero controls and split pages pair Close + Remote in their glass card.
+        .toolbar(usesNativeBarNavigation ? .visible : .hidden, for: .navigationBar)
         .toolbar {
-            if usesStatusColumnNavigation {
+            if usesNativeBarNavigation {
                 if leadingSystemName == "xmark" {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(action: onLeadingTap) {
-                            Image(systemName: "xmark")
+                            Label(
+                                leadingAccessibilityLabel ?? AppLanguage.string(.rowPageClose, locale: locale),
+                                systemImage: "xmark"
+                            )
                         }
                         .accessibilityLabel(leadingAccessibilityLabel ?? AppLanguage.string(.rowPageClose, locale: locale))
                     }
                 }
-                if trailingSystemName != nil {
+                if trailingSystemName != nil, !omitsTrailingToolbarItem {
                     ToolbarItem(placement: .primaryAction) {
                         statusColumnToolbarTrailingButton
                     }
@@ -292,56 +302,25 @@ struct PhoneDetailTopChrome: View {
         .zIndex(20)
     }
 
-    /// The open iPhone Duo's status band, when the buttons float across the
-    /// top of a page that reaches the top of the window: not paired in a
-    /// split page's sidebar, and not in a sheet, which starts below the time.
-    private var floatingStatusBand: SystemStatusBand? {
-        guard !pairsTrailingInSplitSidebar, topSafeAreaInset > 0 else { return nil }
-        return systemStatusBand
-    }
-
-    /// The buttons' distance below the top safe area. On the open iPhone Duo
-    /// they move up into the row beside the time, which the window's
-    /// status-bar-height inset would otherwise leave empty above them.
     private var buttonsTopInset: CGFloat {
-        if let cornerInset { return cornerInset }
-        guard let band = floatingStatusBand else { return 9 }
-        return band.rowTop - topSafeAreaInset
+        cornerInset ?? 9
     }
 
-    /// Extra trailing room that ends Remote left of the open Duo's time.
-    ///
-    /// Measured from the window's width, which the floating row spans, not
-    /// from this view's own: the inset widens the row and the scroll title,
-    /// so a width that included them grew without bound when the window
-    /// changed size under an open page (unfolding the Duo).
-    private var trailingInsetBesideStatus: CGFloat {
-        guard let band = floatingStatusBand else { return 0 }
-        return band.trailingInset(forEdgeAt: band.windowWidth - (cornerInset ?? 18))
+    private var usesNativeBarNavigation: Bool {
+        #if os(iOS)
+        guard !pairsTrailingInSplitSidebar else { return false }
+        if isBesideStatusColumn { return true }
+        return horizontalSizeClass == .regular && verticalSizeClass == .regular
+        #else
+        false
+        #endif
     }
 
-    /// Keeps the centred scroll title clear of Remote when it sits beside
-    /// the open Duo's time; zero elsewhere.
-    private var scrollTitleInsetBesideStatus: CGFloat {
-        let trailing = trailingInsetBesideStatus
-        guard trailing > 0 else { return 0 }
-        return (cornerInset ?? 18) + trailing + SiloTheme.topBarIconHitSize + 12
-    }
-
-    /// On the folded iPhone Duo, Close and Back go at the top of the status
-    /// column as system bar buttons, where Apple places a page's primary
-    /// navigation and where row pages and pushed pages already show theirs.
-    /// The system keeps them clear of the time and any Live Activity. The
-    /// open Duo's split page keeps its own button in the sidebar.
-    private var usesStatusColumnNavigation: Bool {
-        isBesideStatusColumn && horizontalSizeClass == .compact
-    }
-
-    /// Beside the iPhone Duo's status column no soft edge runs across the
+    /// Beside the iPhone Duo's vertical bar edge no soft edge runs across the
     /// top: it would end at the column in a hard edge.
     private var isBesideStatusColumn: Bool {
         #if os(iOS)
-        statusColumn != nil
+        verticalToolbarEdge != nil || statusColumn != nil
         #else
         false
         #endif
@@ -369,18 +348,12 @@ struct PhoneDetailTopChrome: View {
     #if os(iOS)
     @ViewBuilder
     private var statusColumnToolbarTrailingButton: some View {
-        if let trailingSystemName, let trailingEngagedMenu {
-            Menu {
-                trailingEngagedMenu
-            } label: {
-                Image(systemName: trailingSystemName)
-            }
-            .siloControlEngagedAccessibility(trailingEngagedMenu.controller)
-        } else if let trailingSystemName, let onTrailingTap {
-            Button(action: onTrailingTap) {
-                Image(systemName: trailingSystemName)
-            }
-            .accessibilityLabel(Text(.detailRemoteControl))
+        if let trailingSystemName, trailingEngagedMenu != nil || onTrailingTap != nil {
+            DetailRemoteToolbarButton(control: DetailRemoteControl(
+                systemName: trailingSystemName,
+                engagedMenu: trailingEngagedMenu,
+                onTap: onTrailingTap ?? {}
+            ))
         }
     }
     #endif
@@ -526,6 +499,43 @@ private func phoneDetailSmoothProgress(
     let progress = min(max((value - range.lowerBound) / (range.upperBound - range.lowerBound), 0), 1)
     return progress * progress * (3 - (2 * progress))
 }
+
+/// The detail page's Remote control in a native toolbar: the glyph, the
+/// engaged TV's menu, or what a tap does with no TV engaged.
+struct DetailRemoteControl {
+    let systemName: String
+    let engagedMenu: SiloControlEngagedMenuItems?
+    let onTap: () -> Void
+
+    var isEngaged: Bool { engagedMenu != nil }
+}
+
+extension EnvironmentValues {
+    /// Set on the open Duo landscape canvas, so the page's toolbar rail
+    /// carries Remote next to Rate and More.
+    @Entry var detailDuoRemoteControl: DetailRemoteControl? = nil
+}
+
+/// Remote as a native toolbar item: the engaged TV's menu, else a button.
+struct DetailRemoteToolbarButton: View {
+    let control: DetailRemoteControl
+
+    var body: some View {
+        if let engagedMenu = control.engagedMenu {
+            Menu {
+                engagedMenu
+            } label: {
+                Label(.detailRemoteControl, systemImage: control.systemName)
+            }
+            .siloControlEngagedAccessibility(engagedMenu.controller)
+        } else {
+            Button(action: control.onTap) {
+                Label(.detailRemoteControl, systemImage: control.systemName)
+            }
+            .accessibilityLabel(Text(.detailRemoteControl))
+        }
+    }
+}
 #endif
 
 #if !os(tvOS)
@@ -667,6 +677,13 @@ private struct ItemDetailPhoneContent: View {
     @State private var ratingController = PhoneRatingController()
     /// Whether a movie or series page lays out as a split; see `supportsScrollGlassChrome`.
     @State private var isSplitPage = false
+    #if os(iOS)
+    /// The page shows the open iPhone Duo landscape canvas, as its layout
+    /// reports; its controls move into the toolbar rail.
+    @State private var isDuoLandscapeCanvas = false
+    /// Resolved sidebar width for split chrome (accounts for active book folds).
+    @State private var splitSidebarWidth: CGFloat?
+    #endif
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.locale) private var locale
     #if os(iOS)
@@ -709,6 +726,10 @@ private struct ItemDetailPhoneContent: View {
                 ErrorView(state: error, onRetry: { Task { await viewModel.loadDetail(contentId: contentId) } })
             } else if let detail = viewModel.detail {
                 content(for: detail)
+                    #if os(iOS)
+                    .environment(\.detailUsesDuoLandscapeCanvas, isDuoLandscapeCanvas)
+                    .environment(\.detailDuoRemoteControl, isDuoLandscapeCanvas ? remoteControl : nil)
+                    #endif
                     #if DEBUG
                     .onAppear { DetailLoadTrace.mark(.contentAppear) }
                     #endif
@@ -716,6 +737,14 @@ private struct ItemDetailPhoneContent: View {
                 Color.clear
             }
         }
+        #if os(iOS)
+        // Read on the Group, so the error and loading states, which have no
+        // page layout, put it back to false.
+        .onPreferenceChange(DetailUsesDuoLandscapeCanvasKey.self) { isDuoLandscapeCanvas = $0 }
+        // A rating draft opened in one layout's control is settled before the
+        // other layout's control replaces it.
+        .onChange(of: isDuoLandscapeCanvas) { _, _ in ratingController.commit() }
+        #endif
         #if os(macOS)
         // The Mac's pages share one charcoal canvas, so a loading detail
         // page must not flash black. The page shows its own title, and the
@@ -919,10 +948,20 @@ private struct ItemDetailPhoneContent: View {
         .overlay(alignment: .top) {
             detailTopControls
         }
-        .onGeometryChange(for: Bool.self) { proxy in
-            PhoneDetailHeroLayout.usesSplitLayout(pageSize: proxy.size, verticalSizeClass: verticalSizeClass)
-        } action: { isSplit in
-            isSplitPage = isSplit
+        .onGeometryChange(for: PhoneDetailSplitChromeMetrics.self) { proxy in
+            PhoneDetailSplitChromeMetrics.resolve(
+                pageSize: proxy.size,
+                verticalSizeClass: verticalSizeClass,
+                activeFold: ActiveFoldDivision.from(proxy)
+            )
+        } action: { metrics in
+            if isSplitPage != metrics.isSplitSidebar {
+                isSplitPage = metrics.isSplitSidebar
+            }
+            let resolvedWidth: CGFloat? = metrics.isSplitSidebar ? metrics.sidebarWidth : nil
+            if splitSidebarWidth != resolvedWidth {
+                splitSidebarWidth = resolvedWidth
+            }
         }
         .onGeometryChange(for: StatusColumnLayout?.self) { proxy in
             StatusColumnLayout(safeArea: proxy.safeAreaInsets)
@@ -966,6 +1005,8 @@ private struct ItemDetailPhoneContent: View {
     private var detailTopControls: some View {
         let showsClose = onClose != nil
         let showsBack = !showsClose && !router.itemDetailPath.isEmpty
+        // The open Duo canvas puts Close and Remote in iOS's vertical toolbar.
+        let pairsInSidebar = isSplitPage && !isDuoLandscapeCanvas
 
         return PhoneDetailTopChrome(
             title: scrollTitle,
@@ -987,8 +1028,20 @@ private struct ItemDetailPhoneContent: View {
                 : "appletvremote.gen4",
             onTrailingTap: handleRemoteControlTap,
             trailingEngagedMenu: engagedRemoteMenu,
-            cornerInset: isSplitPage ? PhoneDetailHeroLayout.splitCloseButtonInset : nil,
-            pairsTrailingInSplitSidebar: isSplitPage
+            cornerInset: pairsInSidebar ? PhoneDetailHeroLayout.splitCloseButtonInset : nil,
+            pairsTrailingInSplitSidebar: pairsInSidebar,
+            omitsTrailingToolbarItem: isDuoLandscapeCanvas,
+            splitSidebarWidth: splitSidebarWidth
+        )
+    }
+
+    private var remoteControl: DetailRemoteControl {
+        DetailRemoteControl(
+            systemName: siloControl.remotePlaybackEngaged
+                ? "appletvremote.gen4.fill"
+                : "appletvremote.gen4",
+            engagedMenu: engagedRemoteMenu,
+            onTap: handleRemoteControlTap
         )
     }
 
@@ -1018,9 +1071,9 @@ private struct ItemDetailPhoneContent: View {
     private var supportsScrollGlassChrome: Bool {
         guard let detail = viewModel.detail else { return false }
         if SiloMediaType.isMovieLibrary(detail.type) || SiloMediaType.isSeries(detail.type) {
-            return !isSplitPage
+            return !isSplitPage && !isDuoLandscapeCanvas
         }
-        return detail.isAudiobook
+        return detail.isAudiobook && !isDuoLandscapeCanvas
     }
 
     /// With no TV engaged, movie and episode leaves cast the visible item,

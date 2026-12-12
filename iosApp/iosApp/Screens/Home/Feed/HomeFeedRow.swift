@@ -54,7 +54,7 @@ struct HomeFeedRow: View {
     private static func usesStills(_ section: ResolvedSection) -> Bool {
         guard !isAudiobookRow(section) else { return false }
         if HomeFeed.isResume(section) { return true }
-        return section.sectionType.lowercased().contains("next")
+        return section.isNextUpSection
             && section.items.contains { $0.type.lowercased() == "episode" }
     }
 
@@ -185,11 +185,7 @@ struct HomeFeedRow: View {
             .phoneMediaRailBounds()
             .mouseDragScrolling()
         }
-        #if os(iOS)
-        .statusColumnRailBleed(gutter: HomeFeedMetrics.gutter)
-        #else
         .contentMargins(.horizontal, HomeFeedMetrics.gutter, for: .scrollContent)
-        #endif
         .scrollClipDisabled()
     }
 
