@@ -65,7 +65,6 @@ jobs:
         id: merge
         env:
           FORCE: ${{ inputs.force || false }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -80,21 +79,11 @@ jobs:
           if git merge-base --is-ancestor upstream/main HEAD; then
             echo "Upstream has nothing new (upstream/main ${upstream:0:8} is already in livetv)."
             echo "sha=$before" >> "$GITHUB_OUTPUT"
-            # An earlier night may have merged upstream without releasing it
-            # (no IPA, or the release step failed). If the latest release
-            # doesn't contain upstream/main yet, build and release it now.
-            changed=$FORCE
-            latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)
-            git fetch --tags --quiet origin || true
-            if [ -z "$latest" ] || ! git rev-parse -q --verify "refs/tags/$latest" >/dev/null \
-               || ! git merge-base --is-ancestor upstream/main "refs/tags/$latest"; then
-              echo "Upstream ${upstream:0:8} is merged but not released yet (latest release: ${latest:-none}); building and releasing it."
-              changed=true
-              { echo "## Upstream sync"; echo "Nothing new upstream, but the last merge was never released: releasing it now."; } >> "$GITHUB_STEP_SUMMARY"
-            else
-              { echo "## Upstream sync"; echo "Nothing new upstream."; } >> "$GITHUB_STEP_SUMMARY"
-            fi
-            echo "changed=$changed" >> "$GITHUB_OUTPUT"
+            # Nothing new upstream today: no build, no release (unless forced
+            # by hand). Anything an earlier night merged but didn't release
+            # goes into the changelog of the next release.
+            echo "changed=$FORCE" >> "$GITHUB_OUTPUT"
+            { echo "## Upstream sync"; echo "Nothing new upstream."; } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -267,7 +256,7 @@ jobs:
               echo "- The IPA **was released** anyway; only the parts marked failure above need a look."
             else
               echo "- A failed merge pushed nothing: \`livetv\` is unchanged and the last release is still current."
-              echo "- A merge that was pushed but not released is released by the next nightly run."
+              echo "- If the merge was pushed but not released, its changes go into the next release (the next night upstream has something new), or run this workflow by hand with force."
             fi
             echo "- Ask Claude to \"sync upstream\" in the Live TV project: it merges by hand following AGENTS.md (upstream wins on its own code, the hooks are re-applied) and builds."
           } >> "$GITHUB_STEP_SUMMARY"
