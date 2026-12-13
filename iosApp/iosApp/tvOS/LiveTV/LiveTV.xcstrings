@@ -4148,6 +4148,17 @@
         }
       }
     },
+    "livetv.problem.stuck" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The picture stopped and never started again. If every channel does this, restart the Apple TV."
+          }
+        }
+      }
+    },
     "livetv.problem.unreachable" : {
       "extractionState" : "manual",
       "localizations" : {

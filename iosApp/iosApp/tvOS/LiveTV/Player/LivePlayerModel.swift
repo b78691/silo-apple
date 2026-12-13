@@ -227,6 +227,7 @@ final class LivePlayerModel {
         if samples.count > 60 { samples.removeFirst(samples.count - 60) }
         if let programme, playheadTime >= programme.stop { Task { await loadListings() } }
         clearHealthWarningIfSettled()
+        checkStuckBuffering()
         if let sleepAt, now >= sleepAt {
             self.sleepAt = nil
             sleepChoice = 0
@@ -335,6 +336,8 @@ final class LivePlayerModel {
     /// 2 s, 8 s, 30 s backoff still ends; anything else starts afresh.
     private func loadCurrent(isReconnect: Bool = false) {
         guard let engine, !isStopped else { return }
+        bufferingSince = nil
+        if !isReconnect { stuckReloads = 0 }
         loadTask?.cancel()
         reconnectTask?.cancel()
         watchdogTask?.cancel()
@@ -428,6 +431,50 @@ final class LivePlayerModel {
     private var isCatchUp: Bool {
         if case .catchUp = mode { return true }
         return false
+    }
+
+    // MARK: Stuck after the picture started
+
+    /// A live channel that had its picture and has been buffering (or the
+    /// engine reconnecting) this long without playing again is stuck. The
+    /// first-picture watchdog only covers a load that never showed anything;
+    /// without this, a stream that started and then stopped moving buffered
+    /// for ever, on every channel when the cause was the Apple TV itself.
+    static let stuckBufferingTimeout: TimeInterval = 20
+    @ObservationIgnored private var bufferingSince: Date?
+    /// Fresh connections already tried for a stall on this channel.
+    @ObservationIgnored private var stuckReloads = 0
+    /// When the last one was: a stall long after it gets a fresh reopen too.
+    @ObservationIgnored private var lastStuckReload: Date = .distantPast
+
+    /// Called every tick: the first stall reopens the stream; a second one is
+    /// a failure, explained on the player (the diagnosis tells the provider's
+    /// side from the app's or the Apple TV's).
+    private func checkStuckBuffering() {
+        guard case .live = mode, hadPicture, !isStopped, phase == .buffering || phase == .reconnecting else {
+            bufferingSince = nil
+            return
+        }
+        let at = clock()
+        guard let since = bufferingSince else {
+            bufferingSince = at
+            return
+        }
+        guard at.timeIntervalSince(since) >= Self.stuckBufferingTimeout else { return }
+        bufferingSince = nil
+        if at.timeIntervalSince(lastStuckReload) > 120 { stuckReloads = 0 }
+        if stuckReloads == 0 {
+            stuckReloads += 1
+            lastStuckReload = at
+            reconnects += 1
+            Self.logger.error("Live playback stuck buffering; reopening the stream")
+            loadCurrent(isReconnect: true)
+        } else {
+            Self.logger.error("Live playback stuck buffering again; giving up")
+            handleFailure(token: loadToken, engineMessage: LiveTVText.string(
+                "livetv.problem.stuck",
+                "The picture stopped and never started again. If every channel does this, restart the Apple TV."))
+        }
     }
 
     private func startWatchdog(token: UUID) {
