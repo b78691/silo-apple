@@ -205,8 +205,10 @@ struct LivePlaybackMenu: View {
 
     /// "English · AAC Stereo", "Dolby Digital+ 5.1", "TrueHD Atmos".
     static func audioLabel(_ t: TrackInfo) -> String {
-        let codec = t.codec.lowercased() == "truehd" && AetherObjectAudioPolicy.isAvailable && LiveTVSettings.shared.trueHDAtmos
-            ? "TrueHD Atmos" : LivePlayerModel.codecName(t.codec).capitalized
+        let objectAudio = AetherObjectAudioPolicy.isAvailable && LiveTVSettings.shared.trueHDAtmos
+        let codec = objectAudio && t.codec.lowercased() == "truehd" ? "TrueHD Atmos"
+            : objectAudio && t.isDTSX ? "DTS:X"
+            : LivePlayerModel.codecName(t.codec).capitalized
         let layout: String
         switch t.channels {
         case 1: layout = "Mono"

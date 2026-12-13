@@ -873,10 +873,10 @@ struct LiveTVSettingsView: View {
                 Row(id: "audio", label: t("livetv.settings.preferredAudio", "Preferred audio"),
                     kind: .value(Self.languageName(s.preferredAudioLanguage)) { choice = .audioLanguage(s) }),
             ]
-            // Shown only when the build can render TrueHD Atmos at all.
+            // Shown only when the build can render TrueHD Atmos or DTS:X at all.
             if AetherObjectAudioPolicy.isAvailable {
-                picture.append(Row(id: "truehd", label: t("livetv.settings.trueHD", "TrueHD Atmos"),
-                                   sub: t("livetv.settings.trueHDSub", "Heights for Dolby TrueHD when a channel carries it"),
+                picture.append(Row(id: "truehd", label: t("livetv.settings.trueHD", "TrueHD Atmos & DTS:X"),
+                                   sub: t("livetv.settings.trueHDSub", "Heights for Dolby TrueHD and DTS:X when a channel carries them"),
                                    kind: .toggle(s.trueHDAtmos) { s.trueHDAtmos = $0 }))
             }
             return [

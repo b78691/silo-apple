@@ -13,6 +13,12 @@ final class LiveTVTrueHDTests: XCTestCase {
         XCTAssertTrue(AetherObjectAudioPolicy.isAvailable, "Silo's Playback › TrueHD Atmos row is shown when this is true")
     }
 
+    /// The `DTSXObjectAudio` trait is built in too, so the same setting renders
+    /// DTS:X heights to APAC on VOD and Live TV.
+    func testDTSXObjectAudioIsBuiltIn() {
+        XCTAssertTrue(AetherEngine.OptionalComponent.dtsxObjectAudio.isBuiltIn)
+    }
+
     func testLiveTVRequestsAPACWhenEnabled() {
         XCTAssertEqual(AetherObjectAudioPolicy.rendering(enabled: true), .apac(.l714))
         XCTAssertEqual(AetherObjectAudioPolicy.rendering(enabled: false), .off)

@@ -76,7 +76,7 @@ with upstream, not at build time, and not at runtime. When in doubt, leave VOD a
   keys to `Localizable.xcstrings` or Silo's asset catalogs.
 - Edits to existing upstream files are allowed only as small hooks, and every new hook needs the owner's
   approval first. Approved hooks: the Live TV tab in `tvOS/Navigation/TVTopMenuBar.swift` and
-  `TVMainTabView.swift`, the `traits: [TrueHDObjectAudio]` line in `iosApp/project.yml`, and this section
+  `TVMainTabView.swift`, the `traits: [TrueHDObjectAudio, DTSXObjectAudio]` line in `iosApp/project.yml`, and this section
   of `AGENTS.md`.
 - Every hook: as few lines as possible, each an **added** line (never a modified upstream line), tagged
   `LIVETV-HOOK`, and listed in `LiveTV-Design/UPSTREAM_TOUCHPOINTS.md` with how to re-apply it.

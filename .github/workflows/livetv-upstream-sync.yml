@@ -132,7 +132,7 @@ jobs:
             echo "::error::After the merge the fork differs from upstream outside Live TV in: $drift. Nothing was pushed."
             exit 1
           fi
-          grep -q "traits: \[TrueHDObjectAudio\]" iosApp/project.yml || { echo "::error::The TrueHD hook is missing from project.yml"; exit 1; }
+          grep -q "traits: \[TrueHDObjectAudio, DTSXObjectAudio\]" iosApp/project.yml || { echo "::error::The TrueHD / DTS:X hook is missing from project.yml"; exit 1; }
           hooks=$(git grep -c "LIVETV-HOOK" -- iosApp/iosApp/tvOS/Navigation | awk -F: '{s+=$2} END {print s}')
           [ "$hooks" -ge 9 ] || { echo "::error::Only $hooks tab hooks left in tvOS/Navigation (expected 9)"; exit 1; }
 

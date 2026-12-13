@@ -41,7 +41,7 @@ keep passing unchanged.
 
 | # | File | Next to | Why | Re-apply if upstream moves it |
 |---|---|---|---|---|
-| 10 | `iosApp/project.yml` | `packages: › AetherEngine`, after `revision:` | `traits: [TrueHDObjectAudio]` builds AetherEngine with LibTrueHD, so `AetherObjectAudioPolicy.isAvailable` is true: Silo's hidden Playback › TrueHD Atmos row appears and Live TV can request APAC. The pinned revision is unchanged. | Keep the line under whichever package entry points at AetherEngine. |
+| 10 | `iosApp/project.yml` | `packages: › AetherEngine`, after `revision:` | `traits: [TrueHDObjectAudio, DTSXObjectAudio]` builds AetherEngine with LibTrueHD and its DTS:X decoder (FFmpeg dca heights, no extra package), so `AetherObjectAudioPolicy.isAvailable` is true: Silo's hidden Playback › TrueHD Atmos row appears, VOD and Live TV request APAC for TrueHD Atmos and DTS:X heights. The pinned revision is unchanged. | Keep the line under whichever package entry points at AetherEngine. |
 
 Notes:
 

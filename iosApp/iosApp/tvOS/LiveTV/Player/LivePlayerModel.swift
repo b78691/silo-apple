@@ -716,6 +716,9 @@ final class LivePlayerModel {
         if track.codec.lowercased().contains("truehd"), engine.loadedOptionsObjectAudioActive {
             return "TRUEHD ATMOS"
         }
+        if track.isDTSX, engine.loadedOptionsObjectAudioActive {
+            return "DTS:X"
+        }
         let codec = Self.codecName(track.codec)
         let layout: String
         switch track.channels {
@@ -1092,7 +1095,7 @@ final class LivePlayerModel {
 }
 
 private extension AetherEngine {
-    /// Whether this session renders object audio (TrueHD Atmos as APAC).
+    /// Whether this session renders object audio (TrueHD Atmos or DTS:X heights as APAC).
     var loadedOptionsObjectAudioActive: Bool {
         audioDelivery == .decoded && AetherObjectAudioPolicy.isAvailable && LiveTVSettings.shared.trueHDAtmos
     }

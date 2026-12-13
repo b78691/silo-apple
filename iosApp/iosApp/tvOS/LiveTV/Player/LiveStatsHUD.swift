@@ -311,9 +311,10 @@ struct LiveStatsSnapshot {
         colour = [range, engine.sourceVideoStreamFormat?.colorPrimariesLabel].compactMap { $0 }.joined(separator: " · ")
         if let decoder = engine.activeVideoDecoder { self.decoder = decoder }
         if let index = engine.activeAudioTrackIndex, let track = engine.audioTracks.first(where: { $0.id == index }) {
-            let objectAudio = track.codec.lowercased() == "truehd" && AetherObjectAudioPolicy.isAvailable
+            let isTrueHD = track.codec.lowercased() == "truehd"
+            let objectAudio = (isTrueHD || track.isDTSX) && AetherObjectAudioPolicy.isAvailable
                 && LiveTVSettings.shared.trueHDAtmos
-            audioCodec = objectAudio ? "TrueHD Atmos" : LivePlayerModel.codecName(track.codec)
+            audioCodec = objectAudio ? (isTrueHD ? "TrueHD Atmos" : "DTS:X") : LivePlayerModel.codecName(track.codec)
             audioChannels = track.channelLayout ?? (track.channels > 0 ? "\(track.channels) ch" : "–")
             if track.sampleRate > 0 { sampleRate = "\(track.sampleRate / 1000) kHz" }
             if track.bitrate > 0 { audioBitrate = "\(track.bitrate / 1000) kbps" }

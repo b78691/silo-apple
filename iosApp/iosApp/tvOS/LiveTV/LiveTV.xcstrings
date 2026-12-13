@@ -6035,7 +6035,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TrueHD Atmos"
+            "value" : "TrueHD Atmos & DTS:X"
           }
         }
       }
@@ -6046,7 +6046,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Heights for Dolby TrueHD when a channel carries it"
+            "value" : "Heights for Dolby TrueHD and DTS:X when a channel carries them"
           }
         }
       }
