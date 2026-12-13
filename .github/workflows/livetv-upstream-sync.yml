@@ -65,6 +65,7 @@ jobs:
         id: merge
         env:
           FORCE: ${{ inputs.force || false }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -79,8 +80,21 @@ jobs:
           if git merge-base --is-ancestor upstream/main HEAD; then
             echo "Upstream has nothing new (upstream/main ${upstream:0:8} is already in livetv)."
             echo "sha=$before" >> "$GITHUB_OUTPUT"
-            echo "changed=$FORCE" >> "$GITHUB_OUTPUT"
-            { echo "## Upstream sync"; echo "Nothing new upstream."; } >> "$GITHUB_STEP_SUMMARY"
+            # An earlier night may have merged upstream without releasing it
+            # (no IPA, or the release step failed). If the latest release
+            # doesn't contain upstream/main yet, build and release it now.
+            changed=$FORCE
+            latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)
+            git fetch --tags --quiet origin || true
+            if [ -z "$latest" ] || ! git rev-parse -q --verify "refs/tags/$latest" >/dev/null \
+               || ! git merge-base --is-ancestor upstream/main "refs/tags/$latest"; then
+              echo "Upstream ${upstream:0:8} is merged but not released yet (latest release: ${latest:-none}); building and releasing it."
+              changed=true
+              { echo "## Upstream sync"; echo "Nothing new upstream, but the last merge was never released: releasing it now."; } >> "$GITHUB_STEP_SUMMARY"
+            else
+              { echo "## Upstream sync"; echo "Nothing new upstream."; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "changed=$changed" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -160,7 +174,10 @@ jobs:
   release:
     name: Publish the IPA on Releases
     needs: [sync, build]
-    if: needs.sync.outputs.changed == 'true' && needs.build.result == 'success'
+    # Not gated on the build job's overall result: a failed test job or a
+    # failed fallback runner must never hold back an IPA that did build.
+    # The release step fails only if no runner produced an IPA at all.
+    if: ${{ !cancelled() && needs.sync.result == 'success' && needs.sync.outputs.changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -172,6 +189,7 @@ jobs:
           fetch-depth: 0
 
       - name: Download the IPA
+        continue-on-error: true
         uses: actions/download-artifact@v5
         with:
           pattern: SiloTV-LiveTV-unsigned-ipa-*
@@ -182,6 +200,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.sync.outputs.sha }}
           UPSTREAM: ${{ needs.sync.outputs.upstream }}
+          BUILD_RESULT: ${{ needs.build.result }}
         run: |
           set -euo pipefail
           # The xcode-27 build first; the macos-26 one if that runner wasn't available.
@@ -190,18 +209,24 @@ jobs:
             f="ipa/SiloTV-LiveTV-unsigned-ipa-$runner/SiloTV-LiveTV-unsigned.ipa"
             if [ -f "$f" ]; then ipa="$f"; echo "IPA from $runner"; break; fi
           done
-          [ -n "$ipa" ] || { echo "::error::No IPA artifact"; ls -R ipa; exit 1; }
+          [ -n "$ipa" ] || { echo "::error::No runner produced an IPA, nothing to release"; ls -R ipa 2>/dev/null || true; exit 1; }
           cp "$ipa" SiloTV-LiveTV-unsigned.ipa
 
           date=$(TZ=Europe/London date +%Y-%m-%d)
           tag="livetv-$(TZ=Europe/London date +%Y.%m.%d)-${SHA:0:7}"
           git fetch --tags --quiet origin || true
+          # A re-run on the same day and commit gets its own tag.
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then tag="$tag-r$GITHUB_RUN_ID"; fi
           previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName -q '.[0].tagName' || true)
           {
             echo "Silo for Apple TV with Live TV, built from \`livetv\` at \`${SHA:0:7}\` (upstream \`${UPSTREAM:0:7}\`)."
             echo
             echo "Unsigned IPA: re-sign it with your sideloading tool, as before."
             echo
+            if [ "$BUILD_RESULT" != "success" ]; then
+              echo "> Note: part of the nightly build did not pass (tests or a fallback runner), but this IPA built successfully. [Run details]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+              echo
+            fi
             if [ -n "$previous" ] && git rev-parse -q --verify "refs/tags/$previous" >/dev/null; then
               echo "### Upstream changes since $previous"
               git log --first-parent --no-merges --format='- %s' "$previous..$UPSTREAM" -- . 2>/dev/null | head -60 || true
@@ -238,6 +263,11 @@ jobs:
             echo "## The nightly upstream sync failed"
             echo
             echo "- Merge: **${{ needs.sync.result }}**, build and tests: **${{ needs.build.result }}**, release: **${{ needs.release.result }}**."
-            echo "- A failed merge pushed nothing: \`livetv\` is unchanged and the last release is still current."
+            if [ "${{ needs.release.result }}" = "success" ]; then
+              echo "- The IPA **was released** anyway; only the parts marked failure above need a look."
+            else
+              echo "- A failed merge pushed nothing: \`livetv\` is unchanged and the last release is still current."
+              echo "- A merge that was pushed but not released is released by the next nightly run."
+            fi
             echo "- Ask Claude to \"sync upstream\" in the Live TV project: it merges by hand following AGENTS.md (upstream wins on its own code, the hooks are re-applied) and builds."
           } >> "$GITHUB_STEP_SUMMARY"
