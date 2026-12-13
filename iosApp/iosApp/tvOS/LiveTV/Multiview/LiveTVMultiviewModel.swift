@@ -4,6 +4,7 @@ import AVFoundation
 import Combine
 import Foundation
 import Observation
+import UIKit
 import os
 
 /// The live address of a channel: its account's credentials and the
@@ -109,8 +110,35 @@ final class LiveTVMultiviewModel {
     @ObservationIgnored private var suspended = false
     private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Multiview")
 
+    /// Closed because the app went to the background (not for full screen).
+    @ObservationIgnored private var backgroundSuspended = false
+    @ObservationIgnored private var lifecycle: Set<AnyCancellable> = []
+
     init(settings: LiveTVSettings = .shared) {
         self.settings = settings
+        // The app keeps running in the background (the audio background
+        // mode), so the pictures would keep every provider connection open
+        // after Home or TV. They close there and come back on return.
+        NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.enterBackground() }
+            .store(in: &lifecycle)
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.enterForeground() }
+            .store(in: &lifecycle)
+    }
+
+    private func enterBackground() {
+        guard !suspended, !tiles.isEmpty else { return }
+        backgroundSuspended = true
+        suspend()
+    }
+
+    private func enterForeground() {
+        guard backgroundSuspended else { return }
+        backgroundSuspended = false
+        resume()
     }
 
     var selected: LiveTVMultiviewTile? { tiles.first { $0.id == selectedID } }
@@ -278,6 +306,7 @@ final class LiveTVMultiviewModel {
     /// Leaving Multiview for good. `keepDisplayMode`: the full-screen player
     /// takes over and writes its own.
     func end(keepDisplayMode: Bool) {
+        backgroundSuspended = false
         modeTask?.cancel()
         tiles.forEach {
             close($0)

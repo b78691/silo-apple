@@ -319,6 +319,10 @@ enum LivePlaybackDiagnosis {
                 } catch {
                     return .unreachable
                 }
+                // A live stream never ends by itself: close it as soon as
+                // the start has been read, rather than trusting the bytes'
+                // release to, so the probe never holds a provider connection.
+                defer { bytes.task.cancel() }
                 guard (200..<300).contains(status) else { return .status(status) }
                 // It answered: whatever arrives (or doesn't) before a stall is the verdict.
                 var body = Data()

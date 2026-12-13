@@ -4,6 +4,7 @@ import AVFoundation
 import Combine
 import Foundation
 import Observation
+import UIKit
 import os
 
 /// What to play.
@@ -184,6 +185,7 @@ final class LivePlayerModel {
         Task { await loadListings() }
         Task { await loadPreviousChannel() }
         guard engine != nil else { return }
+        observeAppLifecycle()
         loadCurrent()
     }
 
@@ -194,6 +196,7 @@ final class LivePlayerModel {
     func stop(keepDisplayMode: Bool = false) {
         guard !isStopped else { return }
         isStopped = true
+        lifecycle.removeAll()
         tickTask?.cancel()
         loadTask?.cancel()
         reconnectTask?.cancel()
@@ -205,9 +208,85 @@ final class LivePlayerModel {
 
     @ObservationIgnored private var isStopped = false
 
+    // MARK: Letting go of an idle stream
+
+    /// The stream was closed while the player stayed open (paused too long,
+    /// or the app went to the background). Play opens it again: live at the
+    /// edge, a replay where it was.
+    @ObservationIgnored private(set) var streamClosed = false
+    @ObservationIgnored private var pausedSince: Date?
+    /// Playing when the app went to the background: it plays again on return.
+    @ObservationIgnored private var resumeOnForeground = false
+    @ObservationIgnored private var lifecycle: Set<AnyCancellable> = []
+    /// A paused stream still holds one of the account's connections (the
+    /// provider counts it), so after this long paused it is closed.
+    static let closePausedStreamAfter: TimeInterval = 60
+
+    /// The app runs on in the background (Silo has the audio background
+    /// mode), so without this the stream kept its provider connection, and
+    /// kept downloading, after Home or TV until the app was killed.
+    private func observeAppLifecycle() {
+        lifecycle.removeAll()
+        NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, !self.isStopped else { return }
+                if !self.streamClosed { self.resumeOnForeground = self.phase != .paused }
+                self.closeStream(reason: "app in background")
+            }
+            .store(in: &lifecycle)
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, !self.isStopped, self.resumeOnForeground else { return }
+                self.resumeOnForeground = false
+                self.reopenStream()
+            }
+            .store(in: &lifecycle)
+    }
+
+    /// Closes the connection but keeps the player (paused, place kept).
+    private func closeStream(reason: String) {
+        guard engine != nil, !isStopped, !streamClosed else { return }
+        if case .failed = phase { return }
+        streamClosed = true
+        pausedSince = nil
+        bufferingSince = nil
+        loadTask?.cancel()
+        reconnectTask?.cancel()
+        watchdogTask?.cancel()
+        engine?.stop(resetDisplayCriteria: false)
+        releaseLease()
+        phase = .paused
+        Self.logger.info("Live stream closed: \(reason, privacy: .public)")
+    }
+
+    /// Play after `closeStream`: live from the edge (the provider has
+    /// nothing older), a replay from where it stopped.
+    private func reopenStream() {
+        guard streamClosed, !isStopped else { return }
+        switch mode {
+        case .live: goLive()
+        case .catchUp: resumeCatchUp(at: catchUpPosition)
+        }
+    }
+
+    private func closeStreamIfPausedTooLong() {
+        guard phase == .paused, !streamClosed else {
+            pausedSince = nil
+            return
+        }
+        let at = clock()
+        guard let since = pausedSince else {
+            pausedSince = at
+            return
+        }
+        if at.timeIntervalSince(since) >= Self.closePausedStreamAfter { closeStream(reason: "paused") }
+    }
+
     private func tick() {
         now = clock()
-        if let engine {
+        if let engine, !streamClosed {
             let c = engine.clock
             switch mode {
             case .live:
@@ -228,6 +307,7 @@ final class LivePlayerModel {
         if let programme, playheadTime >= programme.stop { Task { await loadListings() } }
         clearHealthWarningIfSettled()
         checkStuckBuffering()
+        closeStreamIfPausedTooLong()
         if let sleepAt, now >= sleepAt {
             self.sleepAt = nil
             sleepChoice = 0
@@ -336,6 +416,8 @@ final class LivePlayerModel {
     /// 2 s, 8 s, 30 s backoff still ends; anything else starts afresh.
     private func loadCurrent(isReconnect: Bool = false) {
         guard let engine, !isStopped else { return }
+        streamClosed = false
+        pausedSince = nil
         bufferingSince = nil
         if !isReconnect { stuckReloads = 0 }
         loadTask?.cancel()
@@ -541,6 +623,10 @@ final class LivePlayerModel {
 
     private func show(_ problem: LivePlaybackProblem) {
         watchdogTask?.cancel()
+        // The stream is closed by now (`diagnose`); its slot is free again
+        // while the explanation shows. Try again asks for a new one.
+        engine?.stop(resetDisplayCriteria: false)
+        releaseLease()
         isDiagnosing = false
         self.problem = problem
         phase = .failed(problem.title)
@@ -682,6 +768,9 @@ final class LivePlayerModel {
     private func apply(_ phase: PlaybackPhase) {
         // A failure on screen (or being looked into) stays until the next
         // load: the engine going idle as the stream closes doesn't clear it.
+        // Closed on purpose (paused too long, background): the engine going
+        // idle is not a new load starting.
+        if streamClosed { return }
         var isPlaying = false
         if case .playing = phase { isPlaying = true }
         if case .failed = self.phase, !isPlaying { return }
@@ -800,6 +889,7 @@ final class LivePlayerModel {
     func togglePlayPause() {
         guard let engine else { return }
         if case .failed = phase { retry(); return }
+        if streamClosed { reopenStream(); return }
         engine.togglePlayPause()
     }
 
@@ -809,6 +899,9 @@ final class LivePlayerModel {
 
     func skip(by seconds: TimeInterval) {
         guard let engine else { return }
+        // A closed live stream holds nothing to skip through: back to live.
+        // (A replay's skip asks the archive again by itself.)
+        if streamClosed, case .live = mode { reopenStream(); return }
         let c = engine.clock
         switch mode {
         case .live:
