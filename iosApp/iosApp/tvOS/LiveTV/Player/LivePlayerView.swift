@@ -22,6 +22,24 @@ struct LivePlayerView: View {
     enum Control: Hashable {
         case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, audio, menu, close, problemRetry, problemLive
         case matchStats, statsPanel, statsTicker, statsOff
+        /// "This channel keeps buffering": Try HLS / MPEG-TS, Larger buffer, dismiss.
+        case healthFormat, healthBuffer, healthDismiss
+    }
+    private static let healthControls: Set<Control> = [.healthFormat, .healthBuffer, .healthDismiss]
+    private var isOnHealthNotice: Bool { focus.map { Self.healthControls.contains($0) } ?? false }
+    /// Where focus goes as the controls come up: Try again with a problem
+    /// showing, the buffering notice's first fix with that showing, else
+    /// Play/Pause.
+    private var focusWhenControlsShow: Control {
+        if model.problem != nil { return .problemRetry }
+        if model.healthWarning && overlay == nil { return healthFirstControl }
+        return .playPause
+    }
+    /// The notice's first button: the other format on a live channel, else
+    /// Larger buffer, else dismiss.
+    private var healthFirstControl: Control {
+        if case .live = model.mode { return .healthFormat }
+        return LiveTVSettings.shared.bufferSize != .large ? .healthBuffer : .healthDismiss
     }
     enum Overlay: Equatable { case guide, audio, menu, numberPad, sports }
     /// Sports: the score of the game on this channel and the other games on.
@@ -114,9 +132,25 @@ struct LivePlayerView: View {
         // the channel keeps buffering after that).
         .onChange(of: model.healthWarning) { _, warning in
             healthNoticeTask?.cancel()
-            guard warning else { return }
+            guard warning else {
+                // Gone (a fix, dismissed, settled) while focus was on it.
+                if isOnHealthNotice { moveFocus(to: model.controlsVisible ? .playPause : .catcher) }
+                return
+            }
+            // Its fixes are one press away: the controls come up with focus
+            // on the first one. (It used to say only that it was buffering
+            // until a press; by the time focus could be moved up to it, the
+            // controls or the notice had gone.)
+            if overlay == nil {
+                if model.controlsVisible { moveFocus(to: healthFirstControl) } else { model.controlsVisible = true }
+                scheduleHide()
+            }
             healthNoticeTask = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(Self.healthNoticeSeconds * 1_000_000_000))
+                // Never taken away from under the viewer's focus.
+                while !Task.isCancelled, isOnHealthNotice {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
                 guard !Task.isCancelled else { return }
                 model.dismissHealthWarning()
             }
@@ -191,7 +225,7 @@ struct LivePlayerView: View {
             // Hiding (timer, Menu) hands focus to the catcher, so the next
             // click or touch reaches it; showing puts it on Play/Pause.
             // With a problem showing, its Try again takes focus instead.
-            moveFocus(to: visible ? (model.problem != nil ? .problemRetry : .playPause) : .catcher)
+            moveFocus(to: visible ? focusWhenControlsShow : .catcher)
         }
         .onChange(of: model.phase) { _, phase in
             // Paused, the controls stay; playing again, the countdown restarts.
@@ -293,9 +327,15 @@ struct LivePlayerView: View {
 
     /// Focus is in the right place for `target`: on the catcher while the
     /// controls are hidden, on any control while they show.
+    /// The buffering notice's buttons are asked for by name: focus already on
+    /// another control (Play/Pause) has to move up to them.
     nonisolated static func focusSettled(_ focus: Control?, target: Control) -> Bool {
         guard let focus else { return false }
-        return target == .catcher ? focus == .catcher : focus != .catcher
+        switch target {
+        case .catcher: return focus == .catcher
+        case .healthFormat, .healthBuffer, .healthDismiss: return focus == target
+        default: return focus != .catcher
+        }
     }
 
     // MARK: Overlays
@@ -940,15 +980,21 @@ struct LivePlayerView: View {
             Text(LiveTVText.string("livetv.health.title", "This channel keeps buffering"))
                 .font(.liveTV(22, .semibold))
             if model.controlsVisible {
-                Button {
-                    model.switchFormat()
-                } label: {
-                    Text(model.otherFormat == .mpegTS
-                         ? LiveTVText.string("livetv.health.toTS", "Try MPEG-TS")
-                         : LiveTVText.string("livetv.health.toHLS", "Try HLS"))
-                        .font(.liveTV(20, .semibold)).padding(.horizontal, 20).frame(height: 48)
+                // Each button has its own focus name: untagged, focus on them
+                // read as nowhere, and the player's own focus handling could
+                // pull it back to the controls.
+                if case .live = model.mode {
+                    Button {
+                        model.switchFormat()
+                    } label: {
+                        Text(model.otherFormat == .mpegTS
+                             ? LiveTVText.string("livetv.health.toTS", "Try MPEG-TS")
+                             : LiveTVText.string("livetv.health.toHLS", "Try HLS"))
+                            .font(.liveTV(20, .semibold)).padding(.horizontal, 20).frame(height: 48)
+                    }
+                    .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white, themed: false))
+                    .focused($focus, equals: .healthFormat)
                 }
-                .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white, themed: false))
                 if LiveTVSettings.shared.bufferSize != .large {
                     Button {
                         model.useLargerBuffer()
@@ -957,6 +1003,7 @@ struct LivePlayerView: View {
                             .font(.liveTV(20, .semibold)).padding(.horizontal, 20).frame(height: 48)
                     }
                     .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white, themed: false))
+                    .focused($focus, equals: .healthBuffer)
                 }
                 Button {
                     model.dismissHealthWarning()
@@ -964,6 +1011,7 @@ struct LivePlayerView: View {
                     Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).frame(width: 48, height: 48)
                 }
                 .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white, themed: false))
+                .focused($focus, equals: .healthDismiss)
                 .accessibilityLabel(Text(LiveTVText.string("livetv.health.dismiss", "Dismiss")))
             }
         }
@@ -995,8 +1043,9 @@ struct LivePlayerView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: Self.hideDelay * 1_000_000_000)
             // Demo mode (no engine) keeps the controls up for screenshots.
+            // Not while focus is on the buffering notice: its buttons go with the controls.
             guard !Task.isCancelled, overlay == nil, !statsPickerOpen, model.phase != .paused, model.problem == nil,
-                  model.engine != nil else { return }
+                  !isOnHealthNotice, model.engine != nil else { return }
             model.controlsVisible = false
         }
     }

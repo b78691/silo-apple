@@ -2124,6 +2124,17 @@
         }
       }
     },
+    "livetv.menu.formatPlaying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing"
+          }
+        }
+      }
+    },
     "livetv.menu.matchLayoutPanel" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -13,7 +13,17 @@ struct LivePlaybackMenu: View {
     /// Adds the channel to Favourites or takes it out (the player does it).
     var onFavourite: () -> Void = {}
 
-    enum Item: Hashable { case audio(Int), subtitle(Int?), stats, matchStats, matchLayout, restart, numberPad, favourite, sleep(Int) }
+    enum Item: Hashable {
+        case audio(Int), subtitle(Int?), stats, matchStats, matchLayout, restart, numberPad, favourite, sleep(Int)
+        case format(XtreamLiveFormat)
+    }
+
+    static func formatLabel(_ format: XtreamLiveFormat) -> String {
+        switch format {
+        case .mpegTS: return "MPEG-TS (.ts)"
+        case .hls: return "HLS (.m3u8)"
+        }
+    }
     @FocusState private var focus: Item?
     /// Re-read engine state after a pick (the engine isn't observed here).
     @State private var revision = 0
@@ -102,6 +112,7 @@ struct LivePlaybackMenu: View {
                             model.restart()
                             onClose()
                         }
+                        formatRows
                     }
                 }
                 .padding(.bottom, 40)
@@ -124,6 +135,23 @@ struct LivePlaybackMenu: View {
         .onExitCommand(perform: onClose)
         .onAppear {
             if let index = model.engine?.activeAudioTrackIndex { focus = .audio(index) } else { focus = .stats }
+        }
+    }
+
+    /// The stream's container for this channel (live only): picking the
+    /// other one reopens the stream in it and remembers it for the channel.
+    @ViewBuilder
+    private var formatRows: some View {
+        if case .live = model.mode {
+            let playing = model.currentFormat
+            ForEach([XtreamLiveFormat.mpegTS, .hls], id: \.self) { format in
+                row(Self.formatLabel(format),
+                    detail: format == playing ? LiveTVText.string("livetv.menu.formatPlaying", "Playing") : nil,
+                    checked: format == playing, item: .format(format)) {
+                    model.setFormat(format)
+                    onClose()
+                }
+            }
         }
     }
 

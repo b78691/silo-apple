@@ -1057,9 +1057,17 @@ final class LivePlayerModel {
 
     /// Health fix: play this channel in the other container from now on.
     func switchFormat() {
-        let next = otherFormat
+        setFormat(otherFormat)
+    }
+
+    /// Playback Menu › Stream format: play this channel as `format` from now
+    /// on (remembered for the channel; the setting's own format clears it).
+    func setFormat(_ format: XtreamLiveFormat) {
+        guard case .live = mode else { return }
+        // Already playing it, and not as a fallback attempt: nothing to do.
+        if format == currentFormat, formatOverride == nil { return }
         LiveTVChannelPrefs.shared.update(accountID: channel.accountID, streamID: channel.streamID) {
-            $0.format = next == settings.streamFormat ? nil : next.rawValue
+            $0.format = format == settings.streamFormat ? nil : format.rawValue
         }
         formatOverride = nil
         healthWarning = false
