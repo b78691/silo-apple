@@ -193,10 +193,19 @@ struct LiveTVGuideView: View {
         }
     }
 
+    /// Whether a hold on the focused control would open a channel's card.
+    /// Read on every redraw (each focus move), so it doesn't search the
+    /// channel list or build the request; `heldChannel` does, on the hold.
+    private var canHoldChannel: Bool {
+        guard case .channel = focus, isGrid, !isCovered, !isTopMenuFocused, scenePhase == .active,
+              channelEdit == nil, held == nil, !showMore, !showSearch
+        else { return false }
+        return true
+    }
+
     /// Holding Select on a channel's number, logo or name opens its card.
     private var heldChannel: LiveTVChannelEditorRequest? {
-        guard case .channel(let id) = focus, isGrid, !isCovered, !isTopMenuFocused, scenePhase == .active,
-              channelEdit == nil, held == nil, !showMore, !showSearch,
+        guard canHoldChannel, case .channel(let id) = focus,
               let channel = model.channels.first(where: { $0.streamID == id }),
               let category = model.selectedCategory
         else { return nil }
@@ -299,7 +308,7 @@ struct LiveTVGuideView: View {
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
-            LiveTVSelectHoldCatcher(isActive: holdOpensMenu || heldCategory != nil || heldChannel != nil, onHold: openHold)
+            LiveTVSelectHoldCatcher(isActive: holdOpensMenu || heldCategory != nil || canHoldChannel, onHold: openHold)
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
         }

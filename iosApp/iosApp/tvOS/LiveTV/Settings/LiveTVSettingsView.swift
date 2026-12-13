@@ -885,7 +885,7 @@ struct LiveTVSettingsView: View {
                         sub: t("livetv.settings.streamFormatSub", "MPEG-TS has the shortest delay behind live; a channel that only plays as HLS switches by itself"),
                         kind: .value(s.streamFormat == .hls ? "HLS (.m3u8)" : "MPEG-TS (.ts)") { choice = .format(s) }),
                     Row(id: "buffer", label: t("livetv.settings.buffer", "Buffer size"),
-                        sub: t("livetv.settings.bufferSub", "Seconds of video kept ready: Zero always live, Normal ≈ 4–6 s behind, Large 18 s+ and steadier"),
+                        sub: t("livetv.settings.bufferSub", "Seconds of video kept ready: Zero starts closest to live, Normal ≈ 4–6 s behind, Large 18 s+ and steadier"),
                         kind: .value(Self.bufferLabel(s.bufferSize)) {
                             choice = .buffer(s)
                         }),
@@ -1070,7 +1070,7 @@ struct LiveTVChoice {
 
     static func buffer(_ s: LiveTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.buffer", "Buffer size"), options: [
-            Option(label: LiveTVText.string("livetv.settings.zeroLong", "Zero: always live, no buffer")) {
+            Option(label: LiveTVText.string("livetv.settings.zeroLong", "Zero: no buffer, closest to live")) {
                 s.bufferSize = .zero
             },
             Option(label: LiveTVText.string("livetv.settings.normalLong", "Normal: about 4–6 seconds behind live")) {
@@ -1083,10 +1083,9 @@ struct LiveTVChoice {
         Measured in seconds of video, not megabytes: how much of the stream the player keeps downloaded ahead of \
         what you see.
 
-        Zero: no startup wait and no cushion. The picture starts on the first piece the provider sends, and after \
-        any stall the player skips what it missed and jumps straight back to live, so you're never left running \
-        late. Network buffer is ignored. Expect more brief stops on a weak connection. Pausing or rewinding \
-        stops the jump until you go back to live.
+        Zero: no startup wait and no cushion. The picture starts on the first piece the provider sends, as close \
+        to live as the stream allows. Network buffer is ignored. Expect more brief stops on a weak connection; \
+        after a stop the picture carries on from where it was (LIVE takes you back to the edge).
 
         Normal (default): the stream is cut at every keyframe, about every 1–2 seconds, and plays about three of \
         those pieces behind the provider. Channels start in a second or two and you're close to live, but a \

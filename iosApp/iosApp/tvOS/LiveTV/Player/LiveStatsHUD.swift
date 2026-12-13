@@ -82,6 +82,8 @@ struct LiveStatsHUD: View {
                         row(LiveTVText.string("livetv.hud.provider", "Provider"), "Xtream Codes")
                         row(LiveTVText.string("livetv.hud.streamID", "Stream ID"), "\(model.channel.streamID)")
                         row(LiveTVText.string("livetv.hud.uptime", "Uptime"), Self.hms(model.now.timeIntervalSince(model.startedAt)))
+                        // Refreshed with the panel's one-second clock (`model.now`).
+                        row(LiveTVText.string("livetv.hud.memory", "App memory"), LiveTVMemory.label())
                     }
                 }
                 .padding(.top, 24)

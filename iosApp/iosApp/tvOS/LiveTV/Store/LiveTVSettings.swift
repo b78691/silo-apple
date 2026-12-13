@@ -383,8 +383,8 @@ final class LiveTVSettings: @unchecked Sendable {
 /// Live TV buffer size: seconds of video held between the provider and the
 /// picture.
 enum LiveTVBufferSize: String, CaseIterable, Sendable {
-    /// No startup wait, no cushion, and the player jumps back to the live
-    /// edge after any stall: always live, at the price of more rebuffering.
+    /// No startup wait and no cushion: as close to live as the stream
+    /// allows, at the price of more rebuffering.
     case zero
     /// Fast join (cut at every keyframe), about 4–6 s behind live.
     case normal

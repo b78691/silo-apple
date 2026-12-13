@@ -207,11 +207,12 @@ final class LiveTVNetworkLog: @unchecked Sendable {
         return true
     }
 
-    /// Batches writes: a sync makes a few requests in a row.
+    /// Batches writes: a sync makes a few requests in a row, and scrolling
+    /// the guide loads logos in bursts; each write re-encodes the whole log.
     private func scheduleWrite() {
         guard !pendingWrite else { return }
         pendingWrite = true
-        queue.asyncAfter(deadline: .now() + 2) {
+        queue.asyncAfter(deadline: .now() + 10) {
             self.pendingWrite = false
             self.write()
         }

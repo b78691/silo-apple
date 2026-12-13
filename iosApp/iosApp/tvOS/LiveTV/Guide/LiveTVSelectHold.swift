@@ -75,7 +75,19 @@ struct LiveTVSelectHoldCatcher: UIViewRepresentable {
         }
 
         func uninstall() {
-            if let recognizer { recognizer.view?.removeGestureRecognizer(recognizer) }
+            if let recognizer {
+                // Removed mid-hold (the screen went while Select was down):
+                // no .ended will come, so let clicks through again instead of
+                // ignoring them for the rest of `justHeld`'s 10 seconds.
+                let midHold = recognizer.state == .began || recognizer.state == .changed
+                recognizer.view?.removeGestureRecognizer(recognizer)
+                if midHold, LiveTVSelectHoldCatcher.justHeld() {
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        LiveTVSelectHoldCatcher.noteHold(at: nil)
+                    }
+                }
+            }
             recognizer = nil
         }
 

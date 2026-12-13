@@ -212,7 +212,6 @@ final class LivePlayerModel {
             switch mode {
             case .live:
                 behindLive = max(c.behindLiveSeconds, 0)
-                chaseLiveEdgeIfNeeded(engine)
                 if let range = c.seekableLiveRange {
                     rewindFloor = now.addingTimeInterval(-(c.liveEdgeTime - range.lowerBound))
                 } else {
@@ -336,8 +335,6 @@ final class LivePlayerModel {
     /// 2 s, 8 s, 30 s backoff still ends; anything else starts afresh.
     private func loadCurrent(isReconnect: Bool = false) {
         guard let engine, !isStopped else { return }
-        followsLiveEdge = true
-        lastLiveChase = clock()
         loadTask?.cancel()
         reconnectTask?.cancel()
         watchdogTask?.cancel()
@@ -756,46 +753,15 @@ final class LivePlayerModel {
     func togglePlayPause() {
         guard let engine else { return }
         if case .failed = phase { retry(); return }
-        // Pausing is the viewer choosing to fall behind: Zero buffer stops
-        // pulling them back until they return to live.
-        if phase == .playing { followsLiveEdge = false }
         engine.togglePlayPause()
     }
 
-    // MARK: Zero buffer
-
+    /// Zero buffer only changes how the stream starts (`loadOptions`); the
+    /// player never seeks back to the live edge by itself.
     var bufferSize: LiveTVBufferSize { settings.bufferSize }
-
-    /// Zero buffer: whether the player keeps itself at the live edge. On at
-    /// every load and Go Live; off once the viewer pauses or rewinds; back on
-    /// when they skip forward to the edge.
-    @ObservationIgnored private var followsLiveEdge = true
-    @ObservationIgnored private var lastLiveChase: Date = .distantPast
-    /// Behind live by more than this after a stall, Zero buffer jumps back.
-    static let zeroBufferDriftSeconds: TimeInterval = 3
-    /// At most one jump in this long, so a stream that can't hold the edge
-    /// isn't seeked in a loop.
-    static let zeroBufferChaseInterval: TimeInterval = 8
-
-    /// Called every tick on a live channel. A stall leaves the playhead where
-    /// it stopped, so the picture runs late from then on; with Zero buffer
-    /// the player drops what it missed and goes back to the edge instead.
-    private func chaseLiveEdgeIfNeeded(_ engine: AetherEngine) {
-        guard bufferSize == .zero, followsLiveEdge, phase == .playing,
-              behindLive > Self.zeroBufferDriftSeconds,
-              now.timeIntervalSince(lastLiveChase) >= Self.zeroBufferChaseInterval
-        else { return }
-        lastLiveChase = now
-        Task { await engine.seekToLiveEdge() }
-    }
 
     func skip(by seconds: TimeInterval) {
         guard let engine else { return }
-        if case .live = mode {
-            // Rewinding opts out of the chase; skipping forward to within a
-            // skip of the edge opts back in.
-            if seconds < 0 { followsLiveEdge = false } else if behindLive - seconds < 2 { followsLiveEdge = true }
-        }
         let c = engine.clock
         switch mode {
         case .live:

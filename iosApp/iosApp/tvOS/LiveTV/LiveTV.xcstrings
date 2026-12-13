@@ -1871,6 +1871,17 @@
         }
       }
     },
+    "livetv.hud.memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App memory"
+          }
+        }
+      }
+    },
     "livetv.hud.now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4572,7 +4583,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seconds of video kept ready: Zero always live, Normal ≈ 4–6 s behind, Large 18 s+ and steadier"
+            "value" : "Seconds of video kept ready: Zero starts closest to live, Normal ≈ 4–6 s behind, Large 18 s+ and steadier"
           }
         }
       }
@@ -6112,7 +6123,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zero: always live, no buffer"
+            "value" : "Zero: no buffer, closest to live"
           }
         }
       }
