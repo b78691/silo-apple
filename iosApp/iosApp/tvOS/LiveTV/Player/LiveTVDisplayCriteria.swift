@@ -59,6 +59,7 @@ enum LiveTVDisplayCriteria {
         let criteria = AVDisplayCriteria(refreshRate: Float(target), formatDescription: description)
         manager.preferredDisplayCriteria = criteria
         written = (criteria, target, .sdr)
+        LiveTVPlaybackLog.shared.log("display", "wrote SDR \(target) Hz (source \(rate))")
     }
 
     /// The dynamic range Multiview asks the TV for.
@@ -99,6 +100,7 @@ enum LiveTVDisplayCriteria {
         let criteria = AVDisplayCriteria(refreshRate: Float(target), formatDescription: description)
         manager.preferredDisplayCriteria = criteria
         written = (criteria, target, range)
+        LiveTVPlaybackLog.shared.log("display", "wrote \(range) \(target) Hz (Multiview, source \(rate))")
     }
 
     /// Leaving the player: hands the panel back to the menu's mode if this
@@ -108,6 +110,7 @@ enum LiveTVDisplayCriteria {
         guard let written, let manager = displayManager, manager.preferredDisplayCriteria === written.criteria
         else { return }
         manager.preferredDisplayCriteria = nil
+        LiveTVPlaybackLog.shared.log("display", "released (back to the menu's mode)")
     }
 }
 #endif

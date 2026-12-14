@@ -153,9 +153,15 @@ struct LiveTVNetworkLogView: View {
     }
 }
 
-/// Send to iPhone for the network log: a QR code to a one-time address on
-/// this Apple TV that downloads the log as a text file. Closed with the screen.
+/// Send to iPhone for a log (the network log, or the playback log): a QR
+/// code to a one-time address on this Apple TV that downloads the log as a
+/// text file. Closed with the screen.
 struct LiveTVLogShareView: View {
+    /// The file's name before the date: "Silo Live TV network log".
+    var fileStem = "Silo Live TV network log"
+    /// The log's text (read off the main thread: the playback log can be
+    /// several megabytes).
+    var makeText: @Sendable () -> String = { LiveTVNetworkLog.shared.exportText() }
     var onClose: () -> Void
 
     @State private var url: URL?
@@ -196,7 +202,7 @@ struct LiveTVLogShareView: View {
             .foregroundStyle(.white)
         }
         .onExitCommand { close() }
-        .onAppear(perform: start)
+        .task { await start() }
         .onDisappear { link?.stop(); link = nil }
         .task {
             // The link closes by itself after 15 minutes.
@@ -206,10 +212,11 @@ struct LiveTVLogShareView: View {
         }
     }
 
-    private func start() {
-        let text = LiveTVNetworkLog.shared.exportText()
+    private func start() async {
+        let make = makeText
+        let text = await Task.detached(priority: .userInitiated) { make() }.value
         let day = Date().formatted(.iso8601.year().month().day())
-        let newLink = LiveTVPhoneLink(mode: .send(Data(text.utf8), fileName: "Silo Live TV network log \(day).txt")) { event in
+        let newLink = LiveTVPhoneLink(mode: .send(Data(text.utf8), fileName: "\(fileStem) \(day).txt")) { event in
             switch event {
             case .ready(let address): url = address
             case .sent: sent = true

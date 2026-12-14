@@ -77,6 +77,7 @@ struct LiveTVRootView: View {
         .onAppear {
             LiveTVActivity.shared.enter(.tab)
             LiveTVNetworkLog.shared.prune()
+            LiveTVPlaybackLog.shared.prune()
         }
         .onDisappear { LiveTVActivity.shared.leave(.tab) }
         .onChange(of: activeID) { _, id in settingsModel.activeAccountID = id }

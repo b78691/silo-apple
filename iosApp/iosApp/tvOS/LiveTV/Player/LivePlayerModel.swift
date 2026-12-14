@@ -175,6 +175,11 @@ final class LivePlayerModel {
 
     func start() {
         isStopped = false
+        if !isLogging {
+            isLogging = true
+            LiveTVPlaybackLog.shared.beginCapture("player")
+        }
+        plog("player opened: \(channelLabel) \(modeLabel)")
         tickTask?.cancel()
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -196,6 +201,11 @@ final class LivePlayerModel {
     func stop(keepDisplayMode: Bool = false) {
         guard !isStopped else { return }
         isStopped = true
+        plog("player closed (keepDisplayMode=\(keepDisplayMode)) after \(reconnects) reconnects")
+        if isLogging {
+            isLogging = false
+            LiveTVPlaybackLog.shared.endCapture("player")
+        }
         lifecycle.removeAll()
         tickTask?.cancel()
         loadTask?.cancel()
@@ -207,6 +217,18 @@ final class LivePlayerModel {
     }
 
     @ObservationIgnored private var isStopped = false
+    /// Counted in `LiveTVPlaybackLog` (engine lines are kept while open).
+    @ObservationIgnored private var isLogging = false
+    /// When the current load was asked for, for time-to-picture.
+    @ObservationIgnored private var loadStartedAt: Date?
+    @ObservationIgnored private var lastLoggedEnginePhase = ""
+    @ObservationIgnored private var lastLoggedStream = ""
+    @ObservationIgnored private var lastStatsLog = Date.distantPast
+
+    /// Milliseconds since the current load was asked for.
+    func msSinceLoad() -> Int {
+        loadStartedAt.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1
+    }
 
     // MARK: Letting go of an idle stream
 
@@ -259,12 +281,14 @@ final class LivePlayerModel {
         releaseLease()
         phase = .paused
         Self.logger.info("Live stream closed: \(reason, privacy: .public)")
+        plog("stream closed: \(reason)")
     }
 
     /// Play after `closeStream`: live from the edge (the provider has
     /// nothing older), a replay from where it stopped.
     private func reopenStream() {
         guard streamClosed, !isStopped else { return }
+        plog("stream reopened")
         switch mode {
         case .live: goLive()
         case .catchUp: resumeCatchUp(at: catchUpPosition)
@@ -302,6 +326,18 @@ final class LivePlayerModel {
                 rewindFloor = p.start
             }
             samples.append(LiveTVStatsSample(bitrateMbps: engine.liveTelemetry?.instantBitrateMbps))
+            // Every 5 s while playing, every second while starting, buffering
+            // or reconnecting (where problems are), none while paused or failed.
+            let every: TimeInterval?
+            switch phase {
+            case .playing: every = 5
+            case .starting, .buffering, .reconnecting: every = 1
+            case .paused, .failed: every = nil
+            }
+            if let every, now.timeIntervalSince(lastStatsLog) >= every, let stats = statsSnapshot() {
+                lastStatsLog = now
+                plog("stats \(stats)")
+            }
         }
         if samples.count > 60 { samples.removeFirst(samples.count - 60) }
         if let programme, playheadTime >= programme.stop { Task { await loadListings() } }
@@ -429,6 +465,10 @@ final class LivePlayerModel {
         hadPicture = false
         let token = UUID()
         loadToken = token
+        loadStartedAt = Date()
+        lastLoggedEnginePhase = ""
+        plog("load \(token.uuidString.prefix(8)): \(channelLabel) \(modeLabel) format=\(isCatchUp ? catchUpFormat.rawValue : currentFormat.rawValue) "
+             + "reconnect=\(isReconnect) attempt=\(reconnectAttempt) stuckReloads=\(stuckReloads) buffer=\(bufferSize.rawValue)")
         if !isReconnect { reconnectAttempt = 0 }
         let channel = self.channel
         // One stream per connection slot: close the old one now, before
@@ -453,6 +493,8 @@ final class LivePlayerModel {
             if let status {
                 self.cachedTimeZone = status.serverTimeZone.flatMap(TimeZone.init(identifier:))
             }
+            self.plog("account: maxConnections=\(status.map { String(describing: $0.maxConnections) } ?? "unknown") "
+                      + "serverTZ=\(status.map { String(describing: $0.serverTimeZone) } ?? "unknown")")
             guard let url = self.streamURL() else {
                 self.show(LivePlaybackProblem(kind: .noAccount, isCatchUp: self.isCatchUp))
                 return
@@ -467,12 +509,16 @@ final class LivePlayerModel {
                 return
             }
             self.lease = lease
+            self.plog("connection slot granted after \(self.msSinceLoad()) ms")
             await LiveTVSyncService.shared.streamStarting()
             defer { Task { await LiveTVSyncService.shared.streamStartFinished() } }
             guard !Task.isCancelled else { return }
             self.startWatchdog(token: token)
             do {
-                try await engine.load(url: url, options: self.loadOptions())
+                let options = self.loadOptions()
+                self.plog("engine.load options: \(Self.describe(options))")
+                try await engine.load(url: url, options: options)
+                self.plog("engine.load returned after \(self.msSinceLoad()) ms")
                 self.startedAt = Date()
                 self.samples = []
                 if case .live = self.mode {
@@ -490,6 +536,7 @@ final class LivePlayerModel {
                 // and a format retry from here would restart the wrong load.
                 guard !Task.isCancelled else { return }
                 Self.logger.error("Live load failed: \(String(describing: error), privacy: .public)")
+                self.plog("engine.load threw after \(self.msSinceLoad()) ms: \(String(describing: error)) errorInfo=\(self.errorSnapshot())")
                 self.handleFailure(token: token, engineMessage: String(describing: error))
             }
         }
@@ -550,9 +597,11 @@ final class LivePlayerModel {
             lastStuckReload = at
             reconnects += 1
             Self.logger.error("Live playback stuck buffering; reopening the stream")
+            plog("stuck buffering \(Int(Self.stuckBufferingTimeout)) s: reopening the stream")
             loadCurrent(isReconnect: true)
         } else {
             Self.logger.error("Live playback stuck buffering again; giving up")
+            plog("stuck buffering again: giving up")
             handleFailure(token: loadToken, engineMessage: LiveTVText.string(
                 "livetv.problem.stuck",
                 "The picture stopped and never started again. If every channel does this, restart the Apple TV."))
@@ -566,6 +615,7 @@ final class LivePlayerModel {
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             guard let self, !Task.isCancelled, self.loadToken == token, !self.hadPicture, !self.isStopped else { return }
             Self.logger.error("Live load: no picture after \(Int(wait)) s")
+            self.plog("watchdog: no picture after \(Int(wait)) s, engine=\(String(describing: self.engine?.playbackPhase)) errorInfo=\(self.errorSnapshot())")
             self.handleFailure(token: token, engineMessage: nil)
         }
     }
@@ -581,6 +631,8 @@ final class LivePlayerModel {
         failedToken = token
         watchdogTask?.cancel()
         let verdict = LivePlaybackDiagnosis.fromEngine(engine?.errorInfo)
+        plog("failure: message=\(engineMessage ?? "none") verdict=\(verdict.map { String(describing: $0) } ?? "none") "
+             + "errorInfo=\(errorSnapshot()) hadPicture=\(hadPicture) stream=\(streamSnapshot() ?? "-")")
         let providerSaidNo: Bool = {
             switch verdict {
             case .rateLimited?, .certificate?, .refused?: return true
@@ -597,6 +649,7 @@ final class LivePlayerModel {
                 reconnects += 1
                 phase = .reconnecting
                 let position = catchUpPosition
+                plog("catch-up: resuming at \(Int(position)) s (attempt \(reconnectAttempt))")
                 reconnectTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
                     guard let self, !Task.isCancelled, !self.isStopped else { return }
@@ -608,6 +661,7 @@ final class LivePlayerModel {
             if !providerSaidNo, catchUpFormat == .mpegTS, !hadPictureThisMode {
                 catchUpFormat = .hls
                 Self.logger.info("Catch-up didn't start as MPEG-TS; trying HLS")
+                plog("catch-up didn't start as MPEG-TS: trying HLS")
                 loadCurrent(isReconnect: true)
                 return
             }
@@ -630,6 +684,7 @@ final class LivePlayerModel {
         isDiagnosing = false
         self.problem = problem
         phase = .failed(problem.title)
+        plog("problem shown: side=\(problem.side.rawValue) kind=\(String(describing: problem.kind)) title=\(problem.title)")
         Self.logger.error("Live playback problem (\(problem.side.rawValue, privacy: .public)): \(problem.title, privacy: .public)")
     }
 
@@ -664,6 +719,8 @@ final class LivePlayerModel {
         async let accountOutcome = LivePlaybackDiagnosis.checkAccount(client)
         async let probed = LivePlaybackDiagnosis.probeIfNeeded(probeURL, userAgent: userAgent)
         let (outcome, probe) = await (accountOutcome, probed)
+        plog("diagnosis: account=\(String(describing: outcome)) engine=\(engineVerdict.map { String(describing: $0) } ?? "none") "
+             + "probe=\(probe.map { String(describing: $0) } ?? "not needed")")
         return problem(LivePlaybackDiagnosis.verdict(account: outcome, engine: engineVerdict, probe: probe,
                                                      engineMessage: message))
     }
@@ -672,6 +729,7 @@ final class LivePlayerModel {
     /// it had got to.
     func retry() {
         guard engine != nil else { return }
+        plog("Try again")
         if isCatchUp, catchUpPosition > 60 {
             resumeCatchUp(at: catchUpPosition)
         } else {
@@ -747,6 +805,7 @@ final class LivePlayerModel {
               Self.playerMatchesRate(source: engine.sourceVideoFormat, hdrAllowed: Self.hdrAllowed),
               let rate = engine.sourceVideoFrameRate
         else { return }
+        plog("display: asking for \(rate) Hz (SDR)")
         LiveTVDisplayCriteria.matchRate(rate)
     }
 
@@ -766,6 +825,11 @@ final class LivePlayerModel {
     }
 
     private func apply(_ phase: PlaybackPhase) {
+        let described = String(describing: phase)
+        if described != lastLoggedEnginePhase {
+            lastLoggedEnginePhase = described
+            plog("engine phase \(described) (player \(self.phase)) after \(msSinceLoad()) ms")
+        }
         // A failure on screen (or being looked into) stays until the next
         // load: the engine going idle as the stream closes doesn't clear it.
         // Closed on purpose (paused too long, background): the engine going
@@ -778,6 +842,9 @@ final class LivePlayerModel {
         switch phase {
         case .idle, .loading: self.phase = .starting
         case .playing:
+            if !hadPicture {
+                plog("first picture after \(msSinceLoad()) ms: \(streamSnapshot() ?? "-")")
+            }
             self.phase = .playing
             hadPicture = true
             hadPictureThisMode = true
@@ -807,15 +874,18 @@ final class LivePlayerModel {
     /// 2 s, 8 s, 30 s, then gives up and says why.
     private func recoverSource() {
         guard let engine, settings.autoReconnect else {
+            plog("engine asked for a new source; auto-reconnect is off")
             handleFailure(token: loadToken, engineMessage: nil)
             return
         }
         let delays: [UInt64] = [2, 8, 30]
         guard reconnectAttempt < delays.count else {
+            plog("engine asked for a new source; out of retries")
             handleFailure(token: loadToken, engineMessage: nil)
             return
         }
         let delay = delays[reconnectAttempt]
+        plog("engine asked for a new source: retry \(reconnectAttempt + 1) in \(delay) s")
         reconnectAttempt += 1
         reconnects += 1
         phase = .reconnecting
@@ -823,7 +893,9 @@ final class LivePlayerModel {
         reconnectTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
             guard let self, !Task.isCancelled, !self.isStopped else { return }
-            if !engine.retryLiveSourceRecovery() { self.loadCurrent(isReconnect: true) }
+            let recovered = engine.retryLiveSourceRecovery()
+            self.plog(recovered ? "engine recovered the source itself" : "engine couldn't recover: reopening")
+            if !recovered { self.loadCurrent(isReconnect: true) }
         }
     }
 
@@ -880,6 +952,10 @@ final class LivePlayerModel {
 
     private func rememberFormat() {
         guard engine != nil else { return }
+        if let stream = streamSnapshot(), stream != lastLoggedStream {
+            lastLoggedStream = stream
+            plog("stream: \(stream)")
+        }
         LiveTVFormatMemory.shared.remember(accountID: channel.accountID, streamID: channel.streamID,
                                            video: videoFormatLabel, audio: audioFormatLabel)
     }
@@ -903,6 +979,7 @@ final class LivePlayerModel {
         // (A replay's skip asks the archive again by itself.)
         if streamClosed, case .live = mode { reopenStream(); return }
         let c = engine.clock
+        plog("skip \(Int(seconds)) s")
         switch mode {
         case .live:
             Task {
@@ -938,6 +1015,7 @@ final class LivePlayerModel {
     /// freshest the provider has (not just the edge of what was buffered).
     /// The old connection is closed before the new one opens.
     func goLive() {
+        plog("Go Live")
         mode = .live
         behindLive = 0
         resetCatchUp()
@@ -948,6 +1026,7 @@ final class LivePlayerModel {
     /// replay from its start.
     func restart() {
         guard engine != nil else { return }
+        plog("restart")
         // A fresh start may try the other format again if this one fails.
         formatOverride = nil
         triedOtherFormat = false
@@ -979,6 +1058,7 @@ final class LivePlayerModel {
         catchUpPosition = 0
         resetChannelState()
         refreshFavourite()
+        plog("switch to \(channelLabel) \(modeLabel)")
         Task { await loadListings() }
         Task { await loadPreviousChannel() }
         loadCurrent()
@@ -1030,6 +1110,7 @@ final class LivePlayerModel {
         triedOtherFormat = true
         formatOverride = currentFormat == .hls ? .mpegTS : .hls
         Self.logger.info("Live channel failed; trying the other stream format")
+        plog("trying the other format: \(formatOverride?.rawValue ?? "?")")
         loadCurrent(isReconnect: true)
         return true
     }
@@ -1038,6 +1119,7 @@ final class LivePlayerModel {
     /// format straight away next time.
     private func rememberWorkingFormat() {
         guard let formatOverride else { return }
+        plog("\(formatOverride.rawValue) worked: remembered for the channel")
         LiveTVChannelPrefs.shared.update(accountID: channel.accountID, streamID: channel.streamID) {
             $0.format = formatOverride == settings.streamFormat ? nil : formatOverride.rawValue
         }
@@ -1049,7 +1131,11 @@ final class LivePlayerModel {
         let at = clock()
         rebuffers.append(at)
         rebuffers.removeAll { at.timeIntervalSince($0) > Self.healthWindow }
-        if rebuffers.count >= Self.healthRebuffers { healthWarning = true }
+        plog("rebuffer (\(rebuffers.count) in \(Int(Self.healthWindow)) s) \(statsSnapshot() ?? "")")
+        if rebuffers.count >= Self.healthRebuffers, !healthWarning {
+            healthWarning = true
+            plog("health warning shown")
+        }
     }
 
     /// The format other than the one playing (the health fix offers it).
@@ -1069,6 +1155,7 @@ final class LivePlayerModel {
         LiveTVChannelPrefs.shared.update(accountID: channel.accountID, streamID: channel.streamID) {
             $0.format = format == settings.streamFormat ? nil : format.rawValue
         }
+        plog("format set to \(format.rawValue)")
         formatOverride = nil
         healthWarning = false
         rebuffers = []
@@ -1079,6 +1166,7 @@ final class LivePlayerModel {
     func useLargerBuffer() {
         // Zero → Normal, Normal → Large.
         settings.bufferSize = settings.bufferSize == .zero ? .normal : .large
+        plog("buffer size raised to \(settings.bufferSize.rawValue)")
         healthWarning = false
         rebuffers = []
         restart()

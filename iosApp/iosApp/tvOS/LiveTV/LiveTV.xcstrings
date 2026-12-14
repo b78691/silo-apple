@@ -3807,6 +3807,50 @@
         }
       }
     },
+    "livetv.playlog.clearTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the playback log?"
+          }
+        }
+      }
+    },
+    "livetv.playlog.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing played in the last 24 hours."
+          }
+        }
+      }
+    },
+    "livetv.playlog.explain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A detailed record of every stream Live TV plays (the player, the guide's preview and Multiview): how it started, what it is, how it's doing, and every stall, reconnect and error, with the player engine's own messages. Kept on this Apple TV for 24 hours, at most 8 MB, without logins, passwords or addresses."
+          }
+        }
+      }
+    },
+    "livetv.playlog.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback log"
+          }
+        }
+      }
+    },
     "livetv.problem.certificate" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5530,6 +5574,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Playback"
+          }
+        }
+      }
+    },
+    "livetv.settings.playbackLog" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback log"
+          }
+        }
+      }
+    },
+    "livetv.settings.playbackLogSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A detailed record of playback for fixing problems, kept 24 hours on this Apple TV. Send it to your iPhone from here"
           }
         }
       }

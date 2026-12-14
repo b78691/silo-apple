@@ -76,6 +76,7 @@ final class LiveTVGuidePreview {
         if streaming {
             streaming = false
             engine?.stop(resetDisplayCriteria: false)
+            LiveTVPlaybackLog.shared.endCapture("preview")
         }
         releaseLease()
         if releasingEngine, engine != nil { engine = nil }
@@ -97,10 +98,15 @@ final class LiveTVGuidePreview {
         guard let engine = makeEngine() else { return releaseLease() }
         engine.volume = 0
         streaming = true
+        let log = LiveTVPlaybackLog.shared
+        log.beginCapture("preview")
+        log.log("preview", "start #\(channel.number) \(channel.name) (stream \(channel.streamID)) "
+                + "maxConnections=\(String(describing: maxConnections))")
         phaseWatch = engine.$playbackPhase
             .receive(on: DispatchQueue.main)
             .sink { [weak self] phase in
                 guard let self, self.isTarget(channel) else { return }
+                log.log("preview", "engine phase \(String(describing: phase))")
                 switch phase {
                 case .playing: self.playingStreamID = channel.streamID
                 case .error: self.playingStreamID = nil
@@ -113,6 +119,7 @@ final class LiveTVGuidePreview {
         } catch {
             // The tile keeps its artwork; the channel itself may still play.
             Self.logger.info("Preview did not start: \(String(describing: error), privacy: .public)")
+            log.log("preview", "load threw: \(String(describing: error)) errorInfo=\(String(describing: engine.errorInfo))")
             if isTarget(channel) { stop() }
         }
     }

@@ -316,7 +316,14 @@ final class LiveTVMultiviewModel {
         selectedID = nil
         mainID = nil
         if !keepDisplayMode { LiveTVDisplayCriteria.release() }
+        if isLogging {
+            isLogging = false
+            LiveTVPlaybackLog.shared.endCapture("multiview")
+        }
     }
+
+    /// Counted in `LiveTVPlaybackLog` while Multiview has pictures.
+    @ObservationIgnored private var isLogging = false
 
     // MARK: Streams
 
@@ -324,6 +331,12 @@ final class LiveTVMultiviewModel {
         tile.loadTask?.cancel()
         tile.isPlaying = false
         let channel = tile.channel
+        if !isLogging {
+            isLogging = true
+            LiveTVPlaybackLog.shared.beginCapture("multiview")
+        }
+        LiveTVPlaybackLog.shared.log("multiview", "tile \(tile.id.uuidString.prefix(4)) start #\(channel.number) "
+                                     + "\(channel.name) (stream \(channel.streamID)), \(tiles.count) tiles")
         tile.loadTask = Task { [weak self, weak tile] in
             guard let self, let tile else { return }
             await self.refreshProgramme(tile)
@@ -360,12 +373,15 @@ final class LiveTVMultiviewModel {
             } catch is CancellationError {
             } catch {
                 Self.logger.info("Multiview picture failed: \(String(describing: error), privacy: .public)")
+                LiveTVPlaybackLog.shared.log("multiview", "tile \(tile.id.uuidString.prefix(4)) load threw: "
+                                             + "\(String(describing: error)) errorInfo=\(String(describing: tile.engine.errorInfo))")
                 tile.failure = LiveTVText.string("livetv.player.failed", "This channel can't be played right now.")
             }
         }
     }
 
     private func close(_ tile: LiveTVMultiviewTile) {
+        LiveTVPlaybackLog.shared.log("multiview", "tile \(tile.id.uuidString.prefix(4)) closed")
         tile.loadTask?.cancel()
         tile.loadTask = nil
         tile.engine.stop(resetDisplayCriteria: false)
@@ -401,6 +417,7 @@ final class LiveTVMultiviewModel {
             .receive(on: DispatchQueue.main)
             .sink { [weak tile] phase in
                 guard let tile else { return }
+                LiveTVPlaybackLog.shared.log("multiview", "tile \(tile.id.uuidString.prefix(4)) engine phase \(String(describing: phase))")
                 switch phase {
                 case .playing: tile.isPlaying = true
                 case .error(let message):
