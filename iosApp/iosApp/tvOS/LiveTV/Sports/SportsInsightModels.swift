@@ -166,7 +166,7 @@ struct SportsFavourite: Codable, Hashable, Sendable, Identifiable {
     /// id in every competition, so following it in the league also stars
     /// its Champions League games.
     func plays(in fixture: SportsFixture) -> Bool {
-        guard fixture.race == nil else { return false }
+        guard fixture.hasTeams else { return false }
         guard fixture.league == league || (fixture.league.isFootball && league.isFootball) else { return false }
         return fixture.home.id == team.id || fixture.away.id == team.id
     }

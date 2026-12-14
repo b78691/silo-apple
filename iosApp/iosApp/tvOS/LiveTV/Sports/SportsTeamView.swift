@@ -26,7 +26,7 @@ struct SportsTeamView: View {
 
     /// A team ESPN has a page for (not a driver, not a TheSportsDB stand-in).
     static func canOpen(_ team: SportsTeam, league: SportsLeague) -> Bool {
-        !league.isMotorsport && !team.id.hasPrefix("sdb:") && !team.id.hasPrefix("driver:")
+        league.hasTeams && !team.id.hasPrefix("sdb:") && !team.id.hasPrefix("driver:")
     }
 
     private var club: SportsTeam { center.enriched(team.team) }

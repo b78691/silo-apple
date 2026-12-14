@@ -144,7 +144,7 @@ final class SportsHubTests: XCTestCase {
     func testFootballFirstThenNorthAmerica() {
         XCTAssertEqual(SportsLeague.allCases.map(\.espnPath), [
             "soccer/eng.1", "soccer/uefa.champions", "soccer/esp.1", "soccer/ita.1", "soccer/ger.1", "soccer/fra.1",
-            "soccer/ned.1", "racing/f1", "basketball/nba", "football/nfl", "hockey/nhl", "basketball/mens-college-basketball",
+            "soccer/ned.1", "racing/f1", "mma/ufc", "basketball/nba", "football/nfl", "hockey/nhl", "basketball/mens-college-basketball",
         ])
         XCTAssertEqual(Array(SportsLeague.allCases.prefix(2)), [.premierLeague, .championsLeague])
         XCTAssertEqual(SportsLeague.allCases.filter(\.isNorthAmerican), [.nba, .nfl, .nhl, .collegeBasketball])

@@ -5963,6 +5963,28 @@
         }
       }
     },
+    "livetv.settings.sportsLeagues" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leagues"
+          }
+        }
+      }
+    },
+    "livetv.settings.sportsLeaguesSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the sports and leagues Sports shows"
+          }
+        }
+      }
+    },
     "livetv.settings.startup" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6183,6 +6205,17 @@
         }
       }
     },
+    "livetv.sports.allHidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every league is hidden."
+          }
+        }
+      }
+    },
     "livetv.sports.apTop25" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6212,6 +6245,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No match details for this game."
+          }
+        }
+      }
+    },
+    "livetv.sports.chooseLeagues" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose leagues"
           }
         }
       }
@@ -6355,6 +6399,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Earlier today"
+          }
+        }
+      }
+    },
+    "livetv.sports.editLeagues" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leagues"
           }
         }
       }
@@ -6663,6 +6718,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Champions League"
+          }
+        }
+      }
+    },
+    "livetv.sports.leagueHidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden"
+          }
+        }
+      }
+    },
+    "livetv.sports.leagueShown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown"
+          }
+        }
+      }
+    },
+    "livetv.sports.leaguesSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off what you don't follow: it's hidden from Sports and the player, and not updated."
+          }
+        }
+      }
+    },
+    "livetv.sports.leaguesTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leagues"
           }
         }
       }
@@ -7092,6 +7191,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scores are hidden"
+          }
+        }
+      }
+    },
+    "livetv.sports.sport.americanFootball" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "American Football"
+          }
+        }
+      }
+    },
+    "livetv.sports.sport.basketball" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Basketball"
+          }
+        }
+      }
+    },
+    "livetv.sports.sport.football" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Football"
+          }
+        }
+      }
+    },
+    "livetv.sports.sport.iceHockey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ice Hockey"
+          }
+        }
+      }
+    },
+    "livetv.sports.sport.mma" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MMA"
+          }
+        }
+      }
+    },
+    "livetv.sports.sport.motorsport" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motorsport"
           }
         }
       }

@@ -290,6 +290,16 @@ final class LiveTVSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "livetv.sportsHideScores") }
     }
 
+    /// Sports: the leagues the viewer hid. They're left out of the hub, the
+    /// player's score chip and Live games, and never asked for.
+    var sportsHiddenLeagues: Set<SportsLeague> {
+        get { Set((defaults.stringArray(forKey: "livetv.sportsHiddenLeagues") ?? []).compactMap(SportsLeague.init(rawValue:))) }
+        set {
+            if newValue.isEmpty { defaults.removeObject(forKey: "livetv.sportsHiddenLeagues") }
+            else { defaults.set(newValue.map(\.rawValue).sorted(), forKey: "livetv.sportsHiddenLeagues") }
+        }
+    }
+
     /// Sports: "Always watch [league] on…", by league: the channel group's id
     /// (`SportsChannelGroup.id`: country, account and channel name).
     var sportsLeagueChannels: [String: String] {

@@ -186,6 +186,18 @@ struct SportsMatcher: Sendable {
             let names = [place + " grand prix", place + " gp", place].map(SportsText.normalise)
             return Prepared(fixture: fixture, home: names, away: race.guideWords, keywords: fixture.league.guideKeywords)
         }
+        if let fight = fixture.fight {
+            // "UFC 310: Pantoja vs Asakura": each fighter by surname or full
+            // name; a numbered event's name ("UFC 310") counts for the red
+            // corner, so "UFC 310 Main Card" at the start finds it too.
+            func names(_ fighter: SportsTeam) -> [String] {
+                [fighter.name, fighter.shortName].map(SportsText.normalise).filter { $0.count >= 4 }
+            }
+            let event = SportsText.normalise(fight.event)
+            let numbered = event.contains(where: \.isNumber) ? [event] : []
+            return Prepared(fixture: fixture, home: names(fixture.home) + numbered, away: names(fixture.away),
+                            keywords: fixture.league.guideKeywords)
+        }
         return Prepared(fixture: fixture,
                  home: SportsTeamNames.variants(for: fixture.home, league: fixture.league),
                  away: SportsTeamNames.variants(for: fixture.away, league: fixture.league),

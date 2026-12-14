@@ -65,7 +65,7 @@ struct SportsGameCard: View {
                     onWatch(best.primary.channel, center.lineup(for: fixture))
                 }
             }
-            if fixture.race == nil {
+            if fixture.hasTeams {
                 follow(fixture.home, .followHome)
                 follow(fixture.away, .followAway)
             }
@@ -154,7 +154,7 @@ struct SportsGameCard: View {
         withAnimation(reduceMotion ? nil : LiveTVTokens.ease(0.25)) { stage = next }
         let target: Field
         switch next {
-        case .menu: target = isWatchable ? .watch : (fixture.race == nil ? .followHome : .league)
+        case .menu: target = isWatchable ? .watch : (fixture.hasTeams ? .followHome : .league)
         case .pick: target = center.leagueChannel(fixture.league).map { Field.choice($0) } ?? .ask
         }
         Task { @MainActor in

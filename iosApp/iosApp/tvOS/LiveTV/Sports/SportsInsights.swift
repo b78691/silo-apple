@@ -165,7 +165,7 @@ final class SportsInsights {
 
     /// A game's Match Centre and Form & H2H.
     func loadDetails(for fixture: SportsFixture, force: Bool = false) async {
-        guard !isDemo, fixture.race == nil, !fixture.id.contains(":sdb-") else { return }
+        guard !isDemo, fixture.hasTeams, !fixture.id.contains(":sdb-") else { return }
         if let entry = detailsEntry(fixture.id), !force,
            !Self.detailsNeedRefresh(fetchedAt: entry.fetchedAt, stateAtFetch: entry.state, fixture: fixture, now: clock()) {
             return
@@ -215,7 +215,7 @@ final class SportsInsights {
 
     /// A team's games to come and its latest results.
     func loadSchedule(_ team: SportsFavourite, force: Bool = false) async {
-        guard !isDemo, !team.team.id.hasPrefix("sdb:"), !team.team.id.hasPrefix("driver:"), !team.league.isMotorsport else { return }
+        guard !isDemo, !team.team.id.hasPrefix("sdb:"), !team.team.id.hasPrefix("driver:"), team.league.hasTeams else { return }
         let settled = center.finishedIDs { team.plays(in: $0) }
         if let existing = scheduleEntry(team), !force,
            !Self.needsRefresh(fetchedAt: existing.fetchedAt, fromFallback: false, settledAtFetch: existing.settledIDs,

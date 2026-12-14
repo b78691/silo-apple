@@ -32,6 +32,7 @@ struct LiveTVSettingsView: View {
     @State private var channelEditor: LiveTVChannelEditor?
     @State private var themePicker: LiveTVThemePicker.Kind?
     @State private var sportsDBKeyEntry = false
+    @State private var sportsLeagues = false
     /// The result of checking the last key entered, under its row.
     @State private var sportsDBKeyStatus: String?
     @State private var apiSportsKeyEntry = false
@@ -145,6 +146,9 @@ struct LiveTVSettingsView: View {
         }
         .fullScreenCover(item: $themePicker) { kind in
             LiveTVThemePicker(kind: kind) { themePicker = nil }
+        }
+        .fullScreenCover(isPresented: $sportsLeagues, onDismiss: { model.changed() }) {
+            SportsLeaguePicker { sportsLeagues = false }
         }
         .fullScreenCover(isPresented: $sportsDBKeyEntry, onDismiss: { model.changed() }) {
             LiveTVTextEntryView(
@@ -307,6 +311,14 @@ struct LiveTVSettingsView: View {
     }
 
     /// "Free · 29 of 100 used today".
+    /// "All", or "9 of 13".
+    static func leaguesLabel(_ hidden: Set<SportsLeague>) -> String {
+        let total = SportsLeague.allCases.count
+        let shown = total - hidden.count
+        return hidden.isEmpty ? LiveTVText.string("livetv.filter.all", "All")
+            : LiveTVText.string("livetv.settings.sportsLeaguesCount", "\(shown) of \(total)")
+    }
+
     static func planLabel(_ quota: APISportsQuota?) -> String {
         guard let quota else { return LiveTVText.string("livetv.settings.apiSportsPlanUnknown", "Not checked") }
         let plan = quota.plan ?? "API-Sports"
@@ -845,6 +857,9 @@ struct LiveTVSettingsView: View {
                     Row(id: "sportsScores", label: t("livetv.settings.sportsHideScores", "Hide scores"),
                         sub: t("livetv.settings.sportsHideScoresSub", "Spoiler-free: no scores in Sports or in the player"),
                         kind: .toggle(s.sportsHideScores) { s.sportsHideScores = $0 }),
+                    Row(id: "sportsLeagues", label: t("livetv.settings.sportsLeagues", "Leagues"),
+                        sub: t("livetv.settings.sportsLeaguesSub", "Choose the sports and leagues Sports shows"),
+                        kind: .value(Self.leaguesLabel(s.sportsHiddenLeagues)) { sportsLeagues = true }),
                     Row(id: "sportsDBKey", label: t("livetv.settings.sportsDBKey", "TheSportsDB key"),
                         sub: sportsDBKeyStatus
                             ?? t("livetv.settings.sportsDBKeySub", "Your own key, for when ESPN is rate-limited. Free key if empty."),

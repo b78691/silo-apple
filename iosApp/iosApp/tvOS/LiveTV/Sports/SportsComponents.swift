@@ -104,8 +104,25 @@ enum SportsFormat {
         return "\(date.formatted(.dateTime.weekday(.abbreviated).locale(AppLanguage.formattingLocale))) \(time)"
     }
 
+    /// "UFC 310 · Flyweight", the card's name and its main event's division.
+    static func fightLine(_ fight: SportsFight) -> String {
+        ([fight.event] + [fight.weightClass].compactMap { $0 }).joined(separator: " · ")
+    }
+
+    /// Over a match page: the competition (for a fight card, the event and
+    /// division) and the venue.
+    static func competitionLine(_ fixture: SportsFixture) -> String {
+        ([fixture.fight.map(fightLine) ?? fixture.league.name] + [fixture.venue].compactMap { $0 }).joined(separator: " · ")
+    }
+
     static func score(_ fixture: SportsFixture, hidden: Bool) -> (home: String, away: String)? {
         guard fixture.hasScore, !hidden else { return nil }
+        // A fight card has no running score: "W" and "L" once the main
+        // event is decided, nothing before.
+        if fixture.fight != nil {
+            guard let home = fixture.homeScore, let away = fixture.awayScore else { return nil }
+            return (home, away)
+        }
         return (fixture.homeScore ?? "0", fixture.awayScore ?? "0")
     }
 }

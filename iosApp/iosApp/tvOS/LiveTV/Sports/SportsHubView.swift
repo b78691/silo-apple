@@ -23,6 +23,7 @@ struct SportsHubView: View {
     @State private var league: SportsLeague?
     @State private var detail: SportsFixture?
     @State private var showCountryPicker = false
+    @State private var showLeaguePicker = false
     @State private var tableLeague: SportsLeague?
     @State private var teamPage: SportsFavourite?
     /// Played once the match page has closed (presenting the player while
@@ -37,7 +38,7 @@ struct SportsHubView: View {
 
     enum Focus: Hashable {
         case heroPrimary, heroSecondary, side(String), league(String), table, hideScores, watchAll, card(String), country
-        case myTeam(String), addTeam
+        case myTeam(String), addTeam, editLeagues
     }
 
     private typealias G = LiveTVTokens.Guide
@@ -95,6 +96,13 @@ struct SportsHubView: View {
             }
         }
         .onExitCommand { onClose() }
+        .fullScreenCover(isPresented: $showLeaguePicker) {
+            SportsLeaguePicker { showLeaguePicker = false }
+        }
+        .onChange(of: center.hiddenLeagues) { _, hidden in
+            // The chosen league was just hidden: back to All.
+            if let league, hidden.contains(league) { self.league = nil }
+        }
         .fullScreenCover(isPresented: $showCountryPicker) {
             SportsCountryPicker(initial: center.country ?? .suggested()) { picked in
                 center.country = picked
@@ -142,8 +150,8 @@ struct SportsHubView: View {
     /// My Teams' standings (one table per league, kept six hours) and, for a
     /// team with no game this week, its schedule (kept a day).
     private func loadMyTeams() async {
-        let favourites = center.favourites
-        for league in Array(Set(favourites.map(\.league))).sorted(by: { $0.rawValue < $1.rawValue }) where !league.isMotorsport {
+        let favourites = myFavourites
+        for league in Array(Set(favourites.map(\.league))).sorted(by: { $0.rawValue < $1.rawValue }) where league.hasTeams {
             await insights.loadTable(league)
         }
         for favourite in favourites where center.nextGame(for: favourite) == nil {
@@ -346,7 +354,7 @@ struct SportsHubView: View {
                 } else if fixture.state == .scheduled {
                     LiveTVStatusPill(kind: .upNext)
                 }
-                Text(verbatim: fixture.league.name.uppercased())
+                Text(verbatim: (fixture.fight.map { SportsFormat.fightLine($0) } ?? fixture.league.name).uppercased())
                     .font(.liveTV(18, .bold)).tracking(1.6).opacity(0.82)
                 Spacer()
                 if center.isStarred(fixture) { SportsStar(size: 24) }
@@ -506,12 +514,14 @@ struct SportsHubView: View {
 
     private var toolbar: some View {
         HStack(spacing: 10) {
-            // Twelve leagues don't fit beside the buttons: the row scrolls as
+            // A dozen leagues don't fit beside the buttons: the row scrolls as
             // focus moves along it. The inset leaves room for the focus lift.
+            // Leagues, at its end, hides or shows them.
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     leaguePill(nil)
-                    ForEach(SportsLeague.allCases) { leaguePill($0) }
+                    ForEach(center.shownLeagues) { leaguePill($0) }
+                    editLeaguesButton
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 14)
@@ -520,13 +530,16 @@ struct SportsHubView: View {
             .padding(.vertical, -14)
             .focusSection()
             Spacer(minLength: 20)
-            Button { tableLeague = league ?? center.favourites.first?.league ?? .premierLeague } label: {
+            let table = tableTarget
+            Button { tableLeague = table } label: {
                 LiveTVPillLabel(systemImage: "list.number",
-                                title: league == .collegeBasketball ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
+                                title: table == .collegeBasketball ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
                                     : LiveTVText.string("livetv.sports.table", "Table"),
                                 font: .liveTV(20, .medium), horizontalPadding: 22)
             }
             .buttonStyle(LiveTVFocusStyle())
+            .disabled(table == nil)
+            .opacity(table == nil ? 0.4 : 1)
             .focused($focus, equals: .table)
             Button { center.hideScores.toggle() } label: {
                 LiveTVPillLabel(systemImage: center.hideScores ? "eye" : "eye.slash",
@@ -551,6 +564,37 @@ struct SportsHubView: View {
         .focusSection()
     }
 
+    /// Followed teams in leagues that aren't hidden.
+    private var myFavourites: [SportsFavourite] {
+        let hidden = center.hiddenLeagues
+        return center.favourites.filter { !hidden.contains($0.league) }
+    }
+
+    /// The table "Add a team" opens.
+    private var addTeamLeague: SportsLeague {
+        league.flatMap { $0.hasTable ? $0 : nil } ?? myFavourites.last?.league ?? tableTarget ?? .premierLeague
+    }
+
+    /// The table Table opens: the chosen league's, else a followed team's,
+    /// else the first shown league's (nil when no shown league has one,
+    /// such as the UFC on its own).
+    private var tableTarget: SportsLeague? {
+        if let league { return league.hasTable ? league : nil }
+        let shown = Set(center.shownLeagues)
+        return center.favourites.map(\.league).first { shown.contains($0) && $0.hasTable }
+            ?? center.shownLeagues.first(where: \.hasTable)
+    }
+
+    private var editLeaguesButton: some View {
+        Button { showLeaguePicker = true } label: {
+            LiveTVPillLabel(systemImage: "slider.horizontal.3",
+                            title: LiveTVText.string("livetv.sports.editLeagues", "Leagues"),
+                            font: .liveTV(20, .medium), horizontalPadding: 22)
+        }
+        .buttonStyle(LiveTVFocusStyle(background: theme.surface(0.06), foreground: .white))
+        .focused($focus, equals: .editLeagues)
+    }
+
     private func leaguePill(_ value: SportsLeague?) -> some View {
         let selected = league == value
         return Button {
@@ -572,7 +616,7 @@ struct SportsHubView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 Text(LiveTVText.string("livetv.sports.myTeams", "My Teams")).font(.liveTV(30, .bold))
-                Text(center.favourites.isEmpty
+                Text(myFavourites.isEmpty
                      ? LiveTVText.string("livetv.sports.myTeamsEmpty", "Follow a team from a table or a game to see its next game here")
                      : LiveTVText.string("livetv.sports.myTeamsSub", "Your teams' next games, wherever they're on"))
                     .font(.liveTV(20)).opacity(0.6).lineLimit(1)
@@ -580,12 +624,12 @@ struct SportsHubView: View {
             .padding(.horizontal, G.pageMargin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 24) {
-                    ForEach(center.favourites) { favourite in
+                    ForEach(myFavourites) { favourite in
                         Button { teamPage = favourite } label: { myTeamCard(favourite) }
                             .buttonStyle(LiveTVFocusStyle(background: theme.surface(0.08), foreground: .white, cornerRadius: 20))
                             .focused($focus, equals: .myTeam(favourite.id))
                     }
-                    Button { tableLeague = league ?? center.favourites.last?.league ?? .premierLeague } label: {
+                    Button { tableLeague = addTeamLeague } label: {
                         VStack(spacing: 12) {
                             Image(systemName: "plus").font(.system(size: 40, weight: .light))
                             Text(LiveTVText.string("livetv.sports.addTeam", "Add a team")).font(.liveTV(20, .medium))
@@ -699,13 +743,23 @@ struct SportsHubView: View {
                 }
                 .buttonStyle(LiveTVFocusStyle())
             } else {
-                Text(league == nil
+                Text(center.shownLeagues.isEmpty
+                     ? LiveTVText.string("livetv.sports.allHidden", "Every league is hidden.")
+                     : league == nil
                      ? LiveTVText.string("livetv.sports.none", "No games this week.")
                      : LiveTVText.string("livetv.sports.noneLeague", "No \(league?.name ?? "") games this week."))
                     .font(.liveTV(24, .medium))
                 if league != nil {
                     Button { league = nil } label: {
                         LiveTVPillLabel(systemImage: nil, title: LiveTVText.string("livetv.sports.showAll", "Show all competitions"))
+                    }
+                    .buttonStyle(LiveTVFocusStyle())
+                } else if center.fixtures.isEmpty {
+                    // The toolbar isn't shown with nothing to list: the way
+                    // back to hidden leagues is here.
+                    Button { showLeaguePicker = true } label: {
+                        LiveTVPillLabel(systemImage: "slider.horizontal.3",
+                                        title: LiveTVText.string("livetv.sports.chooseLeagues", "Choose leagues"))
                     }
                     .buttonStyle(LiveTVFocusStyle())
                 }

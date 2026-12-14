@@ -141,7 +141,7 @@ struct SportsInsightClient: Sendable {
 
     private static func plays(_ summary: Summary, fixture: SportsFixture) -> [SportsPlay] {
         let league = fixture.league
-        if league.isMotorsport { return [] }
+        if !league.hasTeams { return [] }
         if league.isFootball {
             var homeGoals = 0, awayGoals = 0
             var out: [SportsPlay] = []

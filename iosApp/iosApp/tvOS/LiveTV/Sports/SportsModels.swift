@@ -3,10 +3,13 @@ import Foundation
 
 /// The competitions the Sports hub follows, in the order its league row
 /// lists them: European football first (the Premier League and the
-/// Champions League leading), Formula 1, then the North American leagues.
+/// Champions League leading), Formula 1, the UFC, then the North American
+/// leagues. The viewer can hide any of them (Settings › Sports, or Leagues in
+/// the hub): a hidden one is neither shown nor asked for.
 enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
     case premierLeague, championsLeague, laLiga, serieA, bundesliga, ligue1, eredivisie
     case formula1
+    case ufc
     case nba, nfl, nhl, collegeBasketball
 
     var id: String { rawValue }
@@ -22,6 +25,7 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
         case .ligue1: return "soccer/fra.1"
         case .eredivisie: return "soccer/ned.1"
         case .formula1: return "racing/f1"
+        case .ufc: return "mma/ufc"
         case .nba: return "basketball/nba"
         case .nfl: return "football/nfl"
         case .nhl: return "hockey/nhl"
@@ -45,6 +49,27 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
     /// Sessions of a race weekend, not two teams: see `SportsRace`.
     var isMotorsport: Bool { self == .formula1 }
 
+    /// Fight cards, not two teams: see `SportsFight`.
+    var isCombat: Bool { self == .ufc }
+
+    /// Clubs that play each other: tables, team pages, following, stats.
+    var hasTeams: Bool { !isMotorsport && !isCombat }
+
+    /// ESPN keeps a table (or a ranking) for it.
+    var hasTable: Bool { !isCombat }
+
+    /// The sport, as the league picker groups them.
+    var sport: String {
+        if espnPath.hasPrefix("soccer/") { return LiveTVText.string("livetv.sports.sport.football", "Football") }
+        switch self {
+        case .formula1: return LiveTVText.string("livetv.sports.sport.motorsport", "Motorsport")
+        case .ufc: return LiveTVText.string("livetv.sports.sport.mma", "MMA")
+        case .nba, .collegeBasketball: return LiveTVText.string("livetv.sports.sport.basketball", "Basketball")
+        case .nfl: return LiveTVText.string("livetv.sports.sport.americanFootball", "American Football")
+        default: return LiveTVText.string("livetv.sports.sport.iceHockey", "Ice Hockey")
+        }
+    }
+
     var name: String {
         switch self {
         case .premierLeague: return LiveTVText.string("livetv.sports.league.pl", "Premier League")
@@ -55,6 +80,7 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
         case .ligue1: return "Ligue 1"
         case .eredivisie: return "Eredivisie"
         case .formula1: return "Formula 1"
+        case .ufc: return "UFC"
         case .nba: return "NBA"
         case .nfl: return "NFL"
         case .nhl: return "NHL"
@@ -74,6 +100,7 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
         case .ligue1: return ["ligue 1", "ligue1"]
         case .eredivisie: return ["eredivisie"]
         case .formula1: return ["formula 1", "formula one", "f1", "grand prix"]
+        case .ufc: return ["ufc", "mma", "fight night"]
         case .nba: return ["nba"]
         case .nfl: return ["nfl"]
         case .nhl: return ["nhl"]
@@ -119,6 +146,14 @@ struct SportsFixture: Codable, Hashable, Sendable, Identifiable {
     /// The competition when it isn't `league` (a team page lists a club's
     /// cup games under its league): "EFL Cup", "UCL".
     var competition: String? = nil
+    /// A UFC card: the event and its main event. `home` and `away` are the
+    /// main event's fighters (red and blue corner); once it is decided their
+    /// "scores" are "W" and "L".
+    var fight: SportsFight? = nil
+
+    /// Two clubs (not a race session or a fight card): team pages,
+    /// following, standings and match stats apply.
+    var hasTeams: Bool { race == nil && fight == nil }
 
     var isLive: Bool { state == .live }
     var hasScore: Bool { state == .live || state == .finished }
@@ -126,6 +161,7 @@ struct SportsFixture: Codable, Hashable, Sendable, Identifiable {
     /// "Arsenal v Chelsea" (football) or "Bucks @ Grizzlies" (North America).
     var title: String {
         if let race { return "\(race.grandPrix) · \(race.sessionName)" }
+        if let fight { return "\(fight.event): \(home.shortName) v \(away.shortName)" }
         return league.isNorthAmerican ? "\(away.shortName) @ \(home.shortName)" : "\(home.shortName) v \(away.shortName)"
     }
 }
@@ -194,6 +230,45 @@ struct SportsRace: Codable, Hashable, Sendable {
     }
 }
 
+/// A UFC event, shown as one fixture: the card's name and its main event.
+struct SportsFight: Codable, Hashable, Sendable {
+    /// "UFC 310", "UFC Fight Night".
+    var event: String
+    /// The main event's division ("Flyweight"), if the feed names it.
+    var weightClass: String?
+    /// Bouts on the card.
+    var bouts: Int
+    /// How the main event ended, once it has: "KO/TKO · R2", "Decision".
+    var method: String?
+
+    /// "UFC 310: Pantoja vs. Asakura" → "UFC 310"; a name with no colon
+    /// is kept whole.
+    static func eventName(_ name: String) -> String {
+        let head = name.split(separator: ":", maxSplits: 1).first.map(String.init) ?? name
+        return head.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The name a fighter goes by: the surname ("A. Pantoja" → "Pantoja",
+    /// "Khalil Rountree Jr." → "Rountree"), or the whole name if it is one word.
+    static func surname(shortName: String?, displayName: String) -> String {
+        let suffixes: Set<String> = ["jr", "jr.", "sr", "sr.", "ii", "iii", "iv"]
+        func clean(_ words: [String]) -> [String] { words.filter { !suffixes.contains($0.lowercased()) } }
+        if let shortName, let dot = shortName.range(of: ". ") {
+            let rest = clean(shortName[dot.upperBound...].split(separator: " ").map(String.init))
+            if !rest.isEmpty { return rest.joined(separator: " ") }
+        }
+        let words = clean(displayName.split(separator: " ").map(String.init))
+        return words.count > 1 ? words.dropFirst().joined(separator: " ") : displayName
+    }
+
+    /// A fighter standing in for a team: their corner's colour and their flag.
+    static func fighter(id: String, name: String, surname: String, flagURL: String?, redCorner: Bool) -> SportsTeam {
+        SportsTeam(id: "fighter:\(id)", name: name, shortName: surname,
+                   abbreviation: String(surname.prefix(3)).uppercased(), location: nil,
+                   colorHex: redCorner ? "d20a0a" : "1f5fbf", alternateColorHex: "ffffff", logoURL: flagURL)
+    }
+}
+
 /// One line of a fixture on a card: a team and its score, or for a race
 /// the Grand Prix, then the session and who leads it.
 struct SportsFixtureLine: Hashable {
@@ -210,9 +285,9 @@ extension SportsFixture {
             return [SportsFixtureLine(team: home, text: race.grandPrix, trailing: nil),
                     SportsFixtureLine(team: nil, text: race.sessionName, trailing: leader)]
         }
-        let score = hasScore && !hideScores ? (homeScore ?? "0", awayScore ?? "0") : nil
-        return [SportsFixtureLine(team: home, text: home.shortName, trailing: score?.0),
-                SportsFixtureLine(team: away, text: away.shortName, trailing: score?.1)]
+        let score = SportsFormat.score(self, hidden: hideScores)
+        return [SportsFixtureLine(team: home, text: home.shortName, trailing: score?.home),
+                SportsFixtureLine(team: away, text: away.shortName, trailing: score?.away)]
     }
 }
 

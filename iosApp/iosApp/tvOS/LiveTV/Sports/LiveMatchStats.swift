@@ -80,12 +80,12 @@ struct LiveMatchTarget: Equatable {
     /// ESPN can be asked for this game's summary.
     var espnEligible: Bool {
         guard let fixture else { return false }
-        return fixture.race == nil && !fixture.id.contains(":sdb-")
+        return fixture.hasTeams && !fixture.id.contains(":sdb-")
     }
 
     static func make(fixture: SportsFixture) -> LiveMatchTarget? {
         // A race weekend has no team stats.
-        guard fixture.race == nil else { return nil }
+        guard fixture.hasTeams else { return nil }
         func names(_ team: SportsTeam) -> [String] {
             var out = [team.name, team.shortName]
             out.append(contentsOf: SportsTeamNames.variants(for: team, league: fixture.league))

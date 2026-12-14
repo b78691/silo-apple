@@ -51,6 +51,8 @@ struct SportsScoreboardClient: Sendable {
         var id: String
         var date: String
         var shortName: String?
+        /// UFC: "UFC 310: Pantoja vs. Asakura".
+        var name: String?
         var competitions: [Competition]?
         var status: Status?
         /// Formula 1: the track.
@@ -65,9 +67,19 @@ struct SportsScoreboardClient: Sendable {
         var competitors: [Competitor]?
         var status: Status?
         var venue: Venue?
+        /// UFC: which part of the card a bout is on ("main", "prelims").
+        var cardSegment: CardSegment?
     }
 
-    private struct SessionType: Decodable { var abbreviation: String? }
+    private struct SessionType: Decodable {
+        var abbreviation: String?
+        var text: String?
+    }
+
+    private struct CardSegment: Decodable {
+        var name: String?
+        var description: String?
+    }
 
     private struct Venue: Decodable {
         var fullName: String?
@@ -83,12 +95,20 @@ struct SportsScoreboardClient: Sendable {
         /// Formula 1: the driver and their place.
         var order: Int?
         var athlete: Athlete?
+        /// UFC: the fighter's id, and whether they won the bout.
+        var id: String?
+        var winner: Bool?
     }
 
     private struct Athlete: Decodable {
         var displayName: String?
+        var fullName: String?
         var shortName: String?
+        /// UFC: the fighter's country flag.
+        var flag: Link?
     }
+
+    private struct Link: Decodable { var href: String? }
 
     private struct Team: Decodable {
         var id: String?
@@ -104,6 +124,14 @@ struct SportsScoreboardClient: Sendable {
 
     private struct Status: Decodable {
         var type: StatusType?
+        /// UFC: the round a bout is in or ended in, and how it ended.
+        var period: Int?
+        var result: Result?
+    }
+
+    private struct Result: Decodable {
+        var displayName: String?
+        var shortDisplayName: String?
     }
 
     private struct StatusType: Decodable {
@@ -117,6 +145,9 @@ struct SportsScoreboardClient: Sendable {
         let feed = try JSONDecoder().decode(Feed.self, from: data)
         if league.isMotorsport {
             return (feed.events ?? []).flatMap { sessions(from: $0, league: league) }
+        }
+        if league.isCombat {
+            return (feed.events ?? []).compactMap { card(from: $0, league: league) }
         }
         return (feed.events ?? []).compactMap { fixture(from: $0, league: league) }
     }
@@ -162,6 +193,86 @@ struct SportsScoreboardClient: Sendable {
                 race: SportsRace(grandPrix: grandPrix, session: code, leaders: leaders)
             )
         }
+    }
+
+    /// A UFC event: one fixture for the whole card, named by its main event
+    /// (the last bout, the one starting latest). It starts when the main
+    /// card does, as guides list it; it is live while any bout is, and
+    /// finished when every bout is. The main event's fighters stand for the
+    /// two teams, "W" and "L" their scores once it is decided.
+    private static func card(from event: Event, league: SportsLeague) -> SportsFixture? {
+        let bouts = (event.competitions ?? []).enumerated().compactMap { index, bout -> (Int, Date, Competition)? in
+            guard let start = parseDate(bout.date ?? event.date) else { return nil }
+            return (index, start, bout)
+        }.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0 < $1.0 }
+        guard let main = bouts.last?.2,
+              let fighters = main.competitors, fighters.count == 2 else { return nil }
+        let corners = fighters.sorted { ($0.order ?? .max) < ($1.order ?? .max) }
+        func fighter(_ side: Competitor, red: Bool) -> SportsTeam? {
+            guard let athlete = side.athlete,
+                  let name = athlete.displayName ?? athlete.fullName, !name.isEmpty else { return nil }
+            return SportsFight.fighter(id: side.id ?? name, name: name,
+                                       surname: SportsFight.surname(shortName: athlete.shortName, displayName: name),
+                                       flagURL: athlete.flag?.href, redCorner: red)
+        }
+        guard let red = fighter(corners[0], red: true), let blue = fighter(corners[1], red: false) else { return nil }
+
+        // The main card: the first bout ESPN files under it, or else the
+        // last five (a numbered event's main card is five bouts).
+        func isMainCard(_ bout: Competition) -> Bool {
+            guard let segment = bout.cardSegment else { return false }
+            return [segment.name, segment.description].contains { $0?.lowercased().hasPrefix("main") == true }
+        }
+        let start = (bouts.first { isMainCard($0.2) } ?? bouts[max(0, bouts.count - 5)]).1
+
+        let states = bouts.map { fixtureState(of: ($0.2.status ?? event.status)?.type) }
+        let state: SportsFixture.State
+        if states.contains(.live) || fixtureState(of: event.status?.type) == .live {
+            state = .live
+        } else if states.allSatisfy({ $0 == .postponed }) {
+            state = .postponed
+        } else if states.allSatisfy({ $0 == .finished || $0 == .postponed }) {
+            state = .finished
+        } else if states.contains(.finished) {
+            state = .live // between bouts
+        } else {
+            state = .scheduled
+        }
+
+        let mainDone = fixtureState(of: (main.status ?? event.status)?.type) == .finished
+        var scores: (String, String)?
+        var method: String?
+        if mainDone {
+            // No winner: a draw or a no contest.
+            switch corners.firstIndex(where: { $0.winner == true }) {
+            case 0: scores = ("W", "L")
+            case 1: scores = ("L", "W")
+            default: scores = ("D", "D")
+            }
+            let how = main.status?.result?.shortDisplayName ?? main.status?.result?.displayName
+            let round = main.status?.period.map { "R\($0)" }
+            let text = [how, round].compactMap { $0 }.joined(separator: " · ")
+            method = text.isEmpty ? nil : text
+        }
+        let statusText: String?
+        switch state {
+        case .live:
+            let done = states.filter { $0 == .finished }.count
+            statusText = LiveTVText.string("livetv.sports.ufc.bout", "Fight \(min(done + 1, bouts.count)) of \(bouts.count)")
+        case .finished: statusText = "Final"
+        default: statusText = nil
+        }
+        let division = [main.type?.text, main.type?.abbreviation].compactMap { $0 }
+            .first { $0.lowercased().contains("weight") }
+            .map { $0.components(separatedBy: " - ").first ?? $0 }
+        let eventName = event.name.map(SportsFight.eventName) ?? event.shortName ?? "UFC"
+        return SportsFixture(
+            id: "\(league.rawValue):\(event.id)", league: league, kickoff: start, home: red, away: blue,
+            state: state, statusText: statusText,
+            homeScore: scores?.0, awayScore: scores?.1,
+            venue: (main.venue ?? event.circuit)?.fullName,
+            fight: SportsFight(event: eventName, weightClass: division, bouts: bouts.count, method: method)
+        )
     }
 
     private static func fixture(from event: Event, league: SportsLeague) -> SportsFixture? {

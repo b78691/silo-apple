@@ -115,7 +115,7 @@ struct SportsTableScreen: View {
             Spacer(minLength: 20)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(SportsLeague.allCases) { value in
+                    ForEach(SportsLeague.allCases.filter { $0.hasTable && ($0 == league || !center.hiddenLeagues.contains($0)) }) { value in
                         let selected = value == league
                         Button { league = value } label: {
                             Text(value.name).font(.liveTV(20, selected ? .semibold : .medium))

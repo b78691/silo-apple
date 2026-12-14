@@ -165,7 +165,7 @@ struct SportsMatchView: View {
                 if fixture.state == .scheduled {
                     Text(verbatim: "· \(SportsFormat.kickoff(fixture.kickoff))").font(.liveTV(20, .semibold)).opacity(0.8)
                 }
-                Text(verbatim: ([fixture.league.name] + [fixture.venue].compactMap { $0 }).joined(separator: " · ").uppercased())
+                Text(verbatim: SportsFormat.competitionLine(fixture).uppercased())
                     .font(.liveTV(16, .bold)).tracking(1.6).opacity(0.72).lineLimit(1)
             }
             .padding(.top, 26)
@@ -198,6 +198,10 @@ struct SportsMatchView: View {
                     team(fixture.away)
                 }
                 .padding(.top, 34)
+                if score != nil, let method = fixture.fight?.method {
+                    Text(verbatim: method).font(.liveTV(24, .semibold)).opacity(0.8)
+                        .frame(maxWidth: .infinity)
+                }
             }
 
             HStack(spacing: 14) {
@@ -225,7 +229,7 @@ struct SportsMatchView: View {
                     .buttonStyle(LiveTVFocusStyle(background: theme.surface(0.14), foreground: .white))
                     .focused($focus, equals: .remind)
                 }
-                if fixture.race == nil {
+                if fixture.hasTeams {
                     let followed = [fixture.home, fixture.away].filter { center.isFollowing($0, in: fixture.league) }
                     Button { showFollow = true } label: {
                         LiveTVPillLabel(systemImage: followed.isEmpty ? "star" : "star.fill",
@@ -323,7 +327,7 @@ struct SportsMatchView: View {
     // MARK: Tabs
 
     private func tabBar(_ fixture: SportsFixture, channelCount: Int) -> some View {
-        let tabs: [SportsMatchTab] = fixture.race == nil ? SportsMatchTab.allCases : [.watch, .table]
+        let tabs: [SportsMatchTab] = fixture.hasTeams ? SportsMatchTab.allCases : (fixture.league.hasTable ? [.watch, .table] : [.watch])
         return HStack(spacing: 8) {
             ForEach(tabs, id: \.self) { value in
                 let selected = tab == value

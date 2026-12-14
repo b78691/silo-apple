@@ -20,7 +20,7 @@ struct SportsDBClient: Sendable {
     var isPremium: Bool { key != nil }
     var gate: SportsRequestGate { isPremium ? .sportsDBPremium : .sportsDBFree }
 
-    /// TheSportsDB's league ids (college basketball isn't there).
+    /// TheSportsDB's league ids (college basketball isn't there; the UFC is left to ESPN).
     static func leagueID(_ league: SportsLeague) -> String? {
         switch league {
         case .premierLeague: return "4328"
@@ -31,6 +31,7 @@ struct SportsDBClient: Sendable {
         case .eredivisie: return "4337"
         case .championsLeague: return "4480"
         case .formula1: return "4370"
+        case .ufc: return nil // cards, not two teams: ESPN only
         case .nba: return "4387"
         case .nfl: return "4391"
         case .nhl: return "4380"

@@ -43,6 +43,24 @@ final class SportsCenter {
     var favourites: [SportsFavourite] {
         didSet { settings.sportsFavourites = favourites }
     }
+    /// The leagues the viewer hid (Settings › Sports, or Leagues in the
+    /// hub): their games aren't shown anywhere and their days aren't asked for.
+    var hiddenLeagues: Set<SportsLeague> {
+        didSet {
+            guard hiddenLeagues != oldValue else { return }
+            settings.sportsHiddenLeagues = hiddenLeagues
+            applyLeagueFilter()
+            // A league shown again needs its days (the cache first, so at
+            // once), if Sports has loaded at all: Settings alone asks nothing.
+            if hasLoaded, !isDemo, !oldValue.subtracting(hiddenLeagues).isEmpty { Task { await load() } }
+        }
+    }
+    @ObservationIgnored private var hasLoaded = false
+    /// The leagues not hidden, in the hub's order.
+    var shownLeagues: [SportsLeague] { SportsLeague.allCases.filter { !hiddenLeagues.contains($0) } }
+    /// Every loaded fixture, hidden leagues' too: `fixtures` is this
+    /// without them.
+    @ObservationIgnored private var allFixtures: [SportsFixture] = []
     /// Every team in the fixtures, by ESPN id: standings and schedules send
     /// teams without their colours, and get them back from here.
     private(set) var teamsByID: [String: SportsTeam] = [:]
@@ -73,12 +91,14 @@ final class SportsCenter {
         country = settings.sportsCountry
         hideScores = settings.sportsHideScores
         favourites = settings.sportsFavourites
+        hiddenLeagues = settings.sportsHiddenLeagues
     }
 
     /// Picks up changes made in Live TV Settings.
     func reloadPreferences() {
         if country != settings.sportsCountry { country = settings.sportsCountry }
         if hideScores != settings.sportsHideScores { hideScores = settings.sportsHideScores }
+        if hiddenLeagues != settings.sportsHiddenLeagues { hiddenLeagues = settings.sportsHiddenLeagues }
     }
 
     /// Reads every sports choice again after a phone restore rewrote the suite.
@@ -121,14 +141,16 @@ final class SportsCenter {
 
     private func performLoad(force: Bool) async {
         isLoading = true
+        hasLoaded = true
         defer { isLoading = false }
         let now = clock()
         let days = Self.days(around: now)
         await cache.prune(keeping: Set(days))
+        let leagues = shownLeagues
 
         // 1. What is cached, shown straight away.
         var byKey: [String: (fixtures: [SportsFixture], fetchedAt: Date)] = [:]
-        for league in SportsLeague.allCases {
+        for league in leagues {
             for day in days {
                 if let hit = await cache.cached(league: league, day: day) { byKey["\(league.rawValue)|\(day)"] = hit }
             }
@@ -139,7 +161,7 @@ final class SportsCenter {
         // budget, today first, then the days either side, each batch shown
         // as it lands.
         let today = SportsScoreboardClient.dayString(now)
-        let stale = SportsLeague.allCases.flatMap { league in
+        let stale = leagues.flatMap { league in
             days.compactMap { day -> (SportsLeague, String)? in
                 let hit = byKey["\(league.rawValue)|\(day)"]
                 return force || Self.isStale(hit, day: day, now: now) ? (league, day) : nil
@@ -202,12 +224,19 @@ final class SportsCenter {
 
     private func publish(_ list: [SportsFixture]) {
         var seen = Set<String>()
-        fixtures = list.filter { seen.insert($0.id).inserted }.sorted {
+        allFixtures = list.filter { seen.insert($0.id).inserted }.sorted {
             $0.kickoff != $1.kickoff ? $0.kickoff < $1.kickoff : $0.id < $1.id
         }
+        applyLeagueFilter()
+    }
+
+    /// `fixtures` from `allFixtures` without the hidden leagues.
+    private func applyLeagueFilter() {
+        let hidden = hiddenLeagues
+        fixtures = hidden.isEmpty ? allFixtures : allFixtures.filter { !hidden.contains($0.league) }
         var byID: [String: SportsTeam] = [:]
         var byName: [String: SportsTeam] = [:]
-        for fixture in fixtures where fixture.race == nil {
+        for fixture in fixtures where fixture.hasTeams {
             for team in [fixture.home, fixture.away] where !team.id.hasPrefix("sdb:") {
                 byID[team.id] = team
                 byName[SportsText.normalise(team.name)] = team

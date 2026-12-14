@@ -18,7 +18,7 @@ visual design, in every Live TV theme, is the "Silo Sports Hub" canvas. As built
 
 A Live TV screen that answers one question: **which game is on, and which of my channels shows it?**
 Scope: European football first (Premier League, Champions League, LaLiga, Serie A, Bundesliga,
-Ligue 1, Eredivisie), Formula 1, then the NBA, NFL, NHL and men's college basketball. The league row lists them
+Ligue 1, Eredivisie), Formula 1, the UFC, then the NBA, NFL, NHL and men's college basketball. The league row lists them
 in that order (`SportsLeague.allCases`). Everything lives in `tvOS/LiveTV/Sports/**`;
 no upstream hook beyond what Live TV already has.
 
@@ -49,6 +49,7 @@ feature: the provider's XMLTV already lists the games, it just isn't joined up.
 | Ligue 1 | `soccer/fra.1` |
 | Eredivisie | `soccer/ned.1` (`soccer/por.1` if Portugal instead) |
 | Formula 1 | `racing/f1`: one event per Grand Prix with a competition per session (FP1-3, SS sprint qualifying, SR sprint, Qual, Race), each with its own start and drivers by `order`. A date returns the weekend when it has a session that day. Each session is a fixture with `race` set; both "teams" are the Grand Prix with the F1 mark, and cards show the session and P1 (hidden with Hide scores). Guide listings match on the place ("Monaco Grand Prix") and the session word. |
+| UFC | `mma/ufc`: one event per card with a competition per bout (early prelims first, main event last), each with its own start, fighters by `order` (1 red corner, 2 blue) and `winner`. Each card is one fixture with `fight` set: the main event's fighters stand for the teams (corner colour, flag as crest), the kick-off is the main card's start (the first bout ESPN files under `cardSegment` "main", else the last five), it is live while any bout is or between bouts, and its "score" is W/L once the main event is decided (hidden with Hide scores). No table, team pages, following or match stats; TheSportsDB is not asked. Guide listings match on the fighters' surnames, or the numbered event ("UFC 310") with "UFC" at the start. |
 | NBA | `basketball/nba` |
 | NFL | `football/nfl` |
 | NHL | `hockey/nhl` |
@@ -95,7 +96,7 @@ country after it.
 
 ### The hub
 ```
- SPORTS               [All] PL  UCL  LaLiga  Serie A  Bundesliga  Ligue 1  Eredivisie  F1  NBA  NFL  NHL  NCAAB ›  (scrolls)
+ SPORTS               [All] PL  UCL  LaLiga  Serie A  Bundesliga  Ligue 1  Eredivisie  F1  UFC  NBA  NFL  NHL  NCAAB  ⚙ Leagues ›
  ┌──────────────── LIVE NOW (hero cards, team-colour gradient) ────────────────┐
  │  ARS  2 - 1  CHE   67'        ▶ Sky Sports Main Event  🇬🇧  +4 channels    │
  └──────────────────────────────────────────────────────────────────────────────┘
@@ -174,3 +175,13 @@ before use with one `lookupleague.php` request: a key TheSportsDB refuses (HTTP 
 key") is not saved, one that can't be checked right now is saved, and an empty entry goes back to the free
 key. The row shows it masked (••••1234). While ESPN is paused the hub's header says so and points to this
 setting (or says the viewer's key is in use).
+
+## 6. Hiding leagues (added December 2026)
+
+The viewer chooses which leagues Sports shows: **Leagues** at the end of the hub's league row, or Settings ›
+Sports › Leagues, opens one list of switches grouped by sport (Football, Motorsport, MMA, Basketball, American
+Football, Ice Hockey). The choice is `livetv.sportsHiddenLeagues` (league raw values; nothing stored when
+nothing is hidden). A hidden league is left out everywhere the hub's fixtures go (the hub, My Teams, the
+player's score chip, Live games, guide matching) and its days are not asked for, which also saves ESPN
+requests. Showing a league again loads its days (from the cache first) only if Sports has loaded this run;
+Settings on its own asks nothing. With every league hidden the hub says so and offers **Choose leagues**.
