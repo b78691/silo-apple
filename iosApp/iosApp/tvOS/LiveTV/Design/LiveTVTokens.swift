@@ -64,14 +64,15 @@ enum LiveTVTokens {
         static let gridTop: CGFloat = 572
         static let rulerHeight: CGFloat = 40
         static let rowsTopGap: CGFloat = 12
-        static let channelColumnWidth: CGFloat = 300
+        static let channelColumnWidth: CGFloat = 280
         static let trackGap: CGFloat = 14
-        static let rowHeight: CGFloat = 88
-        static let rowGap: CGFloat = 10
+        static let rowHeight: CGFloat = 80
+        static let rowGap: CGFloat = 8
         static let cellGap: CGFloat = 8
         static let cellRadius: CGFloat = 14
-        /// 9.6 pt per minute: 30 minutes = 288 pt.
-        static let pointsPerMinute: CGFloat = 9.6
+        /// 8.8 pt per minute: 30 minutes = 264 pt (was 9.6, a touch smaller so
+        /// more of the evening and more channels fit).
+        static let pointsPerMinute: CGFloat = 8.8
         static let sidebarWidth: CGFloat = 420
         static let sidebarGridLeft: CGFloat = 536
         static let categoryRowHeight: CGFloat = 62
@@ -79,7 +80,7 @@ enum LiveTVTokens {
         static let categoryRowRadius: CGFloat = 16
         static let rightFadeWidth: CGFloat = 180
         static let bottomFadeHeight: CGFloat = 120
-        static let logoTile: CGFloat = 56
+        static let logoTile: CGFloat = 50
     }
 }
 

@@ -109,7 +109,7 @@ struct LiveTVEPGGrid: View, Equatable {
                 HStack(spacing: 10) {
                     Capsule().fill(LiveTVTokens.Color.white(0.28)).frame(width: 2, height: 16)
                     Text(verbatim: LiveTVGuideFormat.clock(tick.date))
-                        .font(.liveTV(19, .semibold))
+                        .font(.liveTV(18, .semibold))
                         .foregroundStyle(LiveTVTokens.Color.white(0.66))
                 }
                 .frame(height: G.rulerHeight)
@@ -233,9 +233,9 @@ struct LiveTVGuideRow: View, Equatable {
             model.mode = .sidebar
             if let id = model.selectedCategoryID { model.requestFocus(.category(id)) }
         } label: {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Text(verbatim: "\(channel.number)")
-                    .font(.liveTV(18, .semibold).monospacedDigit())
+                    .font(.liveTV(17, .semibold).monospacedDigit())
                     .foregroundStyle(LiveTVTokens.Color.white(0.55))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -250,7 +250,7 @@ struct LiveTVGuideRow: View, Equatable {
                 VStack(alignment: .leading, spacing: 4) {
                     // Scrolls on the row with focus (focus is on its programmes).
                     LiveTVScrollingText(text: LiveTVChannelStyle.displayName(channel.name),
-                                        font: .liveTV(21, .semibold), isActive: isOn)
+                                        font: .liveTV(19, .semibold), isActive: isOn)
                         .foregroundStyle(.white)
                     if let quality = LiveTVChannelStyle.qualityBadge(channel.name) {
                         LiveTVChannelBadge(text: quality)
@@ -351,7 +351,7 @@ struct LiveTVGuideRow: View, Equatable {
             .frame(width: shown.width, height: G.rowHeight, alignment: .topLeading)
         }
         .buttonStyle(LiveTVCellStyle(status: status, anchor: continues ? .leading : .center,
-                                     genreFill: theme.genreFill(p.genre, status: status)))
+                                     genreFill: theme.genreFill(p.genre, status: status), width: shown.width))
         // Press and hold Select: the guide opens the menu (LiveTVSelectHoldCatcher).
         .focused(focus, equals: .cell(id))
         .accessibilityLabel(Text(verbatim: "\(channel.name), \(p.title), \(LiveTVGuideFormat.range(p.start, p.stop))"))
@@ -371,7 +371,7 @@ struct LiveTVGuideRow: View, Equatable {
             )
             .frame(width: max(trackWidth - 8, 200), height: G.rowHeight, alignment: .topLeading)
         }
-        .buttonStyle(LiveTVCellStyle(status: .upcoming))
+        .buttonStyle(LiveTVCellStyle(status: .upcoming, width: max(trackWidth - 8, 200)))
         .focused(focus, equals: .cell(id))
     }
 }
@@ -396,19 +396,19 @@ struct LiveTVProgrammeCellLabel: View {
                 if continues {
                     Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold))
                 }
-                Text(title).font(.liveTV(21, .semibold)).lineLimit(1)
+                Text(title).font(.liveTV(19, .semibold)).lineLimit(1)
                 if reminded {
                     Image(systemName: "bell.fill").font(.system(size: 13, weight: .bold)).opacity(0.8)
                 }
             }
             Text(time)
-                .font(.liveTV(16))
+                .font(.liveTV(15))
                 .opacity(0.62)
                 .lineLimit(1)
         }
         .padding(.horizontal, 18)
         .padding(.leading, leadingInset)
-        .padding(.top, 15)
+        .padding(.top, 13)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottom) {
             if let progress {
@@ -457,11 +457,29 @@ struct LiveTVCellStyle: ButtonStyle {
     var anchor: UnitPoint = .center
     /// The genre's fill when programme colours tint whole cells.
     var genreFill: Color? = nil
+    /// The cell's drawn width. Focused, it grows by at most `maxSideGrowth`
+    /// a side: a 1.045 scale made a two-hour programme 40 pt wider and run
+    /// over its neighbours. A long cell barely grows; the selection colour
+    /// and its lift mark it.
+    var width: CGFloat? = nil
     /// Every unfocused cell's fill (of the theme's surface colour).
     static let restingFill: Double = 0.08
+    /// Under half the 8 pt gap, so a focused cell never touches the next one
+    /// (grown from its leading edge, all 6 pt land on the right: 2 pt left).
+    static let maxSideGrowth: CGFloat = 3
+
+    /// The focused scale for a cell `width` wide (both axes, so text isn't
+    /// stretched): the design's 1.045 for a short programme, less for a
+    /// long one.
+    static func focusScale(width: CGFloat?) -> CGFloat {
+        let full = LiveTVTokens.Focus.cellScale
+        guard let width, width > 0 else { return full }
+        return min(full, (width + 2 * maxSideGrowth) / width)
+    }
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, status: status, anchor: anchor, genreFill: genreFill)
+        StyledBody(configuration: configuration, status: status, anchor: anchor, genreFill: genreFill,
+                   scale: Self.focusScale(width: width))
     }
 
     struct StyledBody: View {
@@ -469,6 +487,7 @@ struct LiveTVCellStyle: ButtonStyle {
         let status: LiveTVGuideLayout.Status
         let anchor: UnitPoint
         let genreFill: Color?
+        let scale: CGFloat
         @Environment(\.isFocused) private var isFocused
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -483,7 +502,7 @@ struct LiveTVCellStyle: ButtonStyle {
                     shape.liveTVSelectionFill(fill, focused: isFocused, shadowOpacity: LiveTVTokens.Focus.shadowOpacity,
                                               radius: LiveTVTokens.Focus.shadowRadius, y: LiveTVTokens.Focus.shadowY)
                 )
-                .scaleEffect(isFocused ? LiveTVTokens.Focus.cellScale : 1, anchor: anchor)
+                .scaleEffect(isFocused ? scale : 1, anchor: anchor)
                 .zIndex(isFocused ? 4 : 0)
                 .animation(reduceMotion ? nil : LiveTVTokens.focusSpring, value: isFocused)
         }

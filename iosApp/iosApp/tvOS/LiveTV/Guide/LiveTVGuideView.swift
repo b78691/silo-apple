@@ -34,6 +34,10 @@ struct LiveTVGuideView: View {
 
     @FocusState private var focus: LiveTVGuideFocus?
     @State private var showMore = false
+    /// The background glow's channel: follows the hero once focus rests, so
+    /// scrolling doesn't redraw a full-screen gradient on every step.
+    @State private var glowChannel: LiveTVChannel?
+    @State private var glowTask: Task<Void, Never>?
     @State private var showAccounts = false
     @State private var showFilter = false
     @State private var showSearch = false
@@ -335,6 +339,7 @@ struct LiveTVGuideView: View {
             preview.stop(releasingEngine: true)
             focusTask?.cancel()
             rescueTask?.cancel()
+            glowTask?.cancel()
         }
         .onChange(of: model.focusRequest) { _, request in
             // Never pull focus out of the top bar.
@@ -443,18 +448,32 @@ struct LiveTVGuideView: View {
 
     private var background: some View {
         ZStack {
+            // Over the player the picture behind is hidden while the guide is
+            // up (LivePlayerView), so the guide is opaque there too.
             LiveTVTokens.backgroundGradient
-                .opacity(isOverlay ? 0.88 : 1)
-            // Radial glow 900×560 at (80%, 22%) in the focused channel's tint.
-            RadialGradient(
-                colors: [(model.heroChannel.map(LiveTVChannelStyle.tint(for:)) ?? .clear).opacity(0.33), .clear],
-                center: UnitPoint(x: 0.8, y: 0.22), startRadius: 0, endRadius: 560 * 0.7
-            )
-            .scaleEffect(x: 900.0 / 560.0, y: 1, anchor: UnitPoint(x: 0.8, y: 0.22))
-            .animation(LiveTVTokens.ease(LiveTVTokens.glowDuration), value: model.heroChannel?.streamID)
+            // Radial glow 900×560 at (80%, 22%) in the focused channel's tint,
+            // once focus rests (see `glowChannel`). Not over the player:
+            // there every frame of the guide costs the most.
+            if !isOverlay {
+                RadialGradient(
+                    colors: [(glowChannel.map(LiveTVChannelStyle.tint(for:)) ?? .clear).opacity(0.33), .clear],
+                    center: UnitPoint(x: 0.8, y: 0.22), startRadius: 0, endRadius: 560 * 0.7
+                )
+                .scaleEffect(x: 900.0 / 560.0, y: 1, anchor: UnitPoint(x: 0.8, y: 0.22))
+                .animation(LiveTVTokens.ease(LiveTVTokens.glowDuration), value: glowChannel?.streamID)
+            }
         }
         .frame(width: 1920, height: 1080)
         .allowsHitTesting(false)
+        .onAppear { glowChannel = model.heroChannel }
+        .onChange(of: model.heroChannel?.streamID) { _, _ in
+            glowTask?.cancel()
+            glowTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !Task.isCancelled else { return }
+                glowChannel = model.heroChannel
+            }
+        }
     }
 
     // MARK: Hero
@@ -543,8 +562,14 @@ struct LiveTVGuideView: View {
 
     // MARK: Toolbar
 
+    /// The toolbar's pills, a touch smaller than elsewhere: with Sports,
+    /// Search, the filter, Jump to Now, the day and two icons it ran past the
+    /// right edge.
+    static let toolbarFont: Font = .liveTV(19, .medium)
+    static let toolbarPadding: CGFloat = 20
+
     private var toolbar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Button {
                 showGroups()
             } label: {
@@ -583,7 +608,8 @@ struct LiveTVGuideView: View {
 
             if !isOverlay, let onOpenSports {
                 Button(action: onOpenSports) {
-                    LiveTVPillLabel(systemImage: "sportscourt.fill", title: LiveTVText.string("livetv.sports.title", "Sports"))
+                    LiveTVPillLabel(systemImage: "sportscourt.fill", title: LiveTVText.string("livetv.sports.title", "Sports"),
+                                    font: Self.toolbarFont, horizontalPadding: Self.toolbarPadding)
                 }
                 .buttonStyle(LiveTVFocusStyle())
                 .focused($focus, equals: .toolbar("sports"))
@@ -605,12 +631,16 @@ struct LiveTVGuideView: View {
             Button {
                 Task { await model.jumpToNow() }
             } label: {
-                LiveTVPillLabel(systemImage: "clock", title: LiveTVText.jumpToNow)
+                LiveTVPillLabel(systemImage: "clock", title: LiveTVText.jumpToNow,
+                                font: Self.toolbarFont, horizontalPadding: Self.toolbarPadding)
             }
             .buttonStyle(LiveTVFocusStyle())
             .focused($focus, equals: .toolbar("now"))
 
             dayPager
+                // Never squeezed or pushed off: the group name gives way first.
+                .fixedSize()
+                .layoutPriority(1)
 
             // The ⋯ menu for the channel in the hero, one press Up from the guide.
             Button { showMore = true } label: {
@@ -691,11 +721,11 @@ struct LiveTVGuideView: View {
         } else {
             name = date.formatted(.dateTime.weekday(.wide).locale(AppLanguage.formattingLocale))
         }
-        let dayText = date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)
-            .locale(AppLanguage.formattingLocale))
+        // "14 Dec": the name already says the day of the week.
+        let dayText = date.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.formattingLocale))
         return (Text(name).fontWeight(.semibold)
             + Text(verbatim: " · \(dayText)").fontWeight(.regular).foregroundColor(LiveTVTokens.Color.white(0.6)))
-            .font(.liveTV(21))
+            .font(.liveTV(19))
             .foregroundStyle(.white)
             .lineLimit(1)
     }
@@ -743,7 +773,8 @@ struct LiveTVGuideView: View {
         Button { showFilter = true } label: {
             LiveTVPillLabel(systemImage: model.genreFilter == nil
                             ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill",
-                            title: model.genreFilter.map(LiveTVGenreStyle.name) ?? LiveTVText.string("livetv.filter.all", "All"))
+                            title: model.genreFilter.map(LiveTVGenreStyle.name) ?? LiveTVText.string("livetv.filter.all", "All"),
+                            font: Self.toolbarFont, horizontalPadding: Self.toolbarPadding)
         }
         .buttonStyle(LiveTVFocusStyle())
         .focused($focus, equals: .toolbar("filter"))

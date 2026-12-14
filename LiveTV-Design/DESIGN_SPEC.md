@@ -47,14 +47,14 @@ Channel tile tints in the mockups are placeholders; real tiles show each channel
 
 ## Motion
 - Easing everywhere: `cubic-bezier(0.2, 0.8, 0.2, 1)`.
-- Focus: scale 1.03 (rows, pills) to 1.045 (programme cells), 0.28–0.32 s; shadow `0 22 48` black 55%.
+- Focus: scale 1.03 (rows, pills) to 1.045 (programme cells; a wide cell grows at most 3 pt a side, so it never runs into its neighbours), 0.28–0.32 s; shadow `0 22 48` black 55%.
 - Sidebar hide/show: translateX −112% plus fade to 0, 0.5 s; guide `left` 536 → 88 and opacity 0.5 → 1, 0.5 s.
-- Background glow and preview tile tint cross-fade 0.5 s when the focused channel changes.
+- Background glow and preview tile tint cross-fade 0.5 s once focus rests on another channel (no glow over the player, where the picture is hidden while the guide is up).
 - Scrubber thumb and played bar 0.35 s; HUD meters 0.6 s; LIVE dot pulse 1 s.
 
 ## Guide layout
 - Top nav at y 58, height 60. Hero y 150–460. Toolbar row y 494 (height 52). Time ruler y 572 (height 40).
-- Channel column 300 wide; the programme track starts 14 to its right. **9.6 pt per minute** (30 min = 288).
+- Channel column 280 wide; the programme track starts 14 to its right. **8.8 pt per minute** (30 min = 264); rows 80 high, 8 apart; cell title 19, time 15 (December 2026: about 8% smaller than the first design, so more fits).
 - Categories sidebar: x 88, width 420, from y 494 to the bottom; header "CATEGORIES" plus group count.
 - Sidebar mode: guide starts at x 536, 50% opacity, no programme focused. EPG mode: sidebar hidden,
   guide at x 88, category pill at (88, 494).

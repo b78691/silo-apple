@@ -112,7 +112,7 @@ final class LiveTVGuideFocusTests: XCTestCase {
         // An hour later, nobody has touched it: now is still half an hour in.
         clock.now = clock.now.addingTimeInterval(3_600)
         model.tick()
-        XCTAssertEqual(model.scrollX, home + 2 * 288, accuracy: 0.5)
+        XCTAssertEqual(model.scrollX, home + 2 * 264, accuracy: 0.5)
         XCTAssertEqual(model.scrollX, model.homeScrollX, accuracy: 0.5)
     }
 

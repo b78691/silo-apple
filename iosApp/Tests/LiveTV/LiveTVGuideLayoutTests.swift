@@ -19,24 +19,24 @@ final class LiveTVGuideLayoutTests: XCTestCase {
         XCTAssertEqual(LiveTVGuideLayout.origin(for: date(8, 0), calendar: calendar), date(8, 0))
     }
 
-    func testThirtyMinutesIs288Points() {
+    func testThirtyMinutesIs264Points() {
         let layout = LiveTVGuideLayout(origin: date(7, 0))
-        XCTAssertEqual(layout.x(for: date(7, 30)), 288, accuracy: 0.001)
-        XCTAssertEqual(layout.x(for: date(7, 13)), 124.8, accuracy: 0.001) // the design's now-line
-        XCTAssertEqual(layout.date(atX: 288), date(7, 30))
+        XCTAssertEqual(layout.x(for: date(7, 30)), 264, accuracy: 0.001)
+        XCTAssertEqual(layout.x(for: date(7, 13)), 114.4, accuracy: 0.001) // the design's now-line
+        XCTAssertEqual(layout.date(atX: 264), date(7, 30))
     }
 
     func testCellsMatchTheDesign() {
         let layout = LiveTVGuideLayout(origin: date(7, 0))
-        // Frasier 07:10–07:40: left 10 × 9.6 = 96, width 30 × 9.6 − 8 = 280.
+        // Frasier 07:10–07:40: left 10 × 8.8 = 88, width 30 × 8.8 − 8 = 256.
         let frasier = layout.cell(start: date(7, 10), stop: date(7, 40))!
-        XCTAssertEqual(frasier.x, 96, accuracy: 0.001)
-        XCTAssertEqual(frasier.width, 280, accuracy: 0.001)
+        XCTAssertEqual(frasier.x, 88, accuracy: 0.001)
+        XCTAssertEqual(frasier.width, 256, accuracy: 0.001)
         XCTAssertFalse(frasier.startsBeforeWindow)
         // Breakfast 06:00–09:15 starts before the window: clipped at 0, chevron.
         let breakfast = layout.cell(start: date(6, 0), stop: date(9, 15))!
         XCTAssertEqual(breakfast.x, 0, accuracy: 0.001)
-        XCTAssertEqual(breakfast.width, 1288, accuracy: 0.001)
+        XCTAssertEqual(breakfast.width, 1180, accuracy: 0.001)
         XCTAssertTrue(breakfast.startsBeforeWindow)
         // Ended before the window: no cell.
         XCTAssertNil(layout.cell(start: date(6, 0), stop: date(7, 0)))
@@ -54,7 +54,7 @@ final class LiveTVGuideLayoutTests: XCTestCase {
         let layout = LiveTVGuideLayout(origin: date(7, 0))
         let ticks = layout.ticks(width: 1500)
         XCTAssertEqual(ticks.count, 6)
-        for (index, tick) in ticks.enumerated() { XCTAssertEqual(tick.x, CGFloat(index) * 288, accuracy: 0.001) }
+        for (index, tick) in ticks.enumerated() { XCTAssertEqual(tick.x, CGFloat(index) * 264, accuracy: 0.001) }
         XCTAssertEqual(ticks.last?.date, date(9, 30))
     }
 

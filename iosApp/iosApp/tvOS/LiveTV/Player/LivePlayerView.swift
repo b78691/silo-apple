@@ -62,7 +62,11 @@ struct LivePlayerView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            video
+            // Hidden under the guide (it keeps playing, with sound): a picture
+            // changing behind a full-screen guide made the whole guide be
+            // composited again for every video frame, which is what made
+            // scrolling there choppy. It fades back as the guide closes.
+            video.opacity(overlay == .guide ? 0 : 1)
             hiddenControlsCatcher
             scrim.opacity(model.controlsVisible && overlay == nil ? 1 : 0)
             statusLayer
