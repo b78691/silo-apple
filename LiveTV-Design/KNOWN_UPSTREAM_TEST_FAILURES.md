@@ -12,3 +12,12 @@ simulator, tvOS 27.0, ad-hoc signed. 3,485 tests ran; these failed:
 
 These are upstream bugs or test drift and are not fixed here (brief §1.1).
 Live TV CI must not add to this list.
+
+## Build failure on the Intel runner (December 2026)
+
+From 2026-12-14 the `macos-26-intel` IPA job (Xcode 26.6) fails to compile
+AetherEngine at the pinned revision `16ee9d86`:
+`Sources/AetherEngine/Diagnostics/PerFrameBenchmark.swift:300:40: error: sending 'key' risks causing data races`.
+It is the engine's code under the older Swift compiler, not Live TV's, and
+the pin is upstream's to change, so it is left alone. The IPA comes from the
+`xcode-27` (or `macos-26`) runner instead.
