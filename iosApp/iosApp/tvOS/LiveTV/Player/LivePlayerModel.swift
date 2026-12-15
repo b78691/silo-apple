@@ -1296,7 +1296,7 @@ final class LivePlayerModel {
     }
 }
 
-private extension AetherEngine {
+extension AetherEngine {
     /// Whether this session renders object audio (TrueHD Atmos or DTS:X heights as APAC).
     var loadedOptionsObjectAudioActive: Bool {
         audioDelivery == .decoded && AetherObjectAudioPolicy.isAvailable && LiveTVSettings.shared.trueHDAtmos
