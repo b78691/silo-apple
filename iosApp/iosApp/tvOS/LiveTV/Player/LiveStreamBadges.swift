@@ -3,28 +3,44 @@ import AetherEngine
 import SwiftUI
 
 /// What the playing stream carries, shown as pills under the programme
-/// title: its resolution tier, HDR, and its frame rate rounded up to the
-/// nearest 10.
+/// title: its resolution tier, HDR, its frame rate rounded up to the
+/// nearest 10, and its audio layout (Stereo, 5.1, 7.1).
 struct LiveStreamBadges: Equatable {
     enum Resolution: String, Equatable { case sd = "SD", hd = "HD", fhd = "FHD", uhd = "UHD" }
+    enum AudioLayout: String, Equatable { case stereo = "STEREO", surround51 = "5.1", surround71 = "7.1" }
 
     var resolution: Resolution?
     var isHDR = false
     /// Whole frames per second (29.97 → 30, 59.94 → 60, 25 → 25, 23.976 → 24).
     var fps: Int?
+    /// The playing audio track's layout; nil for mono or unknown.
+    var audio: AudioLayout?
 
-    var isEmpty: Bool { resolution == nil && !isHDR && fps == nil }
+    var isEmpty: Bool { resolution == nil && !isHDR && fps == nil && audio == nil }
 
-    init(resolution: Resolution? = nil, isHDR: Bool = false, fps: Int? = nil) {
+    init(resolution: Resolution? = nil, isHDR: Bool = false, fps: Int? = nil, audio: AudioLayout? = nil) {
         self.resolution = resolution
         self.isHDR = isHDR
         self.fps = fps
+        self.audio = audio
     }
 
-    init(width: Int, height: Int, format: VideoFormat, frameRate: Double?) {
+    init(width: Int, height: Int, format: VideoFormat, frameRate: Double?, audioChannels: Int? = nil) {
         resolution = Self.resolution(width: width, height: height)
         isHDR = format != .sdr
         fps = frameRate.flatMap(Self.roundedFPS)
+        audio = audioChannels.flatMap(Self.audioLayout)
+    }
+
+    /// 2 → Stereo, 6 → 5.1, 8 → 7.1. Mono, unknown (0) and other counts show
+    /// no pill rather than a guess.
+    nonisolated static func audioLayout(channels: Int) -> AudioLayout? {
+        switch channels {
+        case 2: return .stereo
+        case 6: return .surround51
+        case 8: return .surround71
+        default: return nil
+        }
     }
 
     /// The tier by height, or by width for letterboxed pictures (1920×800
@@ -68,6 +84,16 @@ struct LiveStreamBadgeRow: View {
                     }
                 }
             }
+            if let audio = badges.audio {
+                LiveStreamPill {
+                    HStack(spacing: 7) {
+                        Image(systemName: audio == .stereo ? "hifispeaker.2.fill" : "hifispeaker.and.homepod.fill")
+                            .font(.liveTV(15, .semibold))
+                            .opacity(0.8)
+                        Text(verbatim: audio.rawValue)
+                    }
+                }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityText))
@@ -78,6 +104,12 @@ struct LiveStreamBadgeRow: View {
         if let r = badges.resolution { parts.append(r.rawValue) }
         if badges.isHDR { parts.append("HDR") }
         if let fps = badges.fps { parts.append("\(fps) frames per second") }
+        switch badges.audio {
+        case .stereo: parts.append("Stereo audio")
+        case .surround51: parts.append("5.1 surround audio")
+        case .surround71: parts.append("7.1 surround audio")
+        case nil: break
+        }
         return parts.joined(separator: ", ")
     }
 }

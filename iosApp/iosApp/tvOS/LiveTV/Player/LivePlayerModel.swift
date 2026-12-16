@@ -784,12 +784,16 @@ final class LivePlayerModel {
             .store(in: &cancellables)
         // The pills: what the stream carries (`sourceVideoFormat`, not
         // `videoFormat`, which reads SDR until the TV has switched to HDR).
+        // The audio pill follows the selected track's channel count.
         engine.$sourceVideoHeight.combineLatest(engine.$sourceVideoFormat, engine.$sourceVideoFrameRate)
+            .combineLatest(engine.$audioTracks, engine.$activeAudioTrackIndex)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self, weak engine] height, format, rate in
+            .sink { [weak self, weak engine] video, tracks, activeIndex in
                 guard let self, let engine else { return }
+                let (height, format, rate) = video
+                let channels = activeIndex.flatMap { index in tracks.first(where: { $0.id == index })?.channels }
                 let badges = LiveStreamBadges(width: Int(engine.sourceVideoWidth), height: Int(height),
-                                              format: format, frameRate: rate)
+                                              format: format, frameRate: rate, audioChannels: channels)
                 if badges != self.streamBadges { self.streamBadges = badges }
             }
             .store(in: &cancellables)
@@ -1285,8 +1289,8 @@ final class LivePlayerModel {
     func setDemoState(behind: TimeInterval, programme: LiveTVProgramme?, upNext: LiveTVProgramme?,
                       samples: [Double], paused: Bool = false) {
         behindLive = behind
-        // The stats HUD's demo stream: 1920×1080, 50 fps, SDR.
-        streamBadges = LiveStreamBadges(resolution: .fhd, fps: 50)
+        // The stats HUD's demo stream: 1920×1080, 50 fps, SDR, 5.1.
+        streamBadges = LiveStreamBadges(resolution: .fhd, fps: 50, audio: .surround51)
         self.programme = programme
         self.upNext = upNext
         rewindFloor = programme?.start

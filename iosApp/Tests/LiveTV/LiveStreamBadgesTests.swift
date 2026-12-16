@@ -48,6 +48,19 @@ final class LiveStreamBadgesTests: XCTestCase {
         XCTAssertEqual(sdr, LiveStreamBadges(resolution: .fhd, isHDR: false, fps: 25))
     }
 
+    func testAudioLayoutFromChannelCount() {
+        typealias B = LiveStreamBadges
+        XCTAssertEqual(B.audioLayout(channels: 2), .stereo)
+        XCTAssertEqual(B.audioLayout(channels: 6), .surround51)
+        XCTAssertEqual(B.audioLayout(channels: 8), .surround71)
+        XCTAssertNil(B.audioLayout(channels: 0))
+        XCTAssertNil(B.audioLayout(channels: 1))
+        XCTAssertNil(B.audioLayout(channels: 3))
+        let badges = LiveStreamBadges(width: 1920, height: 1080, format: .sdr, frameRate: 50, audioChannels: 6)
+        XCTAssertEqual(badges, LiveStreamBadges(resolution: .fhd, fps: 50, audio: .surround51))
+        XCTAssertFalse(LiveStreamBadges(width: 0, height: 0, format: .sdr, frameRate: nil, audioChannels: 2).isEmpty)
+    }
+
     func testNothingKnownYetIsEmpty() {
         XCTAssertTrue(LiveStreamBadges(width: 0, height: 0, format: .sdr, frameRate: nil).isEmpty)
     }
