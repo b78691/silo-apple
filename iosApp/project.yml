@@ -71,7 +71,7 @@ packages:
   # reviewed revision; Package.resolved also freezes its binary dependencies.
   AetherEngine:
     url: https://github.com/Silo-Server/AetherEngine
-    revision: 16ee9d866a6dd48f7a171a23736936d9873db37a
+    revision: 0e694d2c974e99b1ff5886786b9f43f9217b4c35
     traits: [TrueHDObjectAudio, DTSXObjectAudio] # LIVETV-HOOK: TrueHD Atmos + DTS:X (needs XcodeGen >= 2.46; see LiveTV-Design/UPSTREAM_TOUCHPOINTS.md)
   SwiftLibass:
     url: https://github.com/mihai8804858/swift-libass
