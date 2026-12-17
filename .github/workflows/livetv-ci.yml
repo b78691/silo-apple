@@ -14,6 +14,10 @@ on:
         type: choice
         default: livetv
         options: [livetv, all]
+      livetv_version:
+        description: Live TV version to stamp in the app for a release built by hand (e.g. 2.5); empty for a dev build
+        type: string
+        default: ""
   # The nightly upstream sync (livetv-upstream-sync.yml) builds and tests the
   # merge it just pushed through this workflow.
   workflow_call:
