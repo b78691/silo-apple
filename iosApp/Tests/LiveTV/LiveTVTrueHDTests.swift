@@ -19,6 +19,14 @@ final class LiveTVTrueHDTests: XCTestCase {
         XCTAssertTrue(AetherEngine.OptionalComponent.dtsxObjectAudio.isBuiltIn)
     }
 
+    /// The `DolbyVisionFelCurves` trait is built in: a Profile 7 FEL source
+    /// on the native route gets its enhancement layer folded into the
+    /// Profile 8.1 RPU (on by default; Silo never turns it off).
+    func testDolbyVisionFelCurvesIsBuiltIn() {
+        XCTAssertTrue(AetherEngine.OptionalComponent.dolbyVisionFelCurves.isBuiltIn)
+        XCTAssertTrue(LoadOptions().foldsDolbyVisionFEL)
+    }
+
     func testLiveTVRequestsAPACWhenEnabled() {
         XCTAssertEqual(AetherObjectAudioPolicy.rendering(enabled: true), .apac(.l714))
         XCTAssertEqual(AetherObjectAudioPolicy.rendering(enabled: false), .off)

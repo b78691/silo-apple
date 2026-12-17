@@ -41,7 +41,7 @@ keep passing unchanged.
 
 | # | File | Next to | Why | Re-apply if upstream moves it |
 |---|---|---|---|---|
-| 10 | `iosApp/project.yml` | `packages: › AetherEngine`, after `revision:` | `traits: [TrueHDObjectAudio, DTSXObjectAudio]` builds AetherEngine with LibTrueHD and its DTS:X decoder (FFmpeg dca heights, no extra package), so `AetherObjectAudioPolicy.isAvailable` is true: Silo's hidden Playback › TrueHD Atmos row appears, VOD and Live TV request APAC for TrueHD Atmos and DTS:X heights. The pinned revision is unchanged. | Keep the line under whichever package entry points at AetherEngine. |
+| 10 | `iosApp/project.yml` | `packages: › AetherEngine`, after `revision:` | `traits: [TrueHDObjectAudio, DTSXObjectAudio]` builds AetherEngine with LibTrueHD and its DTS:X decoder (FFmpeg dca heights, no extra package), so `AetherObjectAudioPolicy.isAvailable` is true: Silo's hidden Playback › TrueHD Atmos row appears, VOD and Live TV request APAC for TrueHD Atmos and DTS:X heights. `DolbyVisionFelCurves` (added 2026-12-17, owner's request) folds a Dolby Vision Profile 7 FEL source's enhancement layer into the Profile 8.1 RPU on the native route, for VOD (Blu-ray remuxes); AetherEngine turns it on by itself when built in (`LoadOptions.foldsDolbyVisionFEL` defaults true), so no Silo code changes, and it adds no package (LibDovi is already linked). The pinned revision is unchanged. | Keep the line under whichever package entry points at AetherEngine. |
 
 Notes:
 

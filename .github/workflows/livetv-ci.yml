@@ -79,7 +79,7 @@ jobs:
         working-directory: iosApp
         run: |
           xcodegen generate
-          for t in TrueHDObjectAudio DTSXObjectAudio; do grep -n "$t" Silo.xcodeproj/project.pbxproj || { echo "::error::trait $t not written to the project"; exit 1; }; done
+          for t in TrueHDObjectAudio DTSXObjectAudio DolbyVisionFelCurves; do grep -n "$t" Silo.xcodeproj/project.pbxproj || { echo "::error::trait $t not written to the project"; exit 1; }; done
 
       - name: Restore Swift packages
         uses: actions/cache@v5
@@ -256,7 +256,7 @@ jobs:
         working-directory: iosApp
         run: |
           xcodegen generate
-          grep -q "TrueHDObjectAudio" Silo.xcodeproj/project.pbxproj && grep -q "DTSXObjectAudio" Silo.xcodeproj/project.pbxproj
+          grep -q "TrueHDObjectAudio" Silo.xcodeproj/project.pbxproj && grep -q "DTSXObjectAudio" Silo.xcodeproj/project.pbxproj && grep -q "DolbyVisionFelCurves" Silo.xcodeproj/project.pbxproj
 
       # Xcode 26.6 only (Silo builds with 27): give one upstream expression
       # explicit types so the older type checker can finish. Same behaviour;
