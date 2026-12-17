@@ -85,6 +85,12 @@ struct LiveTVGuideView: View {
     /// Back had to be pressed twice to reach the groups. It tries again for
     /// about a second, and stops as soon as focus is on that kind of item
     /// (the user may already have moved on from it).
+    ///
+    /// Focus can also stay on a button that was switched off in the same
+    /// update: Back on the ‹ group button hides and disables it as the
+    /// groups come back, and focus stayed on the invisible button. Nothing
+    /// looked focused, and Down then went from there to the top of the
+    /// groups. A focus still on a switched-off item is let go of first.
     private func moveFocus(to target: LiveTVGuideFocus) {
         focusTask?.cancel()
         focus = target
@@ -93,8 +99,24 @@ struct LiveTVGuideView: View {
                 if wait == 0 { await Task.yield() } else { try? await Task.sleep(nanoseconds: wait * 1_000_000) }
                 guard !Task.isCancelled, !live.topMenu else { return }
                 if let focus, Self.sameKind(focus, target) { return }
+                if let current = focus, isSwitchedOff(current) {
+                    focus = nil
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                }
                 focus = target
             }
+        }
+    }
+
+    /// An item that can't hold focus in the current mode: the ‹ group button
+    /// outside the grid, a programme or channel row outside the grid, a
+    /// group while the grid is up.
+    private func isSwitchedOff(_ item: LiveTVGuideFocus) -> Bool {
+        switch item {
+        case .toolbar("crumb"), .cell, .channel: return !isGrid
+        case .category: return isGrid
+        default: return false
         }
     }
 
@@ -134,7 +156,9 @@ struct LiveTVGuideView: View {
             } else {
                 fallback = .category(model.selectedCategoryID ?? model.categories.first?.id ?? "")
             }
-            focus = lastFocus ?? fallback
+            // Not back to something that has been switched off since (the
+            // ‹ group button once the groups are up).
+            focus = lastFocus.flatMap { isSwitchedOff($0) ? nil : $0 } ?? fallback
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard !Task.isCancelled, focus == nil, ownsFocus else { return }
             moveFocus(to: fallback)
