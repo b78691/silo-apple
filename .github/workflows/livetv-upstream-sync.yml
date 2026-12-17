@@ -229,9 +229,9 @@ jobs:
           VERSION: ${{ needs.sync.outputs.version }}
         run: |
           set -euo pipefail
-          # The xcode-27 build first; the macos-26 one if that runner wasn't available.
+          # The IPA from the xcode-27 runner (the only one since 2026-12-17).
           ipa=""
-          for runner in xcode-27 macos-26 macos-26-intel; do
+          for runner in xcode-27; do
             f="ipa/SiloTV-LiveTV-unsigned-ipa-$runner/SiloTV-LiveTV-unsigned.ipa"
             if [ -f "$f" ]; then ipa="$f"; echo "IPA from $runner"; break; fi
           done
