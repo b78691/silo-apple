@@ -88,12 +88,21 @@ actor XtreamClient {
     /// previous validators so an unchanged guide costs a `304` and no body.
     /// `external`: a guide address the user set instead of the provider's
     /// (no credentials are added to it).
-    func downloadXMLTV(etag: String?, lastModified: String?, from external: URL? = nil) async throws -> XMLTVDownload {
+    /// `progress` hears bytes received and the size the server gave (if
+    /// any) while the file comes in.
+    func downloadXMLTV(etag: String?, lastModified: String?, from external: URL? = nil,
+                       progress: (@Sendable (_ received: Int64, _ expected: Int64?) -> Void)? = nil) async throws -> XMLTVDownload {
         var request = external.map { makeRequest(url: $0) } ?? makeRequest(.xmltv)
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
         if let lastModified { request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since") }
         let (file, response) = try await perform(request, endpoint: .xmltv) { request in
-            let (file, response) = try await self.transport.download(for: request)
+            let downloaded: (URL, HTTPURLResponse)
+            if let progress {
+                downloaded = try await self.transport.download(for: request, progress: progress)
+            } else {
+                downloaded = try await self.transport.download(for: request)
+            }
+            let (file, response) = downloaded
             let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?
                 .int64Value ?? 0
             return ((file, response), size, response)

@@ -8,8 +8,9 @@ enum LiveTVSyncActivity: Equatable, Sendable {
     case queued
     /// Account, categories and the channel list.
     case channels
-    /// Waiting for the XMLTV file.
-    case guideDownload
+    /// Downloading the XMLTV file: bytes so far, and its size if the server
+    /// gave one.
+    case guideDownload(received: Int64, expected: Int64?)
     /// Reading the XMLTV file into the cache (0…1 of the file).
     case guideImport(Double)
 
@@ -19,7 +20,18 @@ enum LiveTVSyncActivity: Equatable, Sendable {
             return LiveTVText.string("livetv.sync.queued", "Waiting for another account…")
         case .channels:
             return LiveTVText.string("livetv.sync.channels", "Updating channels…")
-        case .guideDownload:
+        case .guideDownload(let received, let expected):
+            // A percentage when the size is known. A compressed guide can
+            // count more bytes than the size given, so past it (or with no
+            // size) it says how much has come in.
+            if let expected, expected > 0, received <= expected {
+                let percent = min(Int(Double(received) / Double(expected) * 100), 99)
+                return LiveTVText.string("livetv.sync.guideDownloadPercent", "Downloading TV guide · \(percent)%")
+            }
+            if received >= 1_048_576 {
+                let megabytes = received / 1_048_576
+                return LiveTVText.string("livetv.sync.guideDownloadSize", "Downloading TV guide · \(megabytes) MB")
+            }
             return LiveTVText.string("livetv.sync.guideDownload", "Downloading TV guide…")
         case .guideImport(let fraction):
             let percent = Int((min(max(fraction, 0), 1) * 100).rounded(.down))

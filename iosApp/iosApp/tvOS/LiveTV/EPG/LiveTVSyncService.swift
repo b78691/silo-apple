@@ -260,17 +260,19 @@ actor LiveTVSyncService {
     private func syncGuide(accountID: String, client: XtreamClient, manual: Bool) async throws {
         let status = try await store.status(for: accountID)
         let hasGuide = (try? await store.hasGuide(accountID: accountID)) ?? false
-        LiveTVSyncMonitor.post(.activity(.guideDownload), accountID: accountID)
+        LiveTVSyncMonitor.post(.activity(.guideDownload(received: 0, expected: nil)), accountID: accountID)
         await waitForQuietPlayback()
         // Validators only help when the cached guide is still there to keep.
         // Refresh Now sends them too: an unchanged guide costs a 304, not
         // another full download.
         // A guide address of the user's own replaces the provider's XMLTV.
         let external = accounts.customGuideURL(accountID)
+        let downloadProgress = LiveTVDownloadProgress(accountID: accountID)
         let download = try await client.downloadXMLTV(
             etag: hasGuide ? status.epgETag : nil,
             lastModified: hasGuide ? status.epgLastModified : nil,
-            from: external
+            from: external,
+            progress: { downloadProgress.read($0, of: $1) }
         )
         let syncedAt = now()
         switch download {
@@ -367,6 +369,36 @@ final class LiveTVImportProgress: @unchecked Sendable {
         if changed { lastPercent = percent }
         lock.unlock()
         if changed { LiveTVSyncMonitor.post(.activity(.guideImport(fraction)), accountID: accountID) }
+    }
+}
+
+/// Posts the TV guide download's progress, only when the figure shown
+/// changes (a whole percent, or a whole MB when the server gave no size).
+final class LiveTVDownloadProgress: @unchecked Sendable {
+    private let accountID: String
+    private let lock = NSLock()
+    private var lastFigure: Int64?
+
+    init(accountID: String) {
+        self.accountID = accountID
+    }
+
+    func read(_ received: Int64, of expected: Int64?) {
+        // What `LiveTVSyncActivity.text` shows: the percent, or (as a
+        // negative number) the whole MB.
+        let figure: Int64
+        if let expected, expected > 0, received <= expected {
+            figure = received * 100 / expected
+        } else {
+            figure = -(received / 1_048_576) - 1
+        }
+        lock.lock()
+        let changed = figure != lastFigure
+        if changed { lastFigure = figure }
+        lock.unlock()
+        if changed {
+            LiveTVSyncMonitor.post(.activity(.guideDownload(received: received, expected: expected)), accountID: accountID)
+        }
     }
 }
 

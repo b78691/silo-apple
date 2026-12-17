@@ -182,5 +182,18 @@ final class LiveTVFeatureTests: XCTestCase {
         XCTAssertNotNil(LiveTVGuideModel.expiryNotice(expires: t0.addingTimeInterval(5 * 86_400), now: t0, calendar: calendar))
         XCTAssertNotNil(LiveTVGuideModel.expiryNotice(expires: t0.addingTimeInterval(-60), now: t0, calendar: calendar))
     }
+
+    // MARK: Sync status
+
+    func testTheGuideDownloadShowsAPercentOrTheMegabytes() {
+        let mb: Int64 = 1_048_576
+        XCTAssertEqual(LiveTVSyncActivity.guideDownload(received: 0, expected: nil).text, "Downloading TV guide…")
+        XCTAssertEqual(LiveTVSyncActivity.guideDownload(received: 40 * mb, expected: 100 * mb).text, "Downloading TV guide · 40%")
+        // Never 100% while it is still downloading.
+        XCTAssertEqual(LiveTVSyncActivity.guideDownload(received: 100 * mb, expected: 100 * mb).text, "Downloading TV guide · 99%")
+        // No size from the server, or more bytes than it said (compressed).
+        XCTAssertEqual(LiveTVSyncActivity.guideDownload(received: 12 * mb + 5, expected: nil).text, "Downloading TV guide · 12 MB")
+        XCTAssertEqual(LiveTVSyncActivity.guideDownload(received: 30 * mb, expected: 20 * mb).text, "Downloading TV guide · 30 MB")
+    }
 }
 #endif

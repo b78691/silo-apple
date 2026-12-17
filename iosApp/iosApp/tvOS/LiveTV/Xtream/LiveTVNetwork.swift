@@ -8,6 +8,18 @@ protocol LiveTVTransport: Sendable {
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
     /// A large response streamed to a file the caller owns afterwards.
     func download(for request: URLRequest) async throws -> (URL, HTTPURLResponse)
+    /// The same, reporting bytes received so far and the size the server
+    /// gave (nil when it gave none) every half second or so.
+    func download(for request: URLRequest,
+                  progress: @escaping @Sendable (_ received: Int64, _ expected: Int64?) -> Void) async throws -> (URL, HTTPURLResponse)
+}
+
+extension LiveTVTransport {
+    /// Transports that can't tell (test doubles) just download.
+    func download(for request: URLRequest,
+                  progress: @escaping @Sendable (_ received: Int64, _ expected: Int64?) -> Void) async throws -> (URL, HTTPURLResponse) {
+        try await download(for: request)
+    }
 }
 
 enum LiveTVNetworkError: Error, Equatable {
@@ -47,7 +59,18 @@ final class LiveTVURLSessionTransport: LiveTVTransport, @unchecked Sendable {
     }
 
     func download(for request: URLRequest) async throws -> (URL, HTTPURLResponse) {
-        let (temp, response) = try await session.download(for: request)
+        try await download(for: request, delegate: nil)
+    }
+
+    func download(for request: URLRequest,
+                  progress: @escaping @Sendable (_ received: Int64, _ expected: Int64?) -> Void) async throws -> (URL, HTTPURLResponse) {
+        let watcher = LiveTVDownloadWatcher(report: progress)
+        defer { watcher.stop() }
+        return try await download(for: request, delegate: watcher)
+    }
+
+    private func download(for request: URLRequest, delegate: (any URLSessionTaskDelegate)?) async throws -> (URL, HTTPURLResponse) {
+        let (temp, response) = try await session.download(for: request, delegate: delegate)
         guard let http = response as? HTTPURLResponse else {
             try? FileManager.default.removeItem(at: temp)
             throw LiveTVNetworkError.notHTTP
@@ -57,6 +80,44 @@ final class LiveTVURLSessionTransport: LiveTVTransport, @unchecked Sendable {
             .appendingPathComponent("livetv-\(UUID().uuidString).download")
         try FileManager.default.moveItem(at: temp, to: owned)
         return (owned, http)
+    }
+}
+
+/// Watches one download's byte counts, twice a second, for a progress
+/// figure. The task's own counters, read from the task this delegate is
+/// handed as it is created: the session's delegate (the network log) still
+/// gets every other callback.
+private final class LiveTVDownloadWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Int64, Int64?) -> Void
+    private let lock = NSLock()
+    private var poll: Task<Void, Never>?
+    private var stopped = false
+
+    init(report: @escaping @Sendable (Int64, Int64?) -> Void) {
+        self.report = report
+    }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        let report = self.report
+        nonisolated(unsafe) let task = task
+        let poll = Task.detached(priority: .utility) {
+            while !Task.isCancelled, task.state == .running || task.state == .suspended {
+                let expected = task.countOfBytesExpectedToReceive
+                report(task.countOfBytesReceived, expected > 0 ? expected : nil)
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+        lock.lock()
+        if stopped { poll.cancel() } else { self.poll = poll }
+        lock.unlock()
+    }
+
+    func stop() {
+        lock.lock()
+        stopped = true
+        poll?.cancel()
+        poll = nil
+        lock.unlock()
     }
 }
 
