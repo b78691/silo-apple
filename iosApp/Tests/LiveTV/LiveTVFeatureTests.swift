@@ -183,6 +183,20 @@ final class LiveTVFeatureTests: XCTestCase {
         XCTAssertNotNil(LiveTVGuideModel.expiryNotice(expires: t0.addingTimeInterval(-60), now: t0, calendar: calendar))
     }
 
+    // MARK: Remote
+
+    func testLeftAndRightDefaultToPreviousChannelAndTheMiniGuide() {
+        let suite = "livetv.test.leftRight.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let settings = LiveTVSettings(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertEqual(settings.playerLeftRight, .previousAndGuide)
+        settings.playerLeftRight = .skip
+        XCTAssertEqual(LiveTVSettings(defaults: UserDefaults(suiteName: suite)!).playerLeftRight, .skip)
+        for choice in LiveTVSettings.PlayerLeftRight.allCases {
+            XCTAssertFalse(LiveTVSettingsView.leftRightLabel(choice).isEmpty)
+        }
+    }
+
     // MARK: Sync status
 
     func testTheGuideDownloadShowsAPercentOrTheMegabytes() {

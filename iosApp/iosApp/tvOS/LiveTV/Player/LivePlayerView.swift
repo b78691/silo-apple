@@ -41,7 +41,15 @@ struct LivePlayerView: View {
         if case .live = model.mode { return .healthFormat }
         return LiveTVSettings.shared.bufferSize != .large ? .healthBuffer : .healthDismiss
     }
-    enum Overlay: Equatable { case guide, audio, menu, numberPad, sports }
+    enum Overlay: Equatable { case guide, audio, menu, numberPad, sports, miniGuide }
+    /// The Select press now going on began while the controls were hidden,
+    /// or just after a resting finger brought them up: it only shows the
+    /// controls, and must not also press the button focus lands on
+    /// (Play/Pause, which paused the stream). Set as each press begins.
+    @State private var clickOnlyReveals = false
+    /// When a resting finger last brought the controls up (the click that
+    /// follows the rest is part of the same gesture).
+    @State private var touchRevealedAt: Date?
     /// Sports: the score of the game on this channel and the other games on.
     private let sports = SportsCenter.shared
     @State private var sportsFollowing = false
@@ -121,7 +129,8 @@ struct LivePlayerView: View {
                 swipesActive: !model.controlsVisible && overlay == nil,
                 restActive: overlay == nil,
                 onSwipe: { up in model.zap(up ? -1 : 1) },
-                onRest: { isRepeat in fingerRested(isRepeat: isRepeat) }
+                onRest: { isRepeat in fingerRested(isRepeat: isRepeat) },
+                onSelectDown: { selectPressBegan() }
             )
             .frame(width: 0, height: 0)
         }
@@ -276,7 +285,8 @@ struct LivePlayerView: View {
     }
 
     /// While the controls are hidden this full-screen layer holds focus:
-    /// a click or Left/Right shows the controls, Up/Down changes channel.
+    /// a click shows the controls, Up/Down changes channel, Left/Right do
+    /// what Settings › Playback › Left and Right says.
     /// Always in the hierarchy (switched off while the controls show), so
     /// focus can be handed to it in the same update that hides them.
     private var hiddenControlsCatcher: some View {
@@ -290,6 +300,7 @@ struct LivePlayerView: View {
                 switch direction {
                 case .up: model.zap(-1)
                 case .down: model.zap(1)
+                case .left, .right: sidePressed(direction)
                 default: showControls()
                 }
             }
@@ -303,7 +314,13 @@ struct LivePlayerView: View {
     /// isRepeat: the finger has stayed; it keeps the controls up, but never
     /// brings them back after Back or the timer hid them.
     private func fingerRested(isRepeat: Bool) {
-        if model.controlsVisible { scheduleHide() } else if !isRepeat { showControls() }
+        if model.controlsVisible {
+            scheduleHide()
+        } else if !isRepeat, overlay == nil {
+            // The click a resting finger often turns into only shows them too.
+            touchRevealedAt = Date()
+            showControls()
+        }
     }
 
     /// Focus moves after the update that enables its target has landed.
@@ -386,6 +403,14 @@ struct LivePlayerView: View {
                 .padding(.trailing, 72)
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
+        case .miniGuide:
+            LivePlayerMiniGuide(model: model, onPick: { channel in
+                let lineup = model.lineup.contains { $0.streamID == channel.streamID } ? model.lineup : []
+                model.switchTo(channel, lineup: lineup)
+                closeMiniGuide()
+            }, onClose: { closeMiniGuide() })
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
         case .numberPad:
             LiveTVNumberPad { number in
                 closeOverlay()
@@ -427,6 +452,66 @@ struct LivePlayerView: View {
         model.controlsVisible = true
         moveFocus(to: .playPause)
         scheduleHide()
+    }
+
+    /// The mini guide goes back to the picture alone (it was opened from
+    /// full screen); a channel picked in it shows the zap banner.
+    private func closeMiniGuide() {
+        overlay = nil
+        if model.controlsVisible { moveFocus(to: .playPause); scheduleHide() } else { moveFocus(to: .catcher) }
+    }
+
+    /// Left or Right with the controls hidden, as Settings › Playback ›
+    /// Left and Right says.
+    private func sidePressed(_ direction: MoveCommandDirection) {
+        let isLeft = direction == .left
+        switch LiveTVSettings.shared.playerLeftRight {
+        case .previousAndGuide:
+            if isLeft { playPreviousChannel() } else { open(.miniGuide) }
+        case .guideAndPrevious:
+            if isLeft { open(.miniGuide) } else { playPreviousChannel() }
+        case .skip:
+            if !isLeft, !model.canSkipForward {
+                flash(LiveTVText.string("livetv.player.alreadyLive", "You're watching live"))
+                return
+            }
+            model.skip(by: isLeft ? -10 : 30)
+            flash(isLeft ? LiveTVText.string("livetv.player.skippedBack", "− 10 s")
+                         : LiveTVText.string("livetv.player.skippedForward", "+ 30 s"))
+        case .showControls:
+            showControls()
+        }
+    }
+
+    /// Back to the channel watched before, or a word that there isn't one yet.
+    private func playPreviousChannel() {
+        guard model.previousChannel != nil else {
+            flash(LiveTVText.string("livetv.player.noPrevious", "No previous channel yet"))
+            return
+        }
+        model.playPrevious()
+    }
+
+    /// A Select press started: decide whether it only brings the controls up.
+    private func selectPressBegan() {
+        let justRevealed = touchRevealedAt.map { Date().timeIntervalSince($0) < Self.revealGrace } ?? false
+        clickOnlyReveals = (!model.controlsVisible && overlay == nil) || justRevealed
+        touchRevealedAt = nil
+    }
+
+    /// How long after a resting finger brings the controls up a click still
+    /// counts as part of bringing them up.
+    static let revealGrace: TimeInterval = 1.5
+
+    /// A control's action, unless the click pressing it is the one that
+    /// brought the controls up.
+    private func unlessRevealing(_ action: () -> Void) {
+        if clickOnlyReveals {
+            clickOnlyReveals = false
+            scheduleHide()
+            return
+        }
+        action()
     }
 
     // MARK: Layers
@@ -731,7 +816,7 @@ struct LivePlayerView: View {
                 roundButton(model.phase == .paused ? "play.fill" : "pause.fill", .playPause,
                             label: model.phase == .paused ? LiveTVText.string("livetv.player.play", "Play")
                                 : LiveTVText.string("livetv.player.pause", "Pause")) {
-                    model.togglePlayPause()
+                    unlessRevealing { model.togglePlayPause() }
                 }
                 LiveTicking {
                     roundButton("goforward.30", .forward, label: LiveTVText.string("livetv.player.fwd30", "Forward 30 seconds")) {
@@ -989,7 +1074,7 @@ struct LivePlayerView: View {
                 // pull it back to the controls.
                 if case .live = model.mode {
                     Button {
-                        model.switchFormat()
+                        unlessRevealing { model.switchFormat() }
                     } label: {
                         Text(model.otherFormat == .mpegTS
                              ? LiveTVText.string("livetv.health.toTS", "Try MPEG-TS")
@@ -1001,7 +1086,7 @@ struct LivePlayerView: View {
                 }
                 if LiveTVSettings.shared.bufferSize != .large {
                     Button {
-                        model.useLargerBuffer()
+                        unlessRevealing { model.useLargerBuffer() }
                     } label: {
                         Text(LiveTVText.string("livetv.health.buffer", "Larger buffer"))
                             .font(.liveTV(20, .semibold)).padding(.horizontal, 20).frame(height: 48)
@@ -1010,7 +1095,7 @@ struct LivePlayerView: View {
                     .focused($focus, equals: .healthBuffer)
                 }
                 Button {
-                    model.dismissHealthWarning()
+                    unlessRevealing { model.dismissHealthWarning() }
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).frame(width: 48, height: 48)
                 }
@@ -1181,6 +1266,9 @@ struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
     var restActive: Bool
     var onSwipe: (_ up: Bool) -> Void
     var onRest: (_ isRepeat: Bool) -> Void
+    /// Select went down (any remote, wherever focus is), before the press
+    /// reaches the focused control.
+    var onSelectDown: () -> Void = {}
 
     func makeUIView(context: Context) -> CatcherView { CatcherView() }
 
@@ -1189,6 +1277,7 @@ struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
         view.restActive = restActive
         view.onSwipe = onSwipe
         view.onRest = onRest
+        view.onSelectDown = onSelectDown
     }
 
     final class CatcherView: UIView {
@@ -1196,6 +1285,7 @@ struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
         var restActive = false
         var onSwipe: ((Bool) -> Void)?
         var onRest: ((Bool) -> Void)?
+        var onSelectDown: (() -> Void)?
         private var recognizers: [UIGestureRecognizer] = []
 
         override func didMoveToWindow() {
@@ -1217,6 +1307,10 @@ struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
             }
             window.addGestureRecognizer(rest)
             recognizers.append(rest)
+            let select = LiveTVSelectDownRecognizer()
+            select.onDown = { [weak self] in self?.onSelectDown?() }
+            window.addGestureRecognizer(select)
+            recognizers.append(select)
         }
 
         @objc private func swiped(_ r: UISwipeGestureRecognizer) {
@@ -1224,6 +1318,40 @@ struct LiveTVRemoteTouchCatcher: UIViewRepresentable {
             onSwipe?(r.direction == .up)
         }
     }
+}
+
+/// Reports Select going down, on the window, before the focused control
+/// acts on the press (a button acts when it comes up). It never recognizes,
+/// so the press still reaches the control and every other recognizer.
+final class LiveTVSelectDownRecognizer: UIGestureRecognizer {
+    var onDown: (() -> Void)?
+
+    init() {
+        super.init(target: nil, action: nil)
+        allowedPressTypes = [NSNumber(value: UIPress.PressType.select.rawValue)]
+        allowedTouchTypes = []
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+        super.pressesBegan(presses, with: event)
+        if presses.contains(where: { $0.type == .select }) { onDown?() }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+        super.pressesEnded(presses, with: event)
+        state = .failed
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+        super.pressesCancelled(presses, with: event)
+        state = .failed
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }
 
 /// Reports a finger on the remote's touch surface that isn't swiping: once

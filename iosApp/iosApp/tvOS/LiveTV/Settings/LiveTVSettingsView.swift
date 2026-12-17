@@ -919,6 +919,11 @@ struct LiveTVSettingsView: View {
                         kind: .toggle(s.autoReconnect) { s.autoReconnect = $0 }),
                 ]),
                 SettingsGroup(title: t("livetv.settings.pictureSound", "PICTURE & SOUND"), rows: picture),
+                SettingsGroup(title: t("livetv.settings.remote", "REMOTE"), rows: [
+                    Row(id: "leftRight", label: t("livetv.settings.leftRight", "Left and Right"),
+                        sub: t("livetv.settings.leftRightSub", "In full screen, with the controls hidden. Up and Down change channel; a click shows the controls"),
+                        kind: .value(Self.leftRightLabel(s.playerLeftRight)) { choice = .leftRight(s) }),
+                ]),
                 SettingsGroup(title: t("livetv.settings.features", "FEATURES"), rows: feature),
             ]
         case .parental:
@@ -962,6 +967,15 @@ struct LiveTVSettingsView: View {
         case .guide: return LiveTVText.string("livetv.startup.guide", "Guide")
         case .favourites: return LiveTVText.string("livetv.startup.favourites", "Favourites")
         case .lastChannel: return LiveTVText.string("livetv.startup.lastChannel", "Last channel")
+        }
+    }
+
+    static func leftRightLabel(_ value: LiveTVSettings.PlayerLeftRight) -> String {
+        switch value {
+        case .previousAndGuide: return LiveTVText.string("livetv.settings.leftRightPreviousGuide", "Previous channel · Mini guide")
+        case .guideAndPrevious: return LiveTVText.string("livetv.settings.leftRightGuidePrevious", "Mini guide · Previous channel")
+        case .skip: return LiveTVText.string("livetv.settings.leftRightSkip", "Skip back · Skip forward")
+        case .showControls: return LiveTVText.string("livetv.settings.leftRightControls", "Show controls")
         }
     }
 
@@ -1130,6 +1144,19 @@ struct LiveTVChoice {
             Option(label: LiveTVText.string("livetv.startup.lastChannelLong", "The last channel watched, playing")) {
                 s.startup = .lastChannel
             },
+        ])
+    }
+
+    static func leftRight(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.leftRight", "Left and Right"), options: [
+            Option(label: LiveTVText.string("livetv.settings.leftRightPreviousGuideLong",
+                                            "Left: previous channel. Right: mini guide")) { s.playerLeftRight = .previousAndGuide },
+            Option(label: LiveTVText.string("livetv.settings.leftRightGuidePreviousLong",
+                                            "Left: mini guide. Right: previous channel")) { s.playerLeftRight = .guideAndPrevious },
+            Option(label: LiveTVText.string("livetv.settings.leftRightSkipLong",
+                                            "Left: back 10 seconds. Right: forward 30 seconds")) { s.playerLeftRight = .skip },
+            Option(label: LiveTVText.string("livetv.settings.leftRightControlsLong",
+                                            "Both: show the controls")) { s.playerLeftRight = .showControls },
         ])
     }
 

@@ -175,6 +175,23 @@ final class LiveTVSettings: @unchecked Sendable {
     /// range). `auto` follows Match Content in Apple TV Settings; `off`
     /// keeps the TV in the menu's mode, so zapping never blanks the screen.
     enum FrameRateMatching: String, CaseIterable { case auto, off }
+    /// What Left and Right on the remote do in the full-screen player, with
+    /// the controls hidden (Up and Down always change channel).
+    enum PlayerLeftRight: String, CaseIterable {
+        /// Left: the channel watched before. Right: the mini guide.
+        case previousAndGuide
+        /// Left: the mini guide. Right: the channel watched before.
+        case guideAndPrevious
+        /// Back 10 s, forward 30 s (as the controls' skip buttons).
+        case skip
+        /// Bring up the controls (as a click does).
+        case showControls
+    }
+
+    var playerLeftRight: PlayerLeftRight {
+        get { defaults.string(forKey: "livetv.playerLeftRight").flatMap(PlayerLeftRight.init(rawValue:)) ?? .previousAndGuide }
+        set { defaults.set(newValue.rawValue, forKey: "livetv.playerLeftRight") }
+    }
 
     var frameRateMatching: FrameRateMatching {
         get { defaults.string(forKey: "livetv.frameRateMatching").flatMap(FrameRateMatching.init(rawValue:)) ?? .auto }
