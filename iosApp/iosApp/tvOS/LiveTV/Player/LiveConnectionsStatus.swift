@@ -7,8 +7,11 @@ import SwiftUI
 /// device on the login) against its limit, and how many are this Apple TV's.
 ///
 /// Asks each provider only while the controls are up: once when they show
-/// (unless it asked in the last `freshFor` seconds), then every `interval`
-/// while they stay. Hidden controls ask nothing.
+/// (unless it asked in the last `freshFor` seconds), then every
+/// `providerInterval` while they stay. This Apple TV's own count is read
+/// every `tick` (it costs nothing), and a change in it asks the provider
+/// again soon, so a stream that just closed doesn't linger as "in use".
+/// Hidden controls ask nothing.
 @MainActor @Observable
 final class LiveConnectionsMonitor {
     struct Entry: Identifiable, Equatable {
@@ -21,8 +24,15 @@ final class LiveConnectionsMonitor {
         var here: Int
     }
 
-    static let interval: Duration = .seconds(15)
-    static let freshFor: TimeInterval = 10
+    /// This Apple TV's own count: read this often.
+    static let tick: Duration = .seconds(1)
+    /// The provider's count: asked this often while the controls stay up.
+    static let providerInterval: TimeInterval = 5
+    /// A count this recent is reused when the controls come up again.
+    static let freshFor: TimeInterval = 4
+    /// After this Apple TV's count changes, the provider is asked again this
+    /// soon (it takes a moment to see a stream open or close).
+    static let afterChange: TimeInterval = 2
 
     private(set) var entries: [Entry] = []
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -35,9 +45,11 @@ final class LiveConnectionsMonitor {
     func start(playingAccountID: String) {
         task?.cancel()
         task = Task { [weak self] in
+            var lastHere: [String: Int] = [:]
             while !Task.isCancelled {
-                await self?.refresh(playingAccountID: playingAccountID)
-                try? await Task.sleep(for: Self.interval)
+                guard let self else { return }
+                lastHere = await self.refresh(playingAccountID: playingAccountID, lastHere: lastHere)
+                try? await Task.sleep(for: Self.tick)
             }
         }
     }
@@ -47,16 +59,29 @@ final class LiveConnectionsMonitor {
         task = nil
     }
 
-    private func refresh(playingAccountID: String) async {
+    /// One pass: every account's own count, and the provider's when it is
+    /// due. Returns the own counts, to see changes on the next pass.
+    private func refresh(playingAccountID: String, lastHere: [String: Int]) async -> [String: Int] {
         let accounts = LiveTVAccountStore.shared.accounts
         var next: [Entry] = []
+        var hereNow: [String: Int] = [:]
         for account in accounts {
             let here = await LiveTVConnectionBudget.shared.activeCount(accountID: account.id)
-            let counts = await Self.counts(for: account)
+            hereNow[account.id] = here
+            let changed = lastHere[account.id].map { $0 != here } ?? false
+            if changed, let cached = Self.cache[account.id] {
+                // Ask again `afterChange` from now, not straight away.
+                let due = Date().addingTimeInterval(Self.afterChange - Self.providerInterval)
+                Self.cache[account.id] = (cached.active, cached.max, min(cached.at, due))
+            }
+            let counts = await Self.counts(for: account, maxAge: Self.providerInterval)
             next.append(Entry(id: account.id, name: account.name, active: counts.active, max: counts.max, here: here))
         }
-        guard !Task.isCancelled else { return }
-        entries = Self.ordered(next, playing: playingAccountID)
+        guard !Task.isCancelled else { return hereNow }
+        if entries != Self.ordered(next, playing: playingAccountID) {
+            entries = Self.ordered(next, playing: playingAccountID)
+        }
+        return hereNow
     }
 
     /// The playing account first, then the rest as in Settings.
@@ -64,8 +89,8 @@ final class LiveConnectionsMonitor {
         entries.filter { $0.id == playing } + entries.filter { $0.id != playing }
     }
 
-    private static func counts(for account: LiveTVAccount) async -> (active: Int?, max: Int?) {
-        if let cached = cache[account.id], Date().timeIntervalSince(cached.at) < freshFor {
+    private static func counts(for account: LiveTVAccount, maxAge: TimeInterval = freshFor) async -> (active: Int?, max: Int?) {
+        if let cached = cache[account.id], Date().timeIntervalSince(cached.at) < maxAge {
             return (cached.active, cached.max)
         }
         let stored = try? await LiveTVStore.shared.status(for: account.id)

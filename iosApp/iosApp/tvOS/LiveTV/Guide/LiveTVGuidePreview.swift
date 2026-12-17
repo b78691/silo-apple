@@ -29,7 +29,21 @@ final class LiveTVGuidePreview {
     }
 
     /// How long focus rests on a channel before its picture starts.
-    static let restDelay: UInt64 = 900_000_000
+    static let restDelay: TimeInterval = 1.2
+    /// After a preview stream closes, the next one on the same account waits
+    /// at least this long. Providers take a while to notice a connection
+    /// has closed and keep counting it meanwhile: opening a stream every
+    /// second or so while browsing showed 5 of 5 connections in use.
+    static let reopenGap: TimeInterval = 3
+    /// When each account's last preview stream closed.
+    private static var lastClosed: [String: Date] = [:]
+
+    /// The wait before previewing a channel on `accountID`: the rest delay,
+    /// or longer while the last preview's connection is still settling.
+    static func startDelay(accountID: String, now: Date = Date()) -> TimeInterval {
+        let sinceClose = lastClosed[accountID].map { now.timeIntervalSince($0) } ?? .infinity
+        return max(restDelay, reopenGap - sinceClose)
+    }
 
     /// Created with the first preview and kept while the guide shows; let go
     /// when it is covered or left, so no idle engine sits under the player.
@@ -58,8 +72,9 @@ final class LiveTVGuidePreview {
         stop()
         guard settings.livePreview else { return }
         target = channel
+        let delay = Self.startDelay(accountID: channel.accountID)
         startTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: Self.restDelay)
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { return }
             await self?.start(channel)
         }
@@ -75,6 +90,7 @@ final class LiveTVGuidePreview {
         phaseWatch = nil
         if streaming {
             streaming = false
+            if let accountID = lease?.accountID { Self.lastClosed[accountID] = Date() }
             engine?.stop(resetDisplayCriteria: false)
             LiveTVPlaybackLog.shared.endCapture("preview")
         }
