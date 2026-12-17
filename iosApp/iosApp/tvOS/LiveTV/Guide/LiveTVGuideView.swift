@@ -863,7 +863,7 @@ struct LiveTVGuideView: View {
     /// Tiny, faint, in the bottom-right corner below the sync toast: there
     /// to look up which Live TV version is installed, not to be noticed.
     private var versionLabel: some View {
-        Text(verbatim: "Live TV \(Self.liveTVVersion)")
+        Text(verbatim: Self.liveTVVersion)
             .font(.liveTV(15, .medium).monospacedDigit())
             .foregroundStyle(LiveTVTokens.Color.white(0.32))
             .lineLimit(1)
