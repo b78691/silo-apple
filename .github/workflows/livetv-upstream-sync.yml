@@ -274,7 +274,7 @@ jobs:
 
           previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName -q '.[0].tagName' || true)
           {
-            echo "**Live TV $n**, based on **Silo $base**."
+            echo "**Silo w/ Live TV $n**, based on **Silo $base**."
             echo
             echo "Built from \`livetv\` at \`${SHA:0:7}\` (upstream \`${UPSTREAM:0:7}\`). Unsigned IPA: re-sign it with your sideloading tool, as before."
             echo
