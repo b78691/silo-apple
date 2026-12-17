@@ -323,6 +323,7 @@ struct LiveTVGuideView: View {
             emptyState
             fades
             syncToast
+            if !isOverlay { versionLabel }
             if let notice {
                 Label(notice, systemImage: "star.fill")
                     .font(.liveTV(22, .semibold))
@@ -846,6 +847,32 @@ struct LiveTVGuideView: View {
             })
             .presentationBackground(.clear)
         }
+    }
+
+    // MARK: Version
+
+    /// The Live TV version this build is ("2.5", as on its GitHub release),
+    /// stamped in Info.plist by the release build. Any other build says
+    /// "dev" (and its commit, when CI built it).
+    nonisolated static let liveTVVersion: String = {
+        let stamp = (Bundle.main.object(forInfoDictionaryKey: "SiloLiveTVVersion") as? String)?
+            .trimmingCharacters(in: .whitespaces)
+        return stamp.flatMap { $0.isEmpty ? nil : $0 } ?? "dev"
+    }()
+
+    /// Tiny, faint, in the bottom-right corner below the sync toast: there
+    /// to look up which Live TV version is installed, not to be noticed.
+    private var versionLabel: some View {
+        Text(verbatim: "Live TV \(Self.liveTVVersion)")
+            .font(.liveTV(15, .medium).monospacedDigit())
+            .foregroundStyle(LiveTVTokens.Color.white(0.32))
+            .lineLimit(1)
+            .padding(.trailing, G.pageMargin)
+            .padding(.bottom, 22)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .zIndex(19)
     }
 
     /// "Updating channels…" / "Loading TV guide · 40%" while a sync runs: a

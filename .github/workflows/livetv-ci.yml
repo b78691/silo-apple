@@ -26,6 +26,10 @@ on:
         description: Run the Live TV tests as well as the IPA build
         type: boolean
         default: false
+      livetv_version:
+        description: Live TV version shown in the app (the release's, e.g. 2.5); empty for a dev build
+        type: string
+        default: ""
 
 concurrency:
   # Named after the calling workflow too, so a push never cancels the
@@ -346,10 +350,20 @@ jobs:
           test -d "$RESULTS_DIR/SiloTV.xcarchive/Products/Applications/SiloTV.app"
 
       - name: Package IPA
+        env:
+          LIVETV_VERSION: ${{ inputs.livetv_version || '' }}
         run: |
+          # The Live TV version, shown small in the Live TV tab's corner: the
+          # release's number, or "dev" and the commit for any other build.
+          # Stamped in the unsigned app's Info.plist (it's signed later, by
+          # whoever sideloads it).
+          stamp="${LIVETV_VERSION:-dev $(git rev-parse --short=7 HEAD)}"
           cd "$RESULTS_DIR"
           rm -rf Payload && mkdir Payload
           cp -R SiloTV.xcarchive/Products/Applications/SiloTV.app Payload/
+          /usr/libexec/PlistBuddy -c "Delete :SiloLiveTVVersion" Payload/SiloTV.app/Info.plist 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :SiloLiveTVVersion string $stamp" Payload/SiloTV.app/Info.plist
+          echo "Live TV version: $(/usr/libexec/PlistBuddy -c 'Print :SiloLiveTVVersion' Payload/SiloTV.app/Info.plist)"
           zip -qry SiloTV-LiveTV-unsigned.ipa Payload
           rm -rf Payload
           ls -la SiloTV-LiveTV-unsigned.ipa

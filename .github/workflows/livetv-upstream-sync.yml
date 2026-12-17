@@ -60,6 +60,7 @@ jobs:
       changed: ${{ steps.merge.outputs.changed }}
       sha: ${{ steps.merge.outputs.sha }}
       upstream: ${{ steps.merge.outputs.upstream }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: When this run started
         run: |
@@ -160,6 +161,30 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Picked before the build so the app can show it (bottom corner of
+      # the Live TV tab); the release then uses the same number.
+      #   tag    livetv-M.m                     Live TV version, major.minor
+      #   title  Live TV M.m · Silo X.Y.Z (B)   upstream's newest build included
+      # Every release bumps the minor number (nightly ones always do). A
+      # manual run with bump=major starts the next major (3.4 -> 4.0) for a
+      # big feature. The date-named releases before this scheme were
+      # renumbered 1.0 to 2.4 (titles only, their tags stay), so with no
+      # livetv-M.m tag yet it starts from 2.4.
+      - name: Pick the Live TV version
+        id: version
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          BUMP: ${{ inputs.bump || 'minor' }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --quiet origin || true
+          last=$(git tag -l 'livetv-*' | sed -n 's/^livetv-\([0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' | sort -V | tail -1)
+          last=${last:-2.4}
+          major=${last%.*}; minor=${last#*.}
+          if [ "$BUMP" = "major" ]; then version="$(( major + 1 )).0"; else version="$major.$(( minor + 1 ))"; fi
+          echo "Live TV $version (after $last)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build and test
     needs: sync
@@ -168,6 +193,7 @@ jobs:
     with:
       ref: ${{ needs.sync.outputs.sha }}
       run_tests: true
+      livetv_version: ${{ needs.sync.outputs.version }}
 
   release:
     name: Publish the IPA on Releases
@@ -200,7 +226,7 @@ jobs:
           UPSTREAM: ${{ needs.sync.outputs.upstream }}
           BUILD_RESULT: ${{ needs.build.result }}
           HIGHLIGHTS: ${{ inputs.highlights || '' }}
-          BUMP: ${{ inputs.bump || 'minor' }}
+          VERSION: ${{ needs.sync.outputs.version }}
         run: |
           set -euo pipefail
           # The xcode-27 build first; the macos-26 one if that runner wasn't available.
@@ -212,26 +238,19 @@ jobs:
           [ -n "$ipa" ] || { echo "::error::No runner produced an IPA, nothing to release"; ls -R ipa 2>/dev/null || true; exit 1; }
           cp "$ipa" SiloTV-LiveTV-unsigned.ipa
 
-          # Versioning:
-          #   tag    livetv-M.m                     Live TV version, major.minor
-          #   title  Live TV M.m · Silo X.Y.Z (B)   upstream's newest build included
-          # Every release bumps the minor number (nightly ones always do).
-          # A manual run with bump=major starts the next major (3.4 -> 4.0)
-          # for a big feature. X.Y.Z (B) comes from upstream's own tags (vX.Y.Z-beta.B), so it
-          # reads exactly like Silo's TestFlight builds. "(B+)" means newer
-          # upstream commits than build B are included too.
+          # The Live TV version was picked before the build (sync job, which
+          # explains the scheme) and is stamped in the app. X.Y.Z (B) comes
+          # from upstream's own tags (vX.Y.Z-beta.B), so it reads exactly
+          # like Silo's TestFlight builds. "(B+)" means newer upstream
+          # commits than build B are included too.
           git fetch --tags --quiet origin || true
           git fetch --quiet https://github.com/Silo-Server/silo-apple.git '+refs/tags/v*:refs/tags/v*' || true
-
-          # Next version after the highest livetv-M.m tag. The date-named
-          # releases before this scheme were renumbered 1.0 to 2.4 (titles
-          # only, their tags stay), so with no livetv-M.m tag yet we start
-          # from 2.4.
-          last=$(git tag -l 'livetv-*' | sed -n 's/^livetv-\([0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' | sort -V | tail -1)
-          last=${last:-2.4}
-          major=${last%.*}; minor=${last#*.}
-          if [ "$BUMP" = "major" ]; then n="$(( major + 1 )).0"; else n="$major.$(( minor + 1 ))"; fi
+          n="$VERSION"
+          [[ "$n" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "::error::No Live TV version from the sync job ($n)"; exit 1; }
           tag="livetv-$n"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::$tag already exists (a run released it meanwhile?). Run again to take the next number."; exit 1
+          fi
 
           # Upstream base of a commit: "1.3.0 (96)", or "1.3.0 (96+)" if it
           # has upstream commits newer than build 96.

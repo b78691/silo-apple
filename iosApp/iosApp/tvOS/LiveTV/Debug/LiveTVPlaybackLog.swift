@@ -358,7 +358,7 @@ final class LiveTVPlaybackLog: @unchecked Sendable {
         let s = LiveTVSettings.shared
         return [
             "Silo Live TV playback log, exported \(timeFormatter.string(from: now))",
-            "App \(version) (\(build)) · \(model) · \(ProcessInfo.processInfo.operatingSystemVersionString) · "
+            "Live TV \(LiveTVGuideView.liveTVVersion) · App \(version) (\(build)) · \(model) · \(ProcessInfo.processInfo.operatingSystemVersionString) · "
                 + "\(ProcessInfo.processInfo.physicalMemory / 1_048_576) MB RAM · thermal \(ProcessInfo.processInfo.thermalState.rawValue)",
             "Settings: format=\(s.streamFormat.rawValue) buffer=\(s.bufferSize.rawValue) networkBuffer=\(s.networkBufferSeconds)s "
                 + "dvr=\(s.dvrWindowSeconds)s frameRate=\(s.frameRateMatching.rawValue) deinterlace=\(s.deinterlacing.rawValue) "
