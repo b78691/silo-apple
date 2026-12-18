@@ -3,7 +3,9 @@ name: Live TV nightly upstream sync
 # Fork-only. Every night just after midnight UK time: merge upstream's
 # `main` into `livetv`; if anything new came in, build and test the tvOS app
 # (Live TV CI) and publish the unsigned IPA on the fork's Releases page.
-# Nothing new upstream: nothing is built or released.
+# Nothing new upstream since the latest release: nothing is built or
+# released. Merged on an earlier night but never released (its build or
+# release failed): built and released the next night.
 #
 # Scheduled workflows run from the default branch, so the fork's default
 # branch is `livetv`. Pushes made here use GITHUB_TOKEN, which starts no
@@ -75,6 +77,7 @@ jobs:
         id: merge
         env:
           FORCE: ${{ inputs.force || false }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -87,13 +90,24 @@ jobs:
           echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
 
           if git merge-base --is-ancestor upstream/main HEAD; then
-            echo "Upstream has nothing new (upstream/main ${upstream:0:8} is already in livetv)."
             echo "sha=$before" >> "$GITHUB_OUTPUT"
-            # Nothing new upstream today: no build, no release (unless forced
-            # by hand). Anything an earlier night merged but didn't release
-            # goes into the changelog of the next release.
-            echo "changed=$FORCE" >> "$GITHUB_OUTPUT"
-            { echo "## Upstream sync"; echo "Nothing new upstream."; } >> "$GITHUB_STEP_SUMMARY"
+            # Already merged. Released too? An earlier night may have merged
+            # and pushed, then failed to build or release: the merge was on
+            # livetv, so every later night found "nothing new" and the
+            # upstream changes were never released. Not in the latest
+            # release yet: build and release it now.
+            latest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+                     --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null || true)
+            if [ -n "$latest" ] && git fetch --quiet origin "refs/tags/$latest:refs/tags/$latest" 2>/dev/null \
+               && git merge-base --is-ancestor upstream/main "refs/tags/$latest"; then
+              echo "Upstream has nothing new (upstream/main ${upstream:0:8} is in livetv and in $latest)."
+              echo "changed=$FORCE" >> "$GITHUB_OUTPUT"
+              { echo "## Upstream sync"; echo "Nothing new upstream since $latest."; } >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "upstream/main ${upstream:0:8} is merged into livetv but not released (latest: ${latest:-none}): releasing it now."
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              { echo "## Upstream sync"; echo "Upstream \`${upstream:0:8}\` was merged on an earlier night but never released (latest: ${latest:-none}): building and releasing it."; } >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
 
@@ -230,11 +244,17 @@ jobs:
         run: |
           set -euo pipefail
           # The IPA from the xcode-27 runner (the only one since 2026-12-17).
+          # Found wherever the download put it: with several runners' IPAs
+          # each lands in a folder named after its artifact, but a single
+          # one is unpacked straight into ipa/. Looking only in the folder
+          # failed every night once one runner was left ("No runner produced
+          # an IPA" while the IPA sat in ipa/).
           ipa=""
-          for runner in xcode-27; do
-            f="ipa/SiloTV-LiveTV-unsigned-ipa-$runner/SiloTV-LiveTV-unsigned.ipa"
-            if [ -f "$f" ]; then ipa="$f"; echo "IPA from $runner"; break; fi
+          for f in ipa/SiloTV-LiveTV-unsigned-ipa-xcode-27/SiloTV-LiveTV-unsigned.ipa ipa/SiloTV-LiveTV-unsigned.ipa; do
+            if [ -f "$f" ]; then ipa="$f"; break; fi
           done
+          [ -n "$ipa" ] || ipa=$(find ipa -name 'SiloTV-LiveTV-unsigned.ipa' -type f 2>/dev/null | head -1 || true)
+          [ -z "$ipa" ] || echo "IPA: $ipa"
           [ -n "$ipa" ] || { echo "::error::No runner produced an IPA, nothing to release"; ls -R ipa 2>/dev/null || true; exit 1; }
           cp "$ipa" SiloTV-LiveTV-unsigned.ipa
 
@@ -331,7 +351,7 @@ jobs:
               echo "- The IPA **was released** anyway; only the parts marked failure above need a look."
             else
               echo "- A failed merge pushed nothing: \`livetv\` is unchanged and the last release is still current."
-              echo "- If the merge was pushed but not released, its changes go into the next release (the next night upstream has something new), or run this workflow by hand with force."
+              echo "- If the merge was pushed but not released, the next night builds and releases it, or run this workflow by hand."
             fi
             echo "- Ask Claude to \"sync upstream\" in the Live TV project: it merges by hand following AGENTS.md (upstream wins on its own code, the hooks are re-applied) and builds."
           } >> "$GITHUB_STEP_SUMMARY"
