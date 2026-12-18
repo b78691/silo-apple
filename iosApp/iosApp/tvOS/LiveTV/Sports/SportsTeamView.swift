@@ -128,7 +128,7 @@ struct SportsTeamView: View {
                 .focused($focus, equals: .follow)
                 Button { showTable = true } label: {
                     LiveTVPillLabel(systemImage: "list.number",
-                                    title: team.league == .collegeBasketball ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
+                                    title: team.league.isCollege ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
                                         : LiveTVText.string("livetv.sports.table", "Table"),
                                     height: 60, font: .liveTV(22, .semibold))
                 }

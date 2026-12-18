@@ -309,11 +309,25 @@ final class LiveTVSettings: @unchecked Sendable {
 
     /// Sports: the leagues the viewer hid. They're left out of the hub, the
     /// player's score chip and Live games, and never asked for.
+    ///
+    /// The leagues in `SportsLeague.offByDefault` count as hidden until the
+    /// viewer turns them on (kept in "livetv.sportsShownLeagues"), so adding
+    /// leagues never adds requests for viewers who don't follow them.
     var sportsHiddenLeagues: Set<SportsLeague> {
-        get { Set((defaults.stringArray(forKey: "livetv.sportsHiddenLeagues") ?? []).compactMap(SportsLeague.init(rawValue:))) }
+        get {
+            let hidden = Set((defaults.stringArray(forKey: "livetv.sportsHiddenLeagues") ?? [])
+                .compactMap(SportsLeague.init(rawValue:)))
+            let turnedOn = Set((defaults.stringArray(forKey: "livetv.sportsShownLeagues") ?? [])
+                .compactMap(SportsLeague.init(rawValue:)))
+            return hidden.union(SportsLeague.offByDefault.subtracting(turnedOn))
+        }
         set {
-            if newValue.isEmpty { defaults.removeObject(forKey: "livetv.sportsHiddenLeagues") }
-            else { defaults.set(newValue.map(\.rawValue).sorted(), forKey: "livetv.sportsHiddenLeagues") }
+            let hidden = newValue.subtracting(SportsLeague.offByDefault)
+            if hidden.isEmpty { defaults.removeObject(forKey: "livetv.sportsHiddenLeagues") }
+            else { defaults.set(hidden.map(\.rawValue).sorted(), forKey: "livetv.sportsHiddenLeagues") }
+            let turnedOn = SportsLeague.offByDefault.subtracting(newValue)
+            if turnedOn.isEmpty { defaults.removeObject(forKey: "livetv.sportsShownLeagues") }
+            else { defaults.set(turnedOn.map(\.rawValue).sorted(), forKey: "livetv.sportsShownLeagues") }
         }
     }
 

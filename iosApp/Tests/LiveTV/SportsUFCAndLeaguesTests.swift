@@ -115,11 +115,47 @@ final class SportsUFCAndLeaguesTests: XCTestCase {
 
     func testHiddenLeaguesAreKept() {
         let s = settings()
-        XCTAssertEqual(s.sportsHiddenLeagues, [])
+        XCTAssertEqual(s.sportsHiddenLeagues, SportsLeague.offByDefault, "the added leagues start off")
         s.sportsHiddenLeagues = [.nfl, .ufc]
         XCTAssertEqual(s.sportsHiddenLeagues, [.nfl, .ufc])
         s.sportsHiddenLeagues = []
         XCTAssertNil(s.defaults.object(forKey: "livetv.sportsHiddenLeagues"), "nothing hidden: nothing stored")
+    }
+
+    /// A league turned on stays on; turned off again, it's off.
+    func testALeagueOffByDefaultCanBeTurnedOnAndOff() {
+        let s = settings()
+        XCTAssertTrue(s.sportsHiddenLeagues.contains(.mlb))
+        s.sportsHiddenLeagues = s.sportsHiddenLeagues.subtracting([.mlb])
+        XCTAssertFalse(s.sportsHiddenLeagues.contains(.mlb))
+        XCTAssertTrue(s.sportsHiddenLeagues.contains(.wnba), "the others stay off")
+        s.sportsHiddenLeagues.insert(.mlb)
+        XCTAssertTrue(s.sportsHiddenLeagues.contains(.mlb))
+    }
+
+    /// Every league appears once in the Leagues screen, under its sport:
+    /// College Basketball (after the NFL and NHL in the list) used to make a
+    /// second "Basketball" section that wasn't drawn.
+    func testEveryLeagueIsListedOnceUnderItsSport() {
+        let sports = SportsLeaguePicker.grouped(SportsLeague.allCases)
+        XCTAssertEqual(Set(sports.map(\.name)).count, sports.count, "one section per sport")
+        XCTAssertEqual(sports.flatMap(\.leagues).count, SportsLeague.allCases.count)
+        let basketball = sports.first { $0.leagues.contains(.nba) }
+        XCTAssertEqual(basketball?.leagues, [.nba, .wnba, .collegeBasketball])
+        XCTAssertEqual(SportsLeaguePicker.grouped([.nba, .nfl, .nhl, .collegeBasketball]).count, 3)
+    }
+
+    /// The added leagues: their ESPN paths, and how their games read.
+    func testAddedLeagues() {
+        XCTAssertEqual(SportsLeague.mlb.espnPath, "baseball/mlb")
+        XCTAssertEqual(SportsLeague.collegeFootball.espnPath, "football/college-football")
+        XCTAssertTrue(SportsLeague.mls.isFootball)
+        XCTAssertFalse(SportsLeague.mls.isNorthAmerican, "MLS reads home first, like football")
+        XCTAssertTrue(SportsLeague.collegeFootball.isCollege)
+        XCTAssertFalse(SportsLeague.collegeFootball.nicknamesAreUnique)
+        XCTAssertTrue(SportsLeague.wnba.nicknamesAreUnique)
+        XCTAssertEqual(SportsInsightClient.periodLabel(7, league: .mlb), "Inn 7")
+        XCTAssertFalse(SportsLeague.collegeBasketball.guideKeywords.contains("ncaa"), "college football shares the word")
     }
 
     #if DEBUG

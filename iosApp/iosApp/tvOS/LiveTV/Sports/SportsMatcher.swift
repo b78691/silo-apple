@@ -139,7 +139,7 @@ enum SportsTeamNames {
             // "Grizzlies", "Leafs": the nickname alone is unique in its
             // league. The city alone is not ("Los Angeles").
             if let nickname = full.split(separator: " ").last { names.insert(String(nickname)) }
-        } else if league == .collegeBasketball, let school = team.location {
+        } else if league.isCollege, let school = team.location {
             // "Michigan State": guides name the school, not the mascot.
             names.insert(SportsText.normalise(school))
         }

@@ -105,7 +105,7 @@ struct SportsTableScreen: View {
                 .frame(height: 44)
             }
             .buttonStyle(LiveTVFocusStyle(background: .clear, foreground: LiveTVTokens.Color.white(0.72)))
-            Text(league == .collegeBasketball
+            Text(league.isCollege
                  ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
                  : LiveTVText.string("livetv.sports.tableTitle", "\(league.name) table"))
                 .font(.liveTV(46, .bold)).tracking(-0.8).lineLimit(1).minimumScaleFactor(0.7)

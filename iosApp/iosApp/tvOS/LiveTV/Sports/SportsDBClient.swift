@@ -20,22 +20,30 @@ struct SportsDBClient: Sendable {
     var isPremium: Bool { key != nil }
     var gate: SportsRequestGate { isPremium ? .sportsDBPremium : .sportsDBFree }
 
-    /// TheSportsDB's league ids (college basketball isn't there; the UFC is left to ESPN).
+    /// TheSportsDB's league ids (college sports aren't there; the UFC is left
+    /// to ESPN, and so are the WNBA, the Europa League and the Scottish
+    /// Premiership until their ids are checked against the feed).
     static func leagueID(_ league: SportsLeague) -> String? {
         switch league {
         case .premierLeague: return "4328"
+        case .championship: return "4329"
         case .laLiga: return "4335"
         case .serieA: return "4332"
         case .bundesliga: return "4331"
         case .ligue1: return "4334"
         case .eredivisie: return "4337"
+        case .primeiraLiga: return "4344"
+        case .mls: return "4346"
         case .championsLeague: return "4480"
+        case .europaLeague, .scottishPremiership: return nil
         case .formula1: return "4370"
         case .ufc: return nil // cards, not two teams: ESPN only
         case .nba: return "4387"
+        case .wnba: return nil
         case .nfl: return "4391"
         case .nhl: return "4380"
-        case .collegeBasketball: return nil
+        case .mlb: return "4424"
+        case .collegeBasketball, .collegeFootball: return nil
         }
     }
 

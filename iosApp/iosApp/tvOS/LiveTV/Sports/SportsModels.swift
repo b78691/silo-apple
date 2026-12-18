@@ -2,49 +2,79 @@
 import Foundation
 
 /// The competitions the Sports hub follows, in the order its league row
-/// lists them: European football first (the Premier League and the
-/// Champions League leading), Formula 1, the UFC, then the North American
-/// leagues. The viewer can hide any of them (Settings › Sports, or Leagues in
-/// the hub): a hidden one is neither shown nor asked for.
+/// lists them: football first (the Premier League and the Champions League
+/// leading), Formula 1, the UFC, then basketball, American football, ice
+/// hockey and baseball. The viewer can hide any of them (Settings › Sports,
+/// or Leagues in the hub): a hidden one is neither shown nor asked for.
+/// Leagues added after the first ones start hidden (`offByDefault`), so
+/// adding them didn't multiply the requests every hub makes.
 enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
-    case premierLeague, championsLeague, laLiga, serieA, bundesliga, ligue1, eredivisie
+    case premierLeague, championship, championsLeague, europaLeague
+    case laLiga, serieA, bundesliga, ligue1, eredivisie, primeiraLiga, scottishPremiership, mls
     case formula1
     case ufc
-    case nba, nfl, nhl, collegeBasketball
+    case nba, wnba, collegeBasketball
+    case nfl, collegeFootball
+    case nhl
+    case mlb
 
     var id: String { rawValue }
+
+    /// Off until the viewer turns them on in Leagues: each league shown is
+    /// a few more requests to ESPN on every load.
+    static let offByDefault: Set<SportsLeague> = [
+        .championship, .europaLeague, .primeiraLiga, .scottishPremiership, .mls, .wnba, .collegeFootball, .mlb,
+    ]
 
     /// The path in ESPN's public scoreboard (`/apis/site/v2/sports/{path}/scoreboard`).
     var espnPath: String {
         switch self {
         case .premierLeague: return "soccer/eng.1"
+        case .championship: return "soccer/eng.2"
         case .championsLeague: return "soccer/uefa.champions"
+        case .europaLeague: return "soccer/uefa.europa"
         case .laLiga: return "soccer/esp.1"
         case .serieA: return "soccer/ita.1"
         case .bundesliga: return "soccer/ger.1"
         case .ligue1: return "soccer/fra.1"
         case .eredivisie: return "soccer/ned.1"
+        case .primeiraLiga: return "soccer/por.1"
+        case .scottishPremiership: return "soccer/sco.1"
+        case .mls: return "soccer/usa.1"
         case .formula1: return "racing/f1"
         case .ufc: return "mma/ufc"
         case .nba: return "basketball/nba"
-        case .nfl: return "football/nfl"
-        case .nhl: return "hockey/nhl"
+        case .wnba: return "basketball/wnba"
         case .collegeBasketball: return "basketball/mens-college-basketball"
+        case .nfl: return "football/nfl"
+        case .collegeFootball: return "football/college-football"
+        case .nhl: return "hockey/nhl"
+        case .mlb: return "baseball/mlb"
         }
     }
 
     /// A North American league: games read "Away @ Home" and a club is
-    /// known by its city and nickname.
+    /// known by its city and nickname. (MLS is football: home first.)
     var isNorthAmerican: Bool {
         switch self {
-        case .nba, .nfl, .nhl, .collegeBasketball: return true
+        case .nba, .wnba, .collegeBasketball, .nfl, .collegeFootball, .nhl, .mlb: return true
         default: return false
         }
     }
 
+    /// College sports: ranked by a poll (AP Top 25), not a table, and teams
+    /// go by their school's name.
+    var isCollege: Bool { self == .collegeBasketball || self == .collegeFootball }
+
+    /// Basketball, for the plays and stats worth showing.
+    var isBasketball: Bool { self == .nba || self == .wnba || self == .collegeBasketball }
+
+    /// American football, for the plays and stats worth showing.
+    var isAmericanFootball: Bool { self == .nfl || self == .collegeFootball }
+
     /// Pro clubs' nicknames ("Grizzlies", "Maple Leafs") are unique in their
     /// league. College ones are not ("Wildcats"); the school's name is.
-    var nicknamesAreUnique: Bool { isNorthAmerican && self != .collegeBasketball }
+    var nicknamesAreUnique: Bool { isNorthAmerican && !isCollege }
 
     /// Sessions of a race weekend, not two teams: see `SportsRace`.
     var isMotorsport: Bool { self == .formula1 }
@@ -64,8 +94,9 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .formula1: return LiveTVText.string("livetv.sports.sport.motorsport", "Motorsport")
         case .ufc: return LiveTVText.string("livetv.sports.sport.mma", "MMA")
-        case .nba, .collegeBasketball: return LiveTVText.string("livetv.sports.sport.basketball", "Basketball")
-        case .nfl: return LiveTVText.string("livetv.sports.sport.americanFootball", "American Football")
+        case .nba, .wnba, .collegeBasketball: return LiveTVText.string("livetv.sports.sport.basketball", "Basketball")
+        case .nfl, .collegeFootball: return LiveTVText.string("livetv.sports.sport.americanFootball", "American Football")
+        case .mlb: return LiveTVText.string("livetv.sports.sport.baseball", "Baseball")
         default: return LiveTVText.string("livetv.sports.sport.iceHockey", "Ice Hockey")
         }
     }
@@ -73,38 +104,56 @@ enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
     var name: String {
         switch self {
         case .premierLeague: return LiveTVText.string("livetv.sports.league.pl", "Premier League")
+        case .championship: return LiveTVText.string("livetv.sports.league.championship", "Championship")
         case .championsLeague: return LiveTVText.string("livetv.sports.league.ucl", "Champions League")
+        case .europaLeague: return LiveTVText.string("livetv.sports.league.uel", "Europa League")
         case .laLiga: return "LaLiga"
         case .serieA: return "Serie A"
         case .bundesliga: return "Bundesliga"
         case .ligue1: return "Ligue 1"
         case .eredivisie: return "Eredivisie"
+        case .primeiraLiga: return "Primeira Liga"
+        case .scottishPremiership: return LiveTVText.string("livetv.sports.league.spfl", "Scottish Premiership")
+        case .mls: return "MLS"
         case .formula1: return "Formula 1"
         case .ufc: return "UFC"
         case .nba: return "NBA"
-        case .nfl: return "NFL"
-        case .nhl: return "NHL"
+        case .wnba: return "WNBA"
         case .collegeBasketball: return LiveTVText.string("livetv.sports.league.ncaab", "College Basketball")
+        case .nfl: return "NFL"
+        case .collegeFootball: return LiveTVText.string("livetv.sports.league.ncaaf", "College Football")
+        case .nhl: return "NHL"
+        case .mlb: return "MLB"
         }
     }
 
     /// How guides name the competition (normalised, see `SportsText`): a
     /// listing that names one team and the competition is a weaker match.
+    /// Whole words, and never one another sport shares (a bare "ncaa" used
+    /// to stand for college basketball, and the same schools play football).
     var guideKeywords: [String] {
         switch self {
         case .premierLeague: return ["premier league", "epl"]
+        case .championship: return ["efl championship", "sky bet championship"]
         case .championsLeague: return ["champions league", "ucl"]
+        case .europaLeague: return ["europa league", "uel"]
         case .laLiga: return ["laliga", "la liga", "liga ea sports", "primera division"]
         case .serieA: return ["serie a"]
         case .bundesliga: return ["bundesliga"]
         case .ligue1: return ["ligue 1", "ligue1"]
         case .eredivisie: return ["eredivisie"]
+        case .primeiraLiga: return ["primeira liga", "liga portugal"]
+        case .scottishPremiership: return ["scottish premiership", "spfl"]
+        case .mls: return ["mls", "major league soccer"]
         case .formula1: return ["formula 1", "formula one", "f1", "grand prix"]
         case .ufc: return ["ufc", "mma", "fight night"]
         case .nba: return ["nba"]
+        case .wnba: return ["wnba"]
+        case .collegeBasketball: return ["college basketball", "ncaa basketball", "ncaab", "ncaam"]
         case .nfl: return ["nfl"]
+        case .collegeFootball: return ["college football", "ncaa football", "ncaaf", "cfb"]
         case .nhl: return ["nhl"]
-        case .collegeBasketball: return ["college basketball", "ncaa basketball", "ncaab", "ncaa"]
+        case .mlb: return ["mlb", "major league baseball"]
         }
     }
 }

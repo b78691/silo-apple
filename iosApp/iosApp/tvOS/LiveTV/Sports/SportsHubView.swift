@@ -533,7 +533,7 @@ struct SportsHubView: View {
             let table = tableTarget
             Button { tableLeague = table } label: {
                 LiveTVPillLabel(systemImage: "list.number",
-                                title: table == .collegeBasketball ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
+                                title: table?.isCollege == true ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
                                     : LiveTVText.string("livetv.sports.table", "Table"),
                                 font: .liveTV(20, .medium), horizontalPadding: 22)
             }

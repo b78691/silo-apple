@@ -124,7 +124,7 @@ extension SportsTable {
             return LiveTVText.string("livetv.sports.standingFootball", "\(SportsOrdinal.string(row.rank)) · \(points) pts")
         }
         switch league {
-        case .collegeBasketball:
+        case .collegeBasketball, .collegeFootball:
             return ["#\(row.rank)", value("record", in: row)].compactMap { $0 }.joined(separator: " · ")
         case .formula1:
             return LiveTVText.string("livetv.sports.standingF1", "\(SportsOrdinal.string(row.rank)) · \(value("championshipPts", in: row) ?? "0") pts")

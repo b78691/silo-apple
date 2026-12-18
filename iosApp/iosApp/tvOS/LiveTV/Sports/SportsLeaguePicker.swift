@@ -12,11 +12,17 @@ struct SportsLeaguePicker: View {
     @FocusState private var focused: SportsLeague?
 
     /// The leagues by sport, in the hub's order.
-    private var sports: [(name: String, leagues: [SportsLeague])] {
+    private var sports: [(name: String, leagues: [SportsLeague])] { Self.grouped(SportsLeague.allCases) }
+
+    /// Each sport once, in the order its first league comes, with all its
+    /// leagues. Grouping only neighbours made a second "Basketball" when
+    /// College Basketball came after the NFL and NHL; two sections with one
+    /// id, and SwiftUI drew College Basketball nowhere.
+    static func grouped(_ leagues: [SportsLeague]) -> [(name: String, leagues: [SportsLeague])] {
         var out: [(name: String, leagues: [SportsLeague])] = []
-        for league in SportsLeague.allCases {
-            if let last = out.indices.last, out[last].name == league.sport {
-                out[last].leagues.append(league)
+        for league in leagues {
+            if let index = out.firstIndex(where: { $0.name == league.sport }) {
+                out[index].leagues.append(league)
             } else {
                 out.append((league.sport, [league]))
             }

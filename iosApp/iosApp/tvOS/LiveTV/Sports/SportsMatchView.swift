@@ -355,7 +355,7 @@ struct SportsMatchView: View {
         case .centre: return LiveTVText.string("livetv.sports.matchCentre", "Match Centre")
         case .form: return LiveTVText.string("livetv.sports.formTab", "Form & H2H")
         case .table:
-            return fixture?.league == .collegeBasketball ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
+            return fixture?.league.isCollege == true ? LiveTVText.string("livetv.sports.apTop25", "AP Top 25")
                 : LiveTVText.string("livetv.sports.table", "Table")
         }
     }

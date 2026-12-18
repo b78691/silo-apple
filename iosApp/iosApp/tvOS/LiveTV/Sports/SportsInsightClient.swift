@@ -28,7 +28,7 @@ struct SportsInsightClient: Sendable {
     }
 
     func tableURL(_ league: SportsLeague) -> URL {
-        if league == .collegeBasketball {
+        if league.isCollege {
             return siteURL.appendingPathComponent(league.espnPath).appendingPathComponent("rankings")
         }
         return standingsURL.appendingPathComponent(league.espnPath).appendingPathComponent("standings")
@@ -50,7 +50,7 @@ struct SportsInsightClient: Sendable {
 
     func table(_ league: SportsLeague) async throws -> SportsTable {
         let data = try await SportsHTTP.get(tableURL(league), gate: gate, transport: transport)
-        return league == .collegeBasketball ? try Self.parseRankings(data) : try Self.parseStandings(data, league: league)
+        return league.isCollege ? try Self.parseRankings(data, league: league) : try Self.parseStandings(data, league: league)
     }
 
     func schedule(teamID: String, league: SportsLeague, now: Date = Date()) async throws -> SportsTeamSchedule {
@@ -129,12 +129,14 @@ struct SportsInsightClient: Sendable {
                              competition: event.competitionName)
     }
 
-    /// "Q3", "P2", "H1", "OT".
+    /// "Q3", "P2", "H1", "OT", "Inn 7".
     static func periodLabel(_ number: Int?, league: SportsLeague) -> String {
         guard let number else { return "" }
         switch league {
         case .nhl: return number <= 3 ? "P\(number)" : (number == 4 ? "OT" : "SO")
         case .collegeBasketball: return number <= 2 ? "H\(number)" : "OT"
+        // Baseball has innings, extra ones included, never overtime.
+        case .mlb: return "Inn \(number)"
         default: return number <= 4 ? "Q\(number)" : "OT"
         }
     }
@@ -182,12 +184,12 @@ struct SportsInsightClient: Sendable {
         // the last fifteen baskets in basketball).
         let scoring = summary.scoringPlays?.elements
             ?? (summary.plays?.elements ?? []).filter { $0.scoringPlay == true }
-        let isBasketball = league == .nba || league == .collegeBasketball
+        let isBasketball = league.isBasketball
         let chosen = isBasketball ? Array(scoring.suffix(15)) : scoring
         return chosen.enumerated().map { index, play in
             let clock = [periodLabel(play.period?.number, league: league), play.clock?.displayValue ?? ""]
                 .filter { !$0.isEmpty }.joined(separator: " ")
-            let usesType = league == .nfl
+            let usesType = league.isAmericanFootball
             let title = (usesType ? play.type?.text : play.text) ?? play.text ?? play.type?.text ?? ""
             let score = play.homeScore?.value.flatMap { h in play.awayScore?.value.map { "\(h)–\($0)" } }
             return SportsPlay(id: play.id?.value ?? "\(index)", kind: .score, clock: clock, teamID: play.team?.id?.value,
@@ -202,9 +204,9 @@ struct SportsInsightClient: Sendable {
             return ["possessionPct", "totalShots", "shotsOnTarget", "wonCorners", "foulsCommitted", "yellowCards", "saves"]
         }
         switch league {
-        case .nba, .collegeBasketball:
+        case .nba, .wnba, .collegeBasketball:
             return ["fieldGoalPct", "threePointFieldGoalPct", "freeThrowPct", "totalRebounds", "assists", "turnovers", "steals", "blocks"]
-        case .nfl:
+        case .nfl, .collegeFootball:
             return ["totalYards", "netPassingYards", "rushingYards", "firstDowns", "thirdDownEff", "turnovers", "possessionTime"]
         default:
             return nil
@@ -302,7 +304,7 @@ struct SportsInsightClient: Sendable {
         case .nhl:
             return ([c("gamesPlayed", "GP"), c("wins", "W"), c("losses", "L"), c("otLosses", "OTL"), c("points", "PTS"),
                      c("streak", "STRK")], 4)
-        case .collegeBasketball:
+        case .collegeBasketball, .collegeFootball:
             return ([c("record", "REC"), c("points", "PTS"), c("previous", "PREV")], nil)
         default:
             return ([c("wins", "W"), c("losses", "L"), c("winPercent", "PCT"), c("gamesBehind", "GB"), c("streak", "STRK")], nil)
@@ -338,11 +340,11 @@ struct SportsInsightClient: Sendable {
         return SportsTable(league: league, columns: columns, groups: groups, emphasis: emphasis)
     }
 
-    static func parseRankings(_ data: Data) throws -> SportsTable {
+    static func parseRankings(_ data: Data, league: SportsLeague = .collegeBasketball) throws -> SportsTable {
         let root = try JSONDecoder().decode(RankingsRoot.self, from: data)
         let polls = root.rankings?.elements ?? []
         guard let poll = polls.first(where: { ($0.name ?? "").contains("AP") }) ?? polls.first else {
-            return SportsTable(league: .collegeBasketball, columns: columns(.collegeBasketball).columns, groups: [])
+            return SportsTable(league: league, columns: columns(league).columns, groups: [])
         }
         let rows = (poll.ranks?.elements ?? []).compactMap { rank -> SportsTable.Row? in
             guard let current = rank.current, let team = rank.team?.sportsTeam() else { return nil }
@@ -350,7 +352,7 @@ struct SportsInsightClient: Sendable {
             return SportsTable.Row(rank: current, team: team,
                                    values: [rank.recordSummary ?? "–", rank.points?.value ?? "–", previous])
         }.sorted { $0.rank < $1.rank }
-        return SportsTable(league: .collegeBasketball, columns: columns(.collegeBasketball).columns,
+        return SportsTable(league: league, columns: columns(league).columns,
                            groups: [SportsTable.Group(name: poll.name ?? "AP Top 25", rows: rows)])
     }
 
