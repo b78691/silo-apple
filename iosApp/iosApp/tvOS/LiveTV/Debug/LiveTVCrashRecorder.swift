@@ -2,6 +2,7 @@
 import Darwin
 import Foundation
 import MachO
+import Synchronization
 
 /// Writes down a crash as it happens, for the playback log to show next
 /// time (Settings › Playback log › Send to iPhone): where the app was
@@ -9,14 +10,17 @@ import MachO
 /// …", SwiftUI's own message), and the last things done in the guide (moves,
 /// Back, group changes, preview streams).
 ///
-/// A crash anywhere in the app is caught: it hooks the process (crash
-/// signals, an Objective-C exception nobody caught), not a screen.
+/// Live TV only: it is armed while the Live TV tab is on screen (the guide,
+/// the player and Multiview open from it) and disarmed when the tab goes,
+/// handing crashes back to whatever handled them before. The VOD side of
+/// the app is never watched: nothing is installed at launch, and nothing
+/// outside Live TV calls it.
 ///
 /// The crash handler runs in a broken process, so it only writes to a file
-/// opened at launch, from buffers set aside at launch: no allocation, no
+/// opened beforehand, from buffers set aside beforehand: no allocation, no
 /// locks of its own. It then hands the crash on as before (the system's own
 /// crash report still happens). The main thread gets a stack of its own for
-/// the handler, so a stack overflow is caught too.
+/// the handler while armed, so a stack overflow is caught too.
 ///
 /// Kept on this Apple TV only, in Caches: the last five crashes of the last
 /// seven days. The stack names Silo's code by address; the images list
@@ -34,20 +38,27 @@ enum LiveTVCrashRecorder {
     static let slotSize = 200
     private static let maxFrames = 128
     private static let maxCrashInfo = 96
+    private static let altStackSize = 64 * 1024
 
-    // Set up by `install`, then only read by the crash handler.
+    // Set up by `prepare`, then only read by the crash handler.
     nonisolated(unsafe) private static var fd: Int32 = -1
     nonisolated(unsafe) private static var header: UnsafeMutablePointer<CChar>?
     nonisolated(unsafe) private static var frames: UnsafeMutablePointer<UnsafeMutableRawPointer?>?
     nonisolated(unsafe) private static var scratch: UnsafeMutablePointer<UInt8>?
     nonisolated(unsafe) private static var previous: UnsafeMutablePointer<sigaction>?
+    nonisolated(unsafe) private static var altStack: UnsafeMutableRawPointer?
+    nonisolated(unsafe) private static var previousAltStack = stack_t()
     /// Each loaded library's `__crash_info` (where Swift and the system
     /// leave the message for a crash report).
     nonisolated(unsafe) private static var crashInfo: UnsafeMutablePointer<UnsafeRawPointer?>?
     nonisolated(unsafe) private static var crashInfoCount = 0
     nonisolated(unsafe) private static var previousExceptionHandler: (@convention(c) (NSException) -> Void)?
-    nonisolated(unsafe) private static var handling: Int32 = 0
-    nonisolated(unsafe) private static var installed = false
+    nonisolated(unsafe) private static var prepared = false
+    nonisolated(unsafe) private static var armed = false
+    /// 0 idle, 1 a thread is writing its crash, 2 written. Two threads
+    /// crashing together: one writes, the other waits for it to finish
+    /// before handing its crash on (which ends the process).
+    private static let state = Atomic<Int32>(0)
 
     // The trail: a ring of fixed slots, written on the main actor.
     nonisolated(unsafe) private static var trail: UnsafeMutablePointer<UInt8>?
@@ -62,45 +73,17 @@ enum LiveTVCrashRecorder {
             .appendingPathComponent("Crashes", isDirectory: true)
     }
 
-    /// At launch, before anything else can crash: keeps a crash the last run
-    /// left, and arms the handler for this one.
-    static func install(directory: URL? = defaultDirectory()) {
-        guard !installed, let directory else { return }
-        installed = true
-        let files = FileManager.default
-        try? files.createDirectory(at: directory, withIntermediateDirectories: true)
-        let current = directory.appendingPathComponent("current.txt")
-        var crashedLastTime = false
-        if let data = try? Data(contentsOf: current), !data.isEmpty {
-            let stamp = Int(((try? files.attributesOfItem(atPath: current.path)[.modificationDate]) as? Date ?? Date())
-                .timeIntervalSince1970)
-            // Never more than `maxReportBytes` a report (storage is short).
-            let kept = data.count > maxReportBytes ? data.prefix(maxReportBytes) + Data("\n… (cut)\n".utf8) : data
-            try? kept.write(to: directory.appendingPathComponent("crash-\(stamp).txt"))
-            crashedLastTime = true
-        }
-        prune(directory)
-
-        fd = open(current.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
-        guard fd >= 0 else { return }
-        started = ProcessInfo.processInfo.systemUptime
-        frames = .allocate(capacity: maxFrames)
-        scratch = .allocate(capacity: 64)
-        trail = .allocate(capacity: trailSize * slotSize)
-        trail?.initialize(repeating: 0, count: trailSize * slotSize)
-        previous = .allocate(capacity: 32)
-        previous?.initialize(repeating: sigaction(), count: 32)
-        crashInfo = .allocate(capacity: maxCrashInfo)
-        header = strdup(makeHeader())
-        findCrashInfo()
-
+    /// The Live TV tab came on screen: crashes from now on are written down.
+    @MainActor static func arm() {
+        prepare()
+        guard fd >= 0, !armed else { return }
+        armed = true
         // The handler's own stack, so a stack overflow on the main thread
         // (endless view recursion) can still be written down.
-        let altSize = 64 * 1024
-        var alt = stack_t(ss_sp: UnsafeMutableRawPointer.allocate(byteCount: altSize, alignment: 16),
-                          ss_size: altSize, ss_flags: 0)
-        sigaltstack(&alt, nil)
-
+        if let altStack {
+            var alt = stack_t(ss_sp: altStack, ss_size: altStackSize, ss_flags: 0)
+            sigaltstack(&alt, &previousAltStack)
+        }
         for sig in signals {
             var action = sigaction()
             action.__sigaction_u.__sa_sigaction = liveTVCrashSignal
@@ -115,10 +98,56 @@ enum LiveTVCrashRecorder {
             LiveTVCrashRecorder.writeText(text)
             LiveTVCrashRecorder.previousExceptionHandler?(exception)
         }
-        if crashedLastTime {
+    }
+
+    /// The Live TV tab went: everything is handed back as it was.
+    @MainActor static func disarm() {
+        guard armed else { return }
+        armed = false
+        for sig in signals {
+            if let previous { sigaction(sig, previous + Int(sig), nil) }
+        }
+        NSSetUncaughtExceptionHandler(previousExceptionHandler)
+        previousExceptionHandler = nil
+        var old = previousAltStack
+        if old.ss_sp == nil { old.ss_flags = SS_DISABLE }
+        sigaltstack(&old, nil)
+    }
+
+    /// Once, when Live TV first opens: keeps a crash the last run left and
+    /// opens this run's file.
+    @MainActor private static func prepare(directory: URL? = defaultDirectory()) {
+        guard !prepared, let directory else { return }
+        prepared = true
+        let files = FileManager.default
+        try? files.createDirectory(at: directory, withIntermediateDirectories: true)
+        let current = directory.appendingPathComponent("current.txt")
+        if let data = try? Data(contentsOf: current), !data.isEmpty {
+            let stamp = Int(((try? files.attributesOfItem(atPath: current.path)[.modificationDate]) as? Date ?? Date())
+                .timeIntervalSince1970)
+            // Never more than `maxReportBytes` a report (storage is short).
+            let kept = data.count > maxReportBytes ? data.prefix(maxReportBytes) + Data("\n… (cut)\n".utf8) : data
+            try? kept.write(to: directory.appendingPathComponent("crash-\(stamp).txt"))
             LiveTVPlaybackLog.shared.log("app", "the last run crashed: its report is at the top of the export")
         }
+        prune(directory)
+
+        fd = open(current.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        guard fd >= 0 else { return }
+        _ = state.load(ordering: .relaxed)
+        started = ProcessInfo.processInfo.systemUptime
+        frames = .allocate(capacity: maxFrames)
+        scratch = .allocate(capacity: 64)
+        trail = .allocate(capacity: trailSize * slotSize)
+        trail?.initialize(repeating: 0, count: trailSize * slotSize)
+        previous = .allocate(capacity: 32)
+        previous?.initialize(repeating: sigaction(), count: 32)
+        altStack = .allocate(byteCount: altStackSize, alignment: 16)
+        crashInfo = .allocate(capacity: maxCrashInfo)
+        header = strdup(makeHeader())
+        findCrashInfo()
     }
+
 
     // MARK: The trail
 
@@ -232,8 +261,18 @@ enum LiveTVCrashRecorder {
     // MARK: Writing (also from the crash handler: nothing below allocates)
 
     fileprivate static func record(signal sig: Int32, address: UnsafeMutableRawPointer?) {
-        guard fd >= 0, handling == 0 else { return }
-        handling = 1
+        guard fd >= 0 else { return }
+        // One report: a second thread crashing meanwhile waits (up to two
+        // seconds) for the first to finish writing before it hands its crash
+        // on, which would end the process mid-report.
+        guard state.compareExchange(expected: 0, desired: 1, ordering: .acquiringAndReleasing).exchanged else {
+            var waited = 0
+            while state.load(ordering: .acquiring) == 1, waited < 200 {
+                usleep(10_000)
+                waited += 1
+            }
+            return
+        }
         write("\n=== CRASH: ")
         writeSignalName(sig)
         write(" (signal ")
@@ -277,7 +316,7 @@ enum LiveTVCrashRecorder {
         }
         write("=== END ===\n")
         fsync(fd)
-        handling = 0
+        state.store(2, ordering: .releasing)
     }
 
     /// Back to whoever handled `sig` before: returning re-runs the faulting

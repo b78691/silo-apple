@@ -78,8 +78,14 @@ struct LiveTVRootView: View {
             LiveTVActivity.shared.enter(.tab)
             LiveTVNetworkLog.shared.prune()
             LiveTVPlaybackLog.shared.prune()
+            // Crashes are written down only while Live TV is on screen
+            // (the player and Multiview are covers over this view).
+            LiveTVCrashRecorder.arm()
         }
-        .onDisappear { LiveTVActivity.shared.leave(.tab) }
+        .onDisappear {
+            LiveTVActivity.shared.leave(.tab)
+            LiveTVCrashRecorder.disarm()
+        }
         .onChange(of: activeID) { _, id in settingsModel.activeAccountID = id }
         .onChange(of: monitor.lineupRevision(activeID)) { _, _ in reloadGuide() }
         .onChange(of: monitor.guideRevision(activeID)) { _, _ in reloadGuide() }

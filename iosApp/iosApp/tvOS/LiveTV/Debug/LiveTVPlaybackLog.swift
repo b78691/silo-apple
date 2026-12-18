@@ -82,18 +82,24 @@ final class LiveTVPlaybackLog: @unchecked Sendable {
     /// (`LiveTVEngineLogTap`; the VOD player's are never Live TV's to keep).
     /// Also refreshes what `redact` hides (each account's login and host).
     func beginCapture(_ who: String) {
+        refreshSecrets()
+        lock.lock()
+        captures += 1
+        lock.unlock()
+        LiveTVEngineLogTap.install()
+        log("capture", "\(who) opened a stream")
+    }
+
+    /// What `redact` hides: each account's login, password and host. The
+    /// Keychain is read again only when the accounts change (the preview
+    /// tile begins a capture on every channel focus rests on).
+    private func refreshSecrets() {
         let accounts = LiveTVAccountStore.shared.accounts
-        // The Keychain is read again only when the accounts change (the
-        // preview tile begins a capture on every channel focus rests on).
         let key = accounts.map { "\($0.id)|\($0.server)|\($0.username)" }.joined(separator: ",")
         lock.lock()
         let known = key == secretsKey
-        if known { captures += 1 }
         lock.unlock()
-        if known {
-            log("capture", "\(who) opened a stream")
-            return
-        }
+        if known { return }
         var words: [String] = []
         var passwords: [String] = []
         for account in accounts {
@@ -111,13 +117,10 @@ final class LiveTVPlaybackLog: @unchecked Sendable {
         let encoded = trimmed.compactMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) }
         let cleaned = Set((trimmed + encoded).filter { $0.count >= 3 })
         lock.lock()
-        captures += 1
         // Longest first, so a server address goes before its host.
         secrets = cleaned.sorted { $0.count > $1.count }
         secretsKey = key
         lock.unlock()
-        LiveTVEngineLogTap.install()
-        log("capture", "\(who) opened a stream")
     }
 
     func endCapture(_ who: String) {
@@ -148,15 +151,19 @@ final class LiveTVPlaybackLog: @unchecked Sendable {
         return (header(now: now) + crashSection() + lines.map(String.init)).joined(separator: "\n") + "\n"
     }
 
-    /// The crashes `LiveTVCrashRecorder` kept, newest first, after the
+    /// The crashes `LiveTVCrashRecorder` kept (Live TV's only), newest first, after the
     /// header. Indented, so no line starts with a digit: the log's own lines
     /// start with the year (the Playback log screen shows only those).
     private func crashSection() -> [String] {
         let reports = LiveTVCrashRecorder.reports()
+        // After a relaunch no stream may have opened yet to set these.
+        if !reports.isEmpty { refreshSecrets() }
         guard !reports.isEmpty else { return ["No crashes recorded in the last 7 days.", ""] }
         var lines = ["Crashes, newest first (\(reports.count)):"]
         for report in reports {
-            lines += report.split(separator: "\n", omittingEmptySubsequences: false).map { "  " + $0 }
+            // Redacted like every other line: an exception's reason or a
+            // system message can hold a stream address with its login.
+            lines += report.split(separator: "\n", omittingEmptySubsequences: false).map { "  " + redact(String($0)) }
         }
         return lines + [""]
     }
