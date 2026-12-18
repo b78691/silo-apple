@@ -394,6 +394,27 @@ final class LivePlayerModel {
         cachedTimeZone ?? TimeZone(identifier: "UTC")!
     }
 
+    /// How much has to be buffered again before a live channel that stalled
+    /// plays on (AetherEngine's `liveRebufferResumeSeconds`).
+    ///
+    /// Left unset, AVPlayer decides when to resume on its own estimate of the
+    /// delivery rate, and at the live edge (no cushion: the default, for the
+    /// lowest delay) media only arrives as fast as it plays, so that estimate
+    /// can take seconds to be met: a channel that started, hiccuped once and
+    /// then sat frozen under "Buffering…". The engine now resumes as soon as
+    /// this much stands ready, the same depth a live start begins on (1.5 s).
+    /// Zero buffer goes sooner; Larger buffer waits for a deeper one (the
+    /// engine keeps it 1 s under AVPlayer's 4 s forward buffer). Live only:
+    /// never for the join, a seek or a pause.
+    nonisolated static func rebufferResumeSeconds(isLive: Bool, buffer: LiveTVBufferSize) -> Double? {
+        guard isLive else { return nil }
+        switch buffer {
+        case .zero: return 1.0
+        case .normal: return 1.5
+        case .large: return 3.0
+        }
+    }
+
     private func loadOptions() -> LoadOptions {
         var headers = ["User-Agent": settings.userAgent]
         headers["Accept"] = "*/*"
@@ -418,6 +439,7 @@ final class LivePlayerModel {
             // Zero buffer never adds a cushion, whatever Network buffer says.
             liveEdgeCushionSeconds: isLive && bufferSize != .zero && settings.networkBufferSeconds > 0
                 ? Double(settings.networkBufferSeconds) : nil,
+            liveRebufferResumeSeconds: Self.rebufferResumeSeconds(isLive: isLive, buffer: bufferSize),
             preferredAudioLanguages: audioLanguagePreference(),
             autoplay: true,
             deinterlaceMode: settings.deinterlacing == .software ? .software : AetherLoadSpec.defaultDeinterlaceMode,
@@ -812,15 +834,33 @@ final class LivePlayerModel {
     /// Frame-rate matching for SDR channels. The engine already switches the
     /// TV for HDR and for every source it probes; an SDR HLS channel it hands
     /// to AVPlayer unswitched, so the player asks for the rate itself
-    /// (`LiveTVDisplayCriteria`). Asking again for the rate already in place
-    /// changes nothing on the TV.
+    /// (`LiveTVDisplayCriteria`).
+    ///
+    /// Only for HLS: an MPEG-TS channel (the default) has had its rate
+    /// written by the engine before the picture started. The player used to
+    /// write its own, different criteria object on top the moment the
+    /// picture appeared, and a TV that re-ran the mode switch for it froze
+    /// the just-started channel under "Buffering…".
     private func matchFrameRate() {
         guard let engine, settings.frameRateMatching == .auto,
+              Self.playerWritesRate(format: playingFormat),
               Self.playerMatchesRate(source: engine.sourceVideoFormat, hdrAllowed: Self.hdrAllowed),
               let rate = engine.sourceVideoFrameRate
         else { return }
         plog("display: asking for \(rate) Hz (SDR)")
         LiveTVDisplayCriteria.matchRate(rate)
+    }
+
+    /// The container playing now: a catch-up's own, else the live channel's.
+    private var playingFormat: XtreamLiveFormat {
+        if case .catchUp = mode { return catchUpFormat }
+        return currentFormat
+    }
+
+    /// Whether the player writes the TV's rate for this container: only HLS,
+    /// which the engine hands to AVPlayer without switching the TV.
+    nonisolated static func playerWritesRate(format: XtreamLiveFormat) -> Bool {
+        format == .hls
     }
 
     private static var hdrAllowed: Bool {

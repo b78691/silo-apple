@@ -26,6 +26,23 @@ final class LivePlayerRulesTests: XCTestCase {
         }
     }
 
+    /// MPEG-TS has its rate written by the engine before the picture: the
+    /// player writes none on top (a second switch froze the picture).
+    func testOnlyHLSGetsThePlayersRateRequest() {
+        XCTAssertTrue(LivePlayerModel.playerWritesRate(format: .hls))
+        XCTAssertFalse(LivePlayerModel.playerWritesRate(format: .mpegTS))
+    }
+
+    /// A live channel that stalls plays on once a start's worth of video is
+    /// buffered again, not when AVPlayer's own estimate says so (which left
+    /// a channel frozen under "Buffering…" for seconds just after it began).
+    func testAStalledLiveChannelResumesOnAShortBuffer() {
+        XCTAssertEqual(LivePlayerModel.rebufferResumeSeconds(isLive: true, buffer: .normal), 1.5)
+        XCTAssertEqual(LivePlayerModel.rebufferResumeSeconds(isLive: true, buffer: .zero), 1.0)
+        XCTAssertEqual(LivePlayerModel.rebufferResumeSeconds(isLive: true, buffer: .large), 3.0)
+        XCTAssertNil(LivePlayerModel.rebufferResumeSeconds(isLive: false, buffer: .normal), "catch-up is AVPlayer's call")
+    }
+
     func testWatchLiveIsALiveLoad() {
         let p = programme(startOffset: -600, minutes: 60)
         let r = LiveTVPlaybackRequest.make(channel: channel(archiveDays: 7), programme: p, fromStart: false, lineup: [], now: now)
