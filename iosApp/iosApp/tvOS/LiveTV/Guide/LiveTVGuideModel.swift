@@ -125,9 +125,11 @@ final class LiveTVGuideModel {
     private(set) var now: Date
     /// Horizontal scroll of the programme track, in points from `layout.origin`.
     var scrollX: CGFloat = 0
-    /// Focus is moving quickly (a held or fast-swiped direction): the track
-    /// scrolls in a short animation so it keeps up with the selector.
-    private(set) var scrollIsQuick = false
+    /// How the track's next scroll animates: shorter while focus moves
+    /// quickly (a held or fast-swiped direction) so it keeps up with the
+    /// selector, and with the sidebar's slide when the move also brings the
+    /// grid in.
+    private(set) var scrollPace: LiveTVTokens.ScrollPace = .normal
     /// The programme focus was last on, for telling a move along a row from
     /// a move from another row.
     @ObservationIgnored private var lastCellID: LiveTVGuideCellID?
@@ -502,6 +504,7 @@ final class LiveTVGuideModel {
             // grid back.
             if mode == .sidebar, let until = sidebarHeldUntil, moved < until { return }
             sidebarHeldUntil = nil
+            let entersGrid = mode != .grid
             setMode(.grid)
             guard let index = channelIndex[id.streamID], channels.indices.contains(index) else { return }
             let channel = channels[index]
@@ -509,7 +512,8 @@ final class LiveTVGuideModel {
             // it is (a programme on now usually starts off screen to the left).
             let sameRow = lastCellID?.streamID == channel.streamID
             lastCellID = id
-            if scrollIsQuick != quick { scrollIsQuick = quick }
+            let pace: LiveTVTokens.ScrollPace = entersGrid ? .layout : quick ? .quick : .normal
+            if scrollPace != pace { scrollPace = pace }
             heroChannel = channel
             heroProgramme = programmes(for: channel).first { $0.start == id.start }
                 ?? programmes(for: channel).first { $0.start <= id.start && id.start < $0.stop }

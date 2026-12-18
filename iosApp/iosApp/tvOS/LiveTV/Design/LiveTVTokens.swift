@@ -27,17 +27,46 @@ enum LiveTVTokens {
 
     // MARK: Motion
 
-    /// `cubic-bezier(0.2, 0.8, 0.2, 1)`, used everywhere.
+    /// The design's `cubic-bezier(0.2, 0.8, 0.2, 1)` feel, as a spring with no
+    /// bounce, used everywhere.
+    ///
+    /// It was that exact timing curve. A curve can't be retargeted: a
+    /// press that lands mid-animation (a quick run across the guide, the
+    /// sidebar called back as it leaves) starts a new curve at full speed
+    /// on top of the old one, so motion lurched on every press. A spring
+    /// carries its velocity into the new target, the way tvOS's own focus
+    /// and scrolling move.
     static func ease(_ duration: Double) -> Animation {
-        .timingCurve(0.2, 0.8, 0.2, 1, duration: duration)
+        .smooth(duration: duration)
     }
 
-    static let focusDuration = 0.32
+    static let focusDuration = 0.3
     /// Focus lift and drop: a light spring, as tvOS moves focus itself.
-    static let focusSpring = Animation.spring(response: 0.32, dampingFraction: 0.84)
+    static let focusSpring = Animation.spring(response: 0.3, dampingFraction: 0.82)
     /// Content that changes in place (hero text, rows filling in).
-    static let crossfade = Animation.easeOut(duration: 0.22)
-    static let sidebarDuration = 0.5
+    static let crossfade = Animation.smooth(duration: 0.24)
+
+    /// How the guide's programme track moves as focus moves along it.
+    enum ScrollPace: Equatable {
+        /// One press at a time.
+        case normal
+        /// Presses in quick succession: shorter, so the track keeps up with
+        /// the selector.
+        case quick
+        /// The sidebar is going or coming back in the same move: the track
+        /// moves with the slide, or its programmes and its frame drift apart
+        /// on two different animations.
+        case layout
+    }
+
+    static func guideScroll(_ pace: ScrollPace) -> Animation {
+        switch pace {
+        case .normal: ease(0.34)
+        case .quick: ease(0.22)
+        case .layout: ease(sidebarDuration)
+        }
+    }
+    static let sidebarDuration = 0.45
     static let fadeDuration = 0.35
     static let glowDuration = 0.5
 

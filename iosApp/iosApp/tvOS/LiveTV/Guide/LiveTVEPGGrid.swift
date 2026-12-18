@@ -40,7 +40,7 @@ struct LiveTVEPGGrid: View, Equatable {
 
     /// Matches the rows' scroll (LiveTVGuideRow.scrollAnimation).
     private var scrollAnimation: Animation? {
-        reduceMotion ? nil : LiveTVTokens.ease(model.scrollIsQuick ? 0.14 : 0.3)
+        reduceMotion ? nil : LiveTVTokens.guideScroll(model.scrollPace)
     }
 
     /// The closures and the focus binding don't change what is drawn.
@@ -209,7 +209,7 @@ struct LiveTVGuideRow: View, Equatable {
     /// The track follows focus: briskly while focus moves quickly, so the
     /// selector never runs off the screen ahead of it.
     private var scrollAnimation: Animation? {
-        reduceMotion ? nil : LiveTVTokens.ease(model.scrollIsQuick ? 0.14 : 0.3)
+        reduceMotion ? nil : LiveTVTokens.guideScroll(model.scrollPace)
     }
 
     static func == (a: Self, b: Self) -> Bool {
@@ -263,7 +263,7 @@ struct LiveTVGuideRow: View, Equatable {
                 RoundedRectangle(cornerRadius: G.cellRadius, style: .continuous)
                     .fill(LiveTVTheme.shared.surface(isOn ? 0.13 : 0.05))
             )
-            .animation(LiveTVTokens.ease(0.25), value: isOn)
+            .animation(reduceMotion ? nil : LiveTVTokens.ease(0.25), value: isOn)
         }
         .buttonStyle(LiveTVPassiveStyle())
         .focused(focus, equals: .channel(channel.streamID))
