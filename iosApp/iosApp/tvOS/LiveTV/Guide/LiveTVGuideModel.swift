@@ -217,7 +217,7 @@ final class LiveTVGuideModel {
         listings = [:]
         requestedKeys = []
         loadOrder = []
-        scrollX = homeScrollX
+        moveTrack(to: homeScrollX)
         await loadRows(Array(channels.prefix(12)))
         updateHeroToFirstLive()
     }
@@ -401,13 +401,13 @@ final class LiveTVGuideModel {
     func shiftDay(by delta: Int) async {
         if dayOffset == 0 {
             if delta < 0 {
-                scrollX = max(scrollX - dayWidth, 0)
+                moveTrack(to: max(scrollX - dayWidth, 0))
                 // The row in focus brings its archive if its guide has no past.
                 if let hero = heroChannel { fillPastFromArchive(for: hero) }
                 return
             }
             if scrollX < homeScrollX - 1 {
-                scrollX = min(scrollX + dayWidth, homeScrollX)
+                moveTrack(to: min(scrollX + dayWidth, homeScrollX))
                 return
             }
         }
@@ -425,7 +425,7 @@ final class LiveTVGuideModel {
         let base = LiveTVGuideLayout.origin(for: clock())
         anchor = base.addingTimeInterval(TimeInterval(next) * 86_400)
         layout = LiveTVGuideLayout(origin: next == 0 ? anchor.addingTimeInterval(-Self.pastSpan) : anchor)
-        scrollX = homeScrollX
+        moveTrack(to: homeScrollX)
         listings = [:]
         requestedKeys = []
         loadOrder = []
@@ -435,7 +435,7 @@ final class LiveTVGuideModel {
     func jumpToNow() async {
         // The same anchor: just scroll home. Time moved on: rebuild Today.
         if dayOffset == 0, LiveTVGuideLayout.origin(for: clock()) == anchor {
-            scrollX = homeScrollX
+            moveTrack(to: homeScrollX)
         } else {
             await setDay(0, force: true)
         }
@@ -471,8 +471,9 @@ final class LiveTVGuideModel {
         let row = channels[index]
         await loadRows([row])
         sidebarHeldUntil = nil
+        let entersGrid = mode != .grid
         setMode(.grid)
-        scrollX = homeScrollX
+        moveTrack(to: homeScrollX, pace: entersGrid ? .layout : .normal)
         heroChannel = row
         heroProgramme = liveProgramme(on: row)
         rowScrollRequest = LiveTVGuideRowScroll(streamID: row.streamID, id: (rowScrollRequest?.id ?? 0) + 1)
@@ -512,12 +513,11 @@ final class LiveTVGuideModel {
             // it is (a programme on now usually starts off screen to the left).
             let sameRow = lastCellID?.streamID == channel.streamID
             lastCellID = id
-            let pace: LiveTVTokens.ScrollPace = entersGrid ? .layout : quick ? .quick : .normal
-            if scrollPace != pace { scrollPace = pace }
             heroChannel = channel
             heroProgramme = programmes(for: channel).first { $0.start == id.start }
                 ?? programmes(for: channel).first { $0.start <= id.start && id.start < $0.stop }
-            scrollToShow(heroProgramme, keepIfVisible: !sameRow)
+            scrollToShow(heroProgramme, keepIfVisible: !sameRow,
+                         pace: Self.scrollPace(entersGrid: entersGrid, quick: quick))
             fillMissingListings(for: channel)
             // On a programme that has ended (or an empty row while browsing
             // back): a catch-up row without its archive fetches it once focus
@@ -593,11 +593,28 @@ final class LiveTVGuideModel {
     /// Keeps the focused cell inside the visible part of the track.
     /// `keepIfVisible`: a move from another row; a cell already partly in
     /// view doesn't scroll the track.
-    func scrollToShow(_ programme: LiveTVProgramme?, viewport: CGFloat = 1920 - 88 - 314, keepIfVisible: Bool = false) {
+    func scrollToShow(_ programme: LiveTVProgramme?, viewport: CGFloat = 1920 - 88 - 314, keepIfVisible: Bool = false,
+                      pace: LiveTVTokens.ScrollPace = .normal) {
         guard let programme, let cell = layout.cell(start: programme.start, stop: programme.stop) else { return }
         let target = Self.trackScroll(toShow: cell.x, width: cell.width, scroll: scrollX,
                                       visible: viewport - LiveTVTokens.Guide.rightFadeWidth, fromAnotherRow: keepIfVisible)
-        if abs(target - scrollX) > 0.5 { scrollX = target }
+        if abs(target - scrollX) > 0.5 { moveTrack(to: target, pace: pace) }
+    }
+
+    /// The pace of a scroll that follows focus onto a programme: with the
+    /// sidebar's slide when the same move brings the grid in, else quick
+    /// while presses come fast. Only a move that actually scrolls sets it.
+    nonisolated static func scrollPace(entersGrid: Bool, quick: Bool) -> LiveTVTokens.ScrollPace {
+        entersGrid ? .layout : quick ? .quick : .normal
+    }
+
+    /// Moves the track, setting how that move animates in the same update.
+    /// Every scroll goes through here, so none inherits the pace of an
+    /// earlier one (a toolbar day change after entering the grid panned on
+    /// the sidebar's slide).
+    private func moveTrack(to x: CGFloat, pace: LiveTVTokens.ScrollPace = .normal) {
+        if scrollPace != pace { scrollPace = pace }
+        scrollX = x
     }
 
     /// Moves closer together than this count as moving quickly.
@@ -660,7 +677,7 @@ final class LiveTVGuideModel {
         let current = LiveTVGuideLayout.origin(for: now)
         guard current != anchor else { return }
         anchor = current
-        if nearNow, abs(scrollX - homeScrollX) > 0.5 { scrollX = homeScrollX }
+        if nearNow, abs(scrollX - homeScrollX) > 0.5 { moveTrack(to: homeScrollX) }
     }
 
     /// Bumped on every favourite change so views reading it redraw.

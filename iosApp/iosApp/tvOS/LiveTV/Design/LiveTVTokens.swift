@@ -40,7 +40,6 @@ enum LiveTVTokens {
         .smooth(duration: duration)
     }
 
-    static let focusDuration = 0.3
     /// Focus lift and drop: a light spring, as tvOS moves focus itself.
     static let focusSpring = Animation.spring(response: 0.3, dampingFraction: 0.82)
     /// Content that changes in place (hero text, rows filling in).
@@ -61,8 +60,10 @@ enum LiveTVTokens {
 
     static func guideScroll(_ pace: ScrollPace) -> Animation {
         switch pace {
-        case .normal: ease(0.34)
-        case .quick: ease(0.22)
+        // The old curve's durations: a held direction moves focus about every
+        // 0.15 s, and the track has to keep pace with it.
+        case .normal: ease(0.3)
+        case .quick: ease(0.14)
         case .layout: ease(sidebarDuration)
         }
     }

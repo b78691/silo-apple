@@ -123,6 +123,51 @@ final class LiveTVGuideTimelineTests: XCTestCase {
         XCTAssertEqual(model.mode, .grid)
     }
 
+    /// The track's scroll animates with the sidebar's slide on the move that
+    /// brings the grid in, briskly while presses come fast, and otherwise at
+    /// the usual pace; a scroll that isn't a focus move (Jump to Now, the
+    /// day buttons) never keeps the pace of the one before, and a move that
+    /// doesn't scroll leaves the pace alone.
+    @MainActor
+    func testTheTrackScrollsAtThePaceOfTheMove() async {
+        var now = self.now
+        let source = ListSource(now: now)
+        let model = LiveTVGuideModel(source: source, clock: { now })
+        await model.load()
+        XCTAssertEqual(model.mode, .sidebar)
+        let b = source.channels[1]
+        func cell(_ minutes: TimeInterval) -> LiveTVGuideFocus {
+            .cell(LiveTVGuideCellID(streamID: b.streamID, start: source.base.addingTimeInterval(minutes * 60)))
+        }
+        let home = model.scrollX
+
+        // From the groups onto a programme off screen to the left.
+        model.focusMoved(to: cell(-240))
+        XCTAssertEqual(model.mode, .grid)
+        XCTAssertNotEqual(model.scrollX, home, accuracy: 0.5)
+        XCTAssertEqual(model.scrollPace, .layout)
+
+        await model.jumpToNow()
+        XCTAssertEqual(model.scrollX, home, accuracy: 0.5)
+        XCTAssertEqual(model.scrollPace, .normal, "Jump to Now doesn't pan on the sidebar's slide")
+
+        // The next press straight away (the clock hasn't moved): quick.
+        model.focusMoved(to: cell(-240))
+        XCTAssertEqual(model.scrollPace, .quick)
+
+        // A press after a pause, onto a programme off screen to the right.
+        now = now.addingTimeInterval(1)
+        model.focusMoved(to: cell(30))
+        XCTAssertEqual(model.scrollPace, .normal)
+
+        // A quick press onto a long programme already in view: no scroll, so
+        // the pace isn't touched.
+        let scroll = model.scrollX
+        model.focusMoved(to: cell(-90))
+        XCTAssertEqual(model.scrollX, scroll, accuracy: 0.5)
+        XCTAssertEqual(model.scrollPace, .normal)
+    }
+
     @MainActor
     func testTodayOpensOnNowWithTwoDaysToTheLeft() async {
         let now = self.now
