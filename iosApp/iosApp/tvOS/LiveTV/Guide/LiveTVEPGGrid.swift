@@ -60,6 +60,9 @@ struct LiveTVEPGGrid: View, Equatable {
     /// with an invisible anchor exactly this far left, nothing is drawn
     /// further left, and the stack is shifted back by the same amount.
     nonisolated static let offscreenLead: CGFloat = 1_600
+    /// How far past each side of the visible track cells and ruler times are
+    /// drawn, so a scroll slides them in rather than popping them in.
+    nonisolated static let drawLead: CGFloat = 1_200
 
     /// The part of a cell that is on screen, as the cell's frame: a programme
     /// running off either edge is drawn (and offered to the focus engine)
@@ -105,7 +108,11 @@ struct LiveTVEPGGrid: View, Equatable {
             Color.clear.frame(width: 1, height: 1)
                 .alignmentGuide(.leading) { _ in LiveTVEPGGrid.offscreenLead }
                 .accessibilityHidden(true)
-            ForEach(layout.ticks(width: trackWidth, scroll: scroll)) { tick in
+            // Times either side of the visible ruler too, so as the track
+            // scrolls they slide in and out under the clip with the cells
+            // (only the visible ones popped in and faded out where they
+            // stood). Same lead as the rows' cells.
+            ForEach(layout.ticks(width: trackWidth + 2 * Self.drawLead, scroll: max(scroll - Self.drawLead, 0))) { tick in
                 HStack(spacing: 10) {
                     Capsule().fill(LiveTVTokens.Color.white(0.28)).frame(width: 2, height: 16)
                     Text(verbatim: LiveTVGuideFormat.clock(tick.date))
@@ -113,6 +120,9 @@ struct LiveTVEPGGrid: View, Equatable {
                         .foregroundStyle(LiveTVTokens.Color.white(0.66))
                 }
                 .frame(height: G.rulerHeight)
+                // Fades as it slides off the left edge, rather than showing
+                // over the channel column in the clip's 40 pt margin.
+                .opacity(tick.x < scroll - 1 ? 0 : 1)
                 .alignmentGuide(.leading) { _ in -(tick.x - scroll) }
             }
             if model.dayOffset == 0 {
@@ -277,8 +287,8 @@ struct LiveTVGuideRow: View, Equatable {
         let now = model.now
         let loaded = model.isLoaded(channel)
         // Cells overlapping the visible window, plus a lead either side.
-        let from = layout.date(atX: scroll - 1_200)
-        let to = layout.date(atX: scroll + trackWidth + 1_200)
+        let from = layout.date(atX: scroll - LiveTVEPGGrid.drawLead)
+        let to = layout.date(atX: scroll + trackWidth + LiveTVEPGGrid.drawLead)
         let programmes = model.programmes(for: channel).filter { $0.stop > from && $0.start < to }
         let nowX = layout.x(for: now) - scroll
         return ZStack(alignment: .topLeading) {
@@ -350,7 +360,10 @@ struct LiveTVGuideRow: View, Equatable {
             .frame(width: shown.width, height: G.rowHeight, alignment: .topLeading)
         }
         .buttonStyle(LiveTVCellStyle(status: status, anchor: continues ? .leading : .center,
-                                     genreFill: theme.genreFill(p.genre, status: status), width: shown.width))
+                                     genreFill: theme.genreFill(p.genre, status: status), width: shown.width,
+                                     leadingBleed: min(shown.x - cell.x, LiveTVEPGGrid.drawLead),
+                                     trailingBleed: min(cell.x + cell.width - (shown.x + shown.width),
+                                                        LiveTVEPGGrid.drawLead)))
         // Press and hold Select: the guide opens the menu (LiveTVSelectHoldCatcher).
         .focused(focus, equals: .cell(id))
         .accessibilityLabel(Text(verbatim: "\(channel.name), \(p.title), \(LiveTVGuideFormat.range(p.start, p.stop))"))
@@ -461,6 +474,16 @@ struct LiveTVCellStyle: ButtonStyle {
     /// over its neighbours. A long cell barely grows; the selection colour
     /// and its lift mark it.
     var width: CGFloat? = nil
+    /// How much of the programme lies past the drawn cell on each side (a
+    /// programme running off the track's edge is drawn from that edge, see
+    /// `LiveTVEPGGrid.onScreen`). The fill extends over it, under the
+    /// track's clip. While the track scrolls, the drawn frame's edge stops at
+    /// the track's edge while the programmes around it move on, so the fill
+    /// of the drawn part alone opened a gap at the edge on every scroll that
+    /// closed as it settled: a judder each press. The fill over the whole
+    /// programme moves in one piece with the rest.
+    var leadingBleed: CGFloat = 0
+    var trailingBleed: CGFloat = 0
     /// Every unfocused cell's fill (of the theme's surface colour).
     static let restingFill: Double = 0.08
     /// Under half the 8 pt gap, so a focused cell never touches the next one
@@ -478,7 +501,8 @@ struct LiveTVCellStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         StyledBody(configuration: configuration, status: status, anchor: anchor, genreFill: genreFill,
-                   scale: Self.focusScale(width: width))
+                   scale: Self.focusScale(width: width), leadingBleed: max(leadingBleed, 0),
+                   trailingBleed: max(trailingBleed, 0))
     }
 
     struct StyledBody: View {
@@ -487,6 +511,8 @@ struct LiveTVCellStyle: ButtonStyle {
         let anchor: UnitPoint
         let genreFill: Color?
         let scale: CGFloat
+        let leadingBleed: CGFloat
+        let trailingBleed: CGFloat
         @Environment(\.isFocused) private var isFocused
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -500,6 +526,8 @@ struct LiveTVCellStyle: ButtonStyle {
                 .background(
                     shape.liveTVSelectionFill(fill, focused: isFocused, shadowOpacity: LiveTVTokens.Focus.shadowOpacity,
                                               radius: LiveTVTokens.Focus.shadowRadius, y: LiveTVTokens.Focus.shadowY)
+                        .padding(.leading, -leadingBleed)
+                        .padding(.trailing, -trailingBleed)
                 )
                 .scaleEffect(isFocused ? scale : 1, anchor: anchor)
                 .zIndex(isFocused ? 4 : 0)

@@ -60,10 +60,14 @@ enum LiveTVTokens {
 
     static func guideScroll(_ pace: ScrollPace) -> Animation {
         switch pace {
-        // The old curve's durations: a held direction moves focus about every
-        // 0.15 s, and the track has to keep pace with it.
-        case .normal: ease(0.3)
-        case .quick: ease(0.14)
+        // Long enough to glide rather than step. With a direction held, focus
+        // moves about every 0.15 s and each press retargets the spring with
+        // its speed, so the track runs smoothly behind the selector: a
+        // critically damped spring trails a steady pace by duration / π of
+        // it (0.24 s: about 135 pt at a half-hour cell per press), inside
+        // the 176 pt look-ahead kept past the programme in focus.
+        case .normal: ease(0.42)
+        case .quick: ease(0.24)
         case .layout: ease(sidebarDuration)
         }
     }
