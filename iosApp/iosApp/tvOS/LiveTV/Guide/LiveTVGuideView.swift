@@ -442,6 +442,7 @@ struct LiveTVGuideView: View {
         // Play/Pause: the preview tile's channel goes full screen, live.
         .onPlayPauseCommand { playPreviewFullScreen() }
         .onExitCommand {
+            LiveTVCrashRecorder.note("Back pressed")
             // Back from a programme goes straight up to the toolbar (Sports,
             // Search, the filter, the day, Settings), however far down the
             // guide is: walking Up row by row took ages. From the toolbar or

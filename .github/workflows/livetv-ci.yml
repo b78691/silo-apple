@@ -276,6 +276,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY='' \
             CODE_SIGN_ENTITLEMENTS='' \
+            DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \
             "OTHER_SWIFT_FLAGS=\$(inherited) ${{ matrix.swift_flags }}" \
             2>&1 | tee "$RESULTS_DIR/archive.log" | grep -E "error:|\*\* ARCHIVE" || true
           test -d "$RESULTS_DIR/SiloTV.xcarchive/Products/Applications/SiloTV.app"
@@ -308,6 +309,17 @@ jobs:
           path: ${{ env.RESULTS_DIR }}/SiloTV-LiveTV-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
+
+      # The symbols for this build: a crash report from the playback log
+      # (LiveTVCrashRecorder) names Silo's code by address; these turn the
+      # addresses into files and lines.
+      - name: Upload dSYMs
+        uses: actions/upload-artifact@v5
+        with:
+          name: SiloTV-LiveTV-dSYMs-${{ matrix.runner }}
+          path: ${{ env.RESULTS_DIR }}/SiloTV.xcarchive/dSYMs
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Upload archive log
         if: failure()

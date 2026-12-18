@@ -12,6 +12,9 @@ struct SiloApp: App {
 
     init() {
         #if os(tvOS)
+        // First: a crash from here on is written down for the Live TV
+        // playback log (LiveTVCrashRecorder).
+        LiveTVCrashRecorder.install()
         ExitSentinel.shared.appDidLaunch()
         // No-op unless launched with `-perfHitchLog`.
         TVFrameHitchMonitor.installIfRequested()

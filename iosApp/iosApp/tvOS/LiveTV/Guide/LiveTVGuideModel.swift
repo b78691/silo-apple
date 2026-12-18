@@ -89,6 +89,7 @@ final class LiveTVGuideModel {
 
     /// Back to the groups, with focus on the selected one.
     func showSidebar() {
+        LiveTVCrashRecorder.note("back to groups")
         sidebarHeldUntil = clock().addingTimeInterval(Self.sidebarHold)
         setMode(.sidebar)
         if let id = selectedCategoryID ?? categories.first?.id { requestFocus(.category(id)) }
@@ -199,6 +200,7 @@ final class LiveTVGuideModel {
         // A later selection may have replaced this one while it loaded.
         guard selectedCategoryID == category.id else { return }
         setChannels(loaded)
+        LiveTVCrashRecorder.note("group \(category.id): \(channels.count) channels")
         listRevision += 1
         resetRowState()
         listings = [:]
@@ -214,6 +216,7 @@ final class LiveTVGuideModel {
     /// The new rows' listings are read before anything on screen changes,
     /// so rows never flash empty and the focused cell survives.
     func reload() async {
+        LiveTVCrashRecorder.note("reload")
         let newCategories = withUnlocks(await source.categories())
         guard let current = selectedCategoryID.flatMap({ id in newCategories.first { $0.id == id && !$0.isLocked } })
         else {
@@ -405,6 +408,7 @@ final class LiveTVGuideModel {
         let next = min(max(requested, 0), 6)
         guard force || next != dayOffset else { return }
         dayOffset = next
+        LiveTVCrashRecorder.note("day \(next)")
         let base = LiveTVGuideLayout.origin(for: clock())
         anchor = base.addingTimeInterval(TimeInterval(next) * 86_400)
         layout = LiveTVGuideLayout(origin: next == 0 ? anchor.addingTimeInterval(-Self.pastSpan) : anchor)
@@ -428,6 +432,7 @@ final class LiveTVGuideModel {
     /// Moves focus into the grid, on the first row's current programme.
     /// Does nothing on an empty group (there would be nothing to focus).
     func enterGrid() {
+        LiveTVCrashRecorder.note("enter grid (\(channels.count) channels)")
         guard let first = channels.first else { return }
         sidebarHeldUntil = nil
         setMode(.grid)
@@ -475,6 +480,7 @@ final class LiveTVGuideModel {
 
     func focusMoved(to focus: LiveTVGuideFocus?) {
         guard let focus else { return }
+        LiveTVCrashRecorder.note("\(self.mode == .grid ? "grid" : "groups") focus \(Self.describe(focus))")
         let moved = clock()
         let quick = moved.timeIntervalSince(lastMove) < Self.quickMoveInterval
         lastMove = moved
@@ -811,6 +817,17 @@ final class LiveTVGuideModel {
         // Showing Favourites: the row goes (or comes) now, not at the next
         // reload.
         if selectedCategory?.kind == .favourites { Task { await reload() } }
+    }
+
+    /// A focus target for the crash report's trail.
+    nonisolated static func describe(_ focus: LiveTVGuideFocus) -> String {
+        switch focus {
+        case .cell(let id): "programme stream \(id.streamID) start \(Int(id.start.timeIntervalSince1970))"
+        case .channel(let streamID): "channel \(streamID)"
+        case .category(let id): "group \(id)"
+        case .toolbar(let name): "toolbar \(name)"
+        case .hero(let name): "hero \(name)"
+        }
     }
 
     func status(of programme: LiveTVProgramme) -> LiveTVGuideLayout.Status {

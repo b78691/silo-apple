@@ -89,6 +89,7 @@ final class LiveTVGuidePreview {
         if playingStreamID != nil { playingStreamID = nil }
         phaseWatch = nil
         if streaming {
+            LiveTVCrashRecorder.note("preview stop")
             streaming = false
             if let accountID = lease?.accountID { Self.lastClosed[accountID] = Date() }
             engine?.stop(resetDisplayCriteria: false)
@@ -119,6 +120,7 @@ final class LiveTVGuidePreview {
         guard let engine = makeEngine() else { return releaseLease() }
         engine.volume = 0
         streaming = true
+        LiveTVCrashRecorder.note("preview open stream \(channel.streamID)")
         let log = LiveTVPlaybackLog.shared
         log.beginCapture("preview")
         log.log("preview", "start #\(channel.number) \(channel.name) (stream \(channel.streamID)) "

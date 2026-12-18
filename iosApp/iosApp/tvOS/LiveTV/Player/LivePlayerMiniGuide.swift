@@ -45,6 +45,7 @@ struct LivePlayerMiniGuide: View {
                 }
                 .scrollClipDisabled()
                 .onAppear {
+                    LiveTVCrashRecorder.note("mini guide open (\(channels.count) channels)")
                     proxy.scrollTo(Self.key(model.channel), anchor: .center)
                     focus = Self.key(model.channel)
                 }

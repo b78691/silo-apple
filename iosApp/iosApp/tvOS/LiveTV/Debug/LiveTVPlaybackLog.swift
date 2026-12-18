@@ -145,7 +145,20 @@ final class LiveTVPlaybackLog: @unchecked Sendable {
         // The oldest file can start up to an hour before the 24 hours.
         let lines = body.split(separator: "\n", omittingEmptySubsequences: true)
             .filter { $0.prefix(cutoff.count) >= Substring(cutoff) }
-        return (header(now: now) + lines.map(String.init)).joined(separator: "\n") + "\n"
+        return (header(now: now) + crashSection() + lines.map(String.init)).joined(separator: "\n") + "\n"
+    }
+
+    /// The crashes `LiveTVCrashRecorder` kept, newest first, after the
+    /// header. Indented, so no line starts with a digit: the log's own lines
+    /// start with the year (the Playback log screen shows only those).
+    private func crashSection() -> [String] {
+        let reports = LiveTVCrashRecorder.reports()
+        guard !reports.isEmpty else { return ["No crashes recorded in the last 7 days.", ""] }
+        var lines = ["Crashes, newest first (\(reports.count)):"]
+        for report in reports {
+            lines += report.split(separator: "\n", omittingEmptySubsequences: false).map { "  " + $0 }
+        }
+        return lines + [""]
     }
 
     /// Bytes on disk now (Settings shows it).
@@ -164,6 +177,8 @@ final class LiveTVPlaybackLog: @unchecked Sendable {
             segmentFull = []
             for file in segmentFiles() { try? FileManager.default.removeItem(at: file) }
         }
+        // The app's own log (not a test's) clears the crash reports too.
+        if directory == Self.defaultDirectory() { LiveTVCrashRecorder.clear() }
     }
 
     /// Deletes what's older than 24 hours (Live TV opening calls this, so
