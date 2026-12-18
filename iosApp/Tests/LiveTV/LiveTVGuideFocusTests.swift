@@ -81,10 +81,13 @@ final class LiveTVGuideFocusTests: XCTestCase {
         // and a half on the owner's guide). Off-screen cells now start no
         // further left than the anchor every row and the ruler share.
         let lead = LiveTVEPGGrid.offscreenLead
-        let early = LiveTVGuideLayout.Cell(x: 0, width: 4_000, startsBeforeWindow: false)
+        // One that starts far off to the left and ends between the anchor
+        // and the screen's edge (one ending left of the anchor is never
+        // drawn: the row only draws what ends after scroll - 1,200).
+        let early = LiveTVGuideLayout.Cell(x: 0, width: 5_000, startsBeforeWindow: false)
         let drawn = LiveTVEPGGrid.onScreen(early, scroll: 6_000, trackWidth: 1_518)
         XCTAssertEqual(drawn.x, 6_000 - lead)
-        XCTAssertEqual(drawn.x + drawn.width, 4_000, accuracy: 0.5, "it still ends where it ends")
+        XCTAssertEqual(drawn.x + drawn.width, 5_000, accuracy: 0.5, "it still ends where it ends")
         let near = LiveTVGuideLayout.Cell(x: 5_500, width: 400, startsBeforeWindow: false)
         XCTAssertEqual(LiveTVEPGGrid.onScreen(near, scroll: 6_000, trackWidth: 1_518).x, 5_500)
     }

@@ -143,11 +143,15 @@ final class SportsHubTests: XCTestCase {
 
     func testFootballFirstThenNorthAmerica() {
         XCTAssertEqual(SportsLeague.allCases.map(\.espnPath), [
-            "soccer/eng.1", "soccer/uefa.champions", "soccer/esp.1", "soccer/ita.1", "soccer/ger.1", "soccer/fra.1",
-            "soccer/ned.1", "racing/f1", "mma/ufc", "basketball/nba", "football/nfl", "hockey/nhl", "basketball/mens-college-basketball",
+            "soccer/eng.1", "soccer/uefa.champions", "soccer/eng.2", "soccer/uefa.europa", "soccer/esp.1", "soccer/ita.1",
+            "soccer/ger.1", "soccer/fra.1", "soccer/ned.1", "soccer/por.1", "soccer/sco.1", "soccer/usa.1",
+            "racing/f1", "mma/ufc",
+            "basketball/nba", "basketball/wnba", "basketball/mens-college-basketball",
+            "football/nfl", "football/college-football", "hockey/nhl", "baseball/mlb",
         ])
         XCTAssertEqual(Array(SportsLeague.allCases.prefix(2)), [.premierLeague, .championsLeague])
-        XCTAssertEqual(SportsLeague.allCases.filter(\.isNorthAmerican), [.nba, .nfl, .nhl, .collegeBasketball])
+        XCTAssertEqual(SportsLeague.allCases.filter(\.isNorthAmerican),
+                       [.nba, .wnba, .collegeBasketball, .nfl, .collegeFootball, .nhl, .mlb])
     }
 
     func testNorthAmericanGamesReadAwayAtHome() {

@@ -9,7 +9,7 @@ import Foundation
 /// Leagues added after the first ones start hidden (`offByDefault`), so
 /// adding them didn't multiply the requests every hub makes.
 enum SportsLeague: String, CaseIterable, Codable, Sendable, Identifiable {
-    case premierLeague, championship, championsLeague, europaLeague
+    case premierLeague, championsLeague, championship, europaLeague
     case laLiga, serieA, bundesliga, ligue1, eredivisie, primeiraLiga, scottishPremiership, mls
     case formula1
     case ufc
