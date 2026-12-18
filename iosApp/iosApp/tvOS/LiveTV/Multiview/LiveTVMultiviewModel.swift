@@ -330,6 +330,9 @@ final class LiveTVMultiviewModel {
     private func start(_ tile: LiveTVMultiviewTile) {
         tile.loadTask?.cancel()
         tile.isPlaying = false
+        // A fresh start: an earlier failure (a connection taken, an error)
+        // no longer stands over a picture that now plays.
+        tile.failure = nil
         let channel = tile.channel
         if !isLogging {
             isLogging = true
@@ -352,8 +355,11 @@ final class LiveTVMultiviewModel {
                 max = known
             }
             guard !Task.isCancelled else { return }
+            // An unknown limit lets pictures in (`refusal`), so the budget
+            // mustn't read it as 1: each new tile on the account closed the
+            // one before. Up to Multiview's own capacity then.
             let lease = await LiveTVConnectionBudget.shared.acquire(
-                accountID: channel.accountID, streamID: channel.streamID, maxConnections: max
+                accountID: channel.accountID, streamID: channel.streamID, maxConnections: max ?? Self.capacity
             ) { [weak self, weak tile] lease in
                 guard let tile else { return }
                 await self?.evicted(tile, lease)
@@ -363,6 +369,13 @@ final class LiveTVMultiviewModel {
                 return
             }
             tile.lease = lease
+            // Taken by a newer stream before it was stored here (its `close`
+            // found nothing to stop): don't open over the account's limit.
+            guard await LiveTVConnectionBudget.shared.isOpen(lease) else {
+                self.evicted(tile, lease)
+                return
+            }
+            guard !Task.isCancelled, tile.channel == channel else { return }
             tile.engine.volume = tile.id == self.selectedID ? 1 : 0
             // The guide sync waits until this picture is up.
             await LiveTVSyncService.shared.streamStarting()

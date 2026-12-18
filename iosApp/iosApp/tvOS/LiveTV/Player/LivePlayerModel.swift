@@ -276,6 +276,7 @@ final class LivePlayerModel {
         bufferingSince = nil
         loadTask?.cancel()
         reconnectTask?.cancel()
+        reconnectWaiting = false
         watchdogTask?.cancel()
         engine?.stop(resetDisplayCriteria: false)
         releaseLease()
@@ -321,8 +322,12 @@ final class LivePlayerModel {
                     rewindFloor = nil
                 }
             case .catchUp(let p):
-                // While a failure shows, keep the position for Try again.
-                if hadPicture, phase != .starting { catchUpPosition = catchUpOffset + c.currentTime }
+                // Only while the engine has this replay: once it failed (or
+                // is reconnecting) the engine is stopped and its clock reads
+                // 0, and Try again started the programme from the top.
+                if hadPicture, phase == .playing || phase == .paused || phase == .buffering {
+                    catchUpPosition = catchUpOffset + c.currentTime
+                }
                 rewindFloor = p.start
             }
             samples.append(LiveTVStatsSample(bitrateMbps: engine.liveTelemetry?.instantBitrateMbps))
@@ -389,10 +394,22 @@ final class LivePlayerModel {
         return Date(timeIntervalSince1970: (wanted / 60).rounded(.down) * 60)
     }
 
-    private var cachedTimeZone: TimeZone?
+    /// Each account's server time zone, from its last status read. By
+    /// account: one zone for all let a replay on a second provider, whose
+    /// status read failed, ask the archive with the first provider's zone
+    /// (hours off, the wrong programme).
+    @ObservationIgnored private var serverTimeZones: [String: TimeZone] = [:]
     private func serverTimeZone() -> TimeZone {
-        cachedTimeZone ?? TimeZone(identifier: "UTC")!
+        serverTimeZones[channel.accountID] ?? TimeZone(identifier: "UTC")!
     }
+
+    /// A load is under way and not yet handed to the engine: the engine's
+    /// phases still arriving are the previous load's (see `loadCurrent`).
+    @ObservationIgnored private var ignoresEnginePhases = false
+    /// `recoverSource` is waiting out its backoff (2 s, 8 s, 30 s): the stuck
+    /// check leaves the stream alone meanwhile, or it reopened it after 20 s,
+    /// cancelling the backoff, and the next stall failed outright.
+    @ObservationIgnored private var reconnectWaiting = false
 
     /// How much has to be buffered again before a live channel that stalled
     /// plays on (AetherEngine's `liveRebufferResumeSeconds`).
@@ -480,11 +497,17 @@ final class LivePlayerModel {
         if !isReconnect { stuckReloads = 0 }
         loadTask?.cancel()
         reconnectTask?.cancel()
+        reconnectWaiting = false
         watchdogTask?.cancel()
         phase = .starting
         problem = nil
         isDiagnosing = false
         hadPicture = false
+        // Phases the old load published and still on their way to the main
+        // queue would be taken for this load's (an old error failing it, an
+        // old `.playing` cancelling its watchdog): none count until this
+        // load is handed to the engine.
+        ignoresEnginePhases = true
         let token = UUID()
         loadToken = token
         loadStartedAt = Date()
@@ -513,7 +536,7 @@ final class LivePlayerModel {
             // Replaced meanwhile (a fast zap): the newer load owns the engine.
             guard !Task.isCancelled else { return }
             if let status {
-                self.cachedTimeZone = status.serverTimeZone.flatMap(TimeZone.init(identifier:))
+                self.serverTimeZones[channel.accountID] = status.serverTimeZone.flatMap(TimeZone.init(identifier:))
             }
             self.plog("account: maxConnections=\(status.map { String(describing: $0.maxConnections) } ?? "unknown") "
                       + "serverTZ=\(status.map { String(describing: $0.serverTimeZone) } ?? "unknown")")
@@ -531,6 +554,13 @@ final class LivePlayerModel {
                 return
             }
             self.lease = lease
+            // Taken by a newer stream before it was stored here (its `close`
+            // then found nothing to stop): don't open over the limit.
+            guard await LiveTVConnectionBudget.shared.isOpen(lease) else {
+                self.evicted(lease, max: status?.maxConnections ?? 1)
+                return
+            }
+            guard !Task.isCancelled else { return }
             self.plog("connection slot granted after \(self.msSinceLoad()) ms")
             await LiveTVSyncService.shared.streamStarting()
             defer { Task { await LiveTVSyncService.shared.streamStartFinished() } }
@@ -539,6 +569,8 @@ final class LivePlayerModel {
             do {
                 let options = self.loadOptions()
                 self.plog("engine.load options: \(Self.describe(options))")
+                // From here the engine's phases are this load's.
+                self.ignoresEnginePhases = false
                 try await engine.load(url: url, options: options)
                 self.plog("engine.load returned after \(self.msSinceLoad()) ms")
                 self.startedAt = Date()
@@ -602,7 +634,8 @@ final class LivePlayerModel {
     /// a failure, explained on the player (the diagnosis tells the provider's
     /// side from the app's or the Apple TV's).
     private func checkStuckBuffering() {
-        guard case .live = mode, hadPicture, !isStopped, phase == .buffering || phase == .reconnecting else {
+        guard case .live = mode, hadPicture, !isStopped, !reconnectWaiting,
+              phase == .buffering || phase == .reconnecting else {
             bufferingSince = nil
             return
         }
@@ -700,9 +733,18 @@ final class LivePlayerModel {
     /// Another Live TV stream on the account (a Multiview tile) needed this
     /// one's connection: the stream closes and says why, rather than stay
     /// open past the account's limit.
+    ///
+    /// The load is finished with too: a `load` still running would otherwise
+    /// throw or error as the engine stops, reach `handleFailure` as this
+    /// load's failure, try the other format and take the connection back.
     private func evicted(_ evictedLease: LiveTVConnectionBudget.Lease, max: Int) {
         guard lease == evictedLease else { return }
         lease = nil
+        failedToken = loadToken
+        loadTask?.cancel()
+        reconnectTask?.cancel()
+        reconnectWaiting = false
+        watchdogTask?.cancel()
         plog("connection taken by another stream on the account (limit \(max))")
         show(LivePlaybackProblem(kind: .connectionLimit(max: max), isCatchUp: isCatchUp))
     }
@@ -889,6 +931,8 @@ final class LivePlayerModel {
         // Closed on purpose (paused too long, background): the engine going
         // idle is not a new load starting.
         if streamClosed { return }
+        // The previous load's phases, delivered after a new load began.
+        if ignoresEnginePhases { return }
         var isPlaying = false
         if case .playing = phase { isPlaying = true }
         if case .failed = self.phase, !isPlaying { return }
@@ -927,6 +971,12 @@ final class LivePlayerModel {
     /// Honours the Auto-reconnect setting; one recovery at a time, backing off
     /// 2 s, 8 s, 30 s, then gives up and says why.
     private func recoverSource() {
+        // Not for a stream closed on purpose (paused too long, the app in
+        // the background), a failure on screen or being looked into, or a
+        // new load's wait: a reset arriving then reopened the stream in the
+        // background and held a provider connection.
+        if streamClosed || isStopped || isDiagnosing || ignoresEnginePhases { return }
+        if case .failed = phase { return }
         guard let engine, settings.autoReconnect else {
             plog("engine asked for a new source; auto-reconnect is off")
             handleFailure(token: loadToken, engineMessage: nil)
@@ -944,9 +994,13 @@ final class LivePlayerModel {
         reconnects += 1
         phase = .reconnecting
         reconnectTask?.cancel()
+        reconnectWaiting = true
         reconnectTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
-            guard let self, !Task.isCancelled, !self.isStopped else { return }
+            guard let self, !Task.isCancelled else { return }
+            self.reconnectWaiting = false
+            // Closed (background, paused too long) or stopped meanwhile.
+            guard !self.isStopped, !self.streamClosed else { return }
             let recovered = engine.retryLiveSourceRecovery()
             self.plog(recovered ? "engine recovered the source itself" : "engine couldn't recover: reopening")
             if !recovered { self.loadCurrent(isReconnect: true) }

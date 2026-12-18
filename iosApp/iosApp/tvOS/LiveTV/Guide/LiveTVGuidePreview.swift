@@ -123,6 +123,9 @@ final class LiveTVGuidePreview {
             return
         }
         self.lease = lease
+        // Taken by a newer stream before it was stored here: don't open.
+        guard await LiveTVConnectionBudget.shared.isOpen(lease) else { return evicted(lease) }
+        guard isTarget(channel), !Task.isCancelled else { return releaseLease() }
         Self.active = self
         guard let engine = makeEngine() else { return releaseLease() }
         engine.volume = 0
@@ -192,6 +195,10 @@ final class LiveTVGuidePreview {
     private func evicted(_ evictedLease: LiveTVConnectionBudget.Lease) {
         guard lease == evictedLease else { return }
         lease = nil
+        // The provider keeps counting this connection for a while: the next
+        // preview waits the reopen gap (`stop` can't record it, the lease is
+        // already gone).
+        Self.lastClosed[evictedLease.accountID] = Date()
         LiveTVPlaybackLog.shared.log("preview", "closed: the account's connection was needed elsewhere")
         stop()
     }

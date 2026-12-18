@@ -156,6 +156,15 @@ actor LiveTVConnectionBudget {
         closers[lease] = nil
     }
 
+    /// Whether `lease` still holds its slot. A caller checks it once it has
+    /// stored the lease: a newer stream can take the slot in the moment
+    /// between `acquire` returning and the caller storing it, when the
+    /// caller's `close` finds nothing stored to stop, and the stream would
+    /// then open over the account's limit.
+    func isOpen(_ lease: Lease) -> Bool {
+        open[lease.accountID]?.contains(lease) == true
+    }
+
     /// Prewarming the next channel uses a second connection: only when the
     /// account allows more than one and one is free.
     func canPrewarm(accountID: String, maxConnections: Int?) -> Bool {

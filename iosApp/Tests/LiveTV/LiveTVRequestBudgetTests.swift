@@ -222,6 +222,23 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         XCTAssertTrue(prewarmDouble)
     }
 
+    /// A lease taken by a newer stream reads closed, so a caller that stores
+    /// it late doesn't open over the account's limit.
+    func testATakenLeaseReadsClosed() async {
+        let budget = LiveTVConnectionBudget()
+        let first = await budget.acquire(accountID: "a", streamID: 1, maxConnections: 1) { _ in }
+        let firstOpen = await budget.isOpen(first)
+        XCTAssertTrue(firstOpen)
+        let second = await budget.acquire(accountID: "a", streamID: 2, maxConnections: 1) { _ in }
+        let firstStillOpen = await budget.isOpen(first)
+        let secondOpen = await budget.isOpen(second)
+        XCTAssertFalse(firstStillOpen)
+        XCTAssertTrue(secondOpen)
+        await budget.release(second)
+        let afterRelease = await budget.isOpen(second)
+        XCTAssertFalse(afterRelease)
+    }
+
     func testRemovingAnAccountClearsItsSecrets() throws {
         let account = try world.addAccount()
         XCTAssertNotNil(world.accounts.credentials(for: account))
