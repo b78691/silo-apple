@@ -102,6 +102,11 @@ final class LiveTVGuidePreview {
         guard let url = LiveTVLiveStream.url(for: channel, settings: settings) else { return }
         let maxConnections = (try? await LiveTVStore.shared.status(for: channel.accountID))?.maxConnections
         guard isTarget(channel), !Task.isCancelled else { return }
+        // One load at a time on the engine: a stream stopped while it was
+        // still opening finishes unwinding before the next one opens on the
+        // same engine.
+        if let previous = currentLoad { await previous.value }
+        guard isTarget(channel), !Task.isCancelled else { return }
         let lease = await LiveTVConnectionBudget.shared.acquire(
             accountID: channel.accountID, streamID: channel.streamID, maxConnections: maxConnections
         ) { _ in }
@@ -129,16 +134,25 @@ final class LiveTVGuidePreview {
                 default: break
                 }
             }
-        do {
-            try await engine.load(url: url, options: Self.options(userAgent: settings.userAgent))
-        } catch is CancellationError {
-        } catch {
-            // The tile keeps its artwork; the channel itself may still play.
-            Self.logger.info("Preview did not start: \(String(describing: error), privacy: .public)")
-            log.log("preview", "load threw: \(String(describing: error)) errorInfo=\(String(describing: engine.errorInfo))")
-            if isTarget(channel) { stop() }
+        let options = Self.options(userAgent: settings.userAgent)
+        let load = Task { @MainActor [weak self] in
+            do {
+                try await engine.load(url: url, options: options)
+            } catch is CancellationError {
+            } catch {
+                // The tile keeps its artwork; the channel itself may still play.
+                Self.logger.info("Preview did not start: \(String(describing: error), privacy: .public)")
+                log.log("preview", "load threw: \(String(describing: error)) errorInfo=\(String(describing: engine.errorInfo))")
+                if let self, self.isTarget(channel) { self.stop() }
+            }
         }
+        currentLoad = load
+        await withTaskCancellationHandler { await load.value } onCancel: { load.cancel() }
+        if currentLoad == load { currentLoad = nil }
     }
+
+    /// The engine's load in progress, if any (see `start`).
+    @ObservationIgnored private var currentLoad: Task<Void, Never>?
 
     /// Live, muted, and never a display switch: the app owns the criteria
     /// and writes none, Match Content reads off (HDR is tone-mapped), and

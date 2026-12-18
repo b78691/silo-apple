@@ -230,8 +230,7 @@ struct LiveTVGuideRow: View, Equatable {
         return Button {
             // Letting go of a held Select opens the channel's card, not the groups.
             guard !LiveTVSelectHoldCatcher.justHeld() else { return }
-            model.mode = .sidebar
-            if let id = model.selectedCategoryID { model.requestFocus(.category(id)) }
+            model.showSidebar()
         } label: {
             HStack(spacing: 12) {
                 Text(verbatim: "\(channel.number)")

@@ -99,7 +99,11 @@ struct LiveTVGuideView: View {
                 if wait == 0 { await Task.yield() } else { try? await Task.sleep(nanoseconds: wait * 1_000_000) }
                 guard !Task.isCancelled, !live.topMenu else { return }
                 if let focus, Self.sameKind(focus, target) { return }
-                if let current = focus, isSwitchedOff(current) {
+                // Only a disabled item is let go of first. A programme cell
+                // never is (it stays focusable behind the groups): letting go
+                // of one handed focus back to the engine, which put it on
+                // another programme.
+                if let current = focus, isDisabled(current) {
                     focus = nil
                     await Task.yield()
                     guard !Task.isCancelled else { return }
@@ -120,6 +124,13 @@ struct LiveTVGuideView: View {
         }
     }
 
+    /// An item switched off with `.disabled` in the current mode: the ‹ group
+    /// button and the channel column outside the grid, a group in the grid.
+    private func isDisabled(_ item: LiveTVGuideFocus) -> Bool {
+        if case .cell = item { return false }
+        return isSwitchedOff(item)
+    }
+
     nonisolated static func sameKind(_ a: LiveTVGuideFocus, _ b: LiveTVGuideFocus) -> Bool {
         switch (a, b) {
         case (.category, .category), (.channel, .channel), (.cell, .cell), (.toolbar, .toolbar), (.hero, .hero): return true
@@ -128,8 +139,12 @@ struct LiveTVGuideView: View {
     }
 
     /// Back, or the ‹ group button: the groups list, on the selected group.
+    ///
+    /// The model holds the groups up while focus gets there
+    /// (`LiveTVGuideModel.showSidebar`): focus dropped on a programme on the
+    /// way used to switch the grid straight back on, and Back stayed stuck.
     private func showGroups() {
-        model.mode = .sidebar
+        model.showSidebar()
         guard let id = model.selectedCategoryID ?? model.categories.first?.id else { return }
         moveFocus(to: .category(id))
     }

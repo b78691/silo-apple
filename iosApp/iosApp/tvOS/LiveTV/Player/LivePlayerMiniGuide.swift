@@ -11,15 +11,21 @@ struct LivePlayerMiniGuide: View {
     var onPick: (LiveTVChannel) -> Void
     var onClose: () -> Void
 
-    @FocusState private var focus: Int?
+    @FocusState private var focus: String?
     /// What's on now, by "account#guideKey" (read once as the panel opens).
     @State private var onNow: [String: LiveTVProgramme] = [:]
 
     static let width: CGFloat = 660
     static let rowHeight: CGFloat = 88
 
+    /// A row's id: two accounts can both have a stream 1234.
+    static func key(_ channel: LiveTVChannel) -> String { "\(channel.accountID)#\(channel.streamID)" }
+
     private var channels: [LiveTVChannel] {
-        model.lineup.isEmpty ? [model.channel] : model.lineup
+        // Each channel once, by account and stream: a lazy stack with two
+        // rows of the same id can crash while it scrolls quickly.
+        var seen = Set<String>()
+        return (model.lineup.isEmpty ? [model.channel] : model.lineup).filter { seen.insert(Self.key($0)).inserted }
     }
 
     var body: some View {
@@ -31,16 +37,16 @@ struct LivePlayerMiniGuide: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 6) {
-                        ForEach(channels) { channel in
-                            row(channel).id(channel.streamID)
+                        ForEach(channels, id: \.miniGuideID) { channel in
+                            row(channel).id(Self.key(channel))
                         }
                     }
                     .padding(.vertical, 12)
                 }
                 .scrollClipDisabled()
                 .onAppear {
-                    proxy.scrollTo(model.channel.streamID, anchor: .center)
-                    focus = model.channel.streamID
+                    proxy.scrollTo(Self.key(model.channel), anchor: .center)
+                    focus = Self.key(model.channel)
                 }
             }
         }
@@ -114,7 +120,7 @@ struct LivePlayerMiniGuide: View {
             .frame(height: Self.rowHeight)
         }
         .buttonStyle(LiveTVSettingsRowStyle(radius: 16, scale: 1.02, selected: isPlaying, themed: false))
-        .focused($focus, equals: channel.streamID)
+        .focused($focus, equals: Self.key(channel))
         .accessibilityLabel(Text(verbatim: [LiveTVChannelStyle.displayName(channel.name), programme?.title]
             .compactMap { $0 }.joined(separator: ", ")))
     }
@@ -137,5 +143,9 @@ struct LivePlayerMiniGuide: View {
         guard !Task.isCancelled else { return }
         onNow = found
     }
+}
+
+private extension LiveTVChannel {
+    var miniGuideID: String { LivePlayerMiniGuide.key(self) }
 }
 #endif

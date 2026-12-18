@@ -92,6 +92,37 @@ final class LiveTVGuideTimelineTests: XCTestCase {
                        accuracy: 0.5)
     }
 
+    /// Back from the grid: focus passing over a programme on its way to the
+    /// groups doesn't put the guide back in grid mode (Back was stuck).
+    @MainActor
+    func testBackToTheGroupsSurvivesFocusPassingOverAProgramme() async {
+        var now = self.now
+        let source = ListSource(now: now)
+        let model = LiveTVGuideModel(source: source, clock: { now })
+        await model.load()
+        let b = source.channels[1]
+        let cell = LiveTVGuideCellID(streamID: b.streamID, start: source.base.addingTimeInterval(-90 * 60))
+        model.focusMoved(to: .cell(cell))
+        XCTAssertEqual(model.mode, .grid)
+
+        model.showSidebar()
+        XCTAssertEqual(model.mode, .sidebar)
+        if case .category = model.focusRequest?.target {} else { XCTFail("focus is asked onto the groups") }
+        model.focusMoved(to: .cell(cell))
+        XCTAssertEqual(model.mode, .sidebar, "the focus engine dropping focus on a programme used to bring the grid back")
+
+        // Once focus is on the groups, Right into a programme enters the grid.
+        model.focusMoved(to: .category(model.selectedCategoryID ?? ""))
+        model.focusMoved(to: .cell(cell))
+        XCTAssertEqual(model.mode, .grid)
+
+        // And if focus never reaches the groups, the hold runs out.
+        model.showSidebar()
+        now = now.addingTimeInterval(LiveTVGuideModel.sidebarHold + 0.1)
+        model.focusMoved(to: .cell(cell))
+        XCTAssertEqual(model.mode, .grid)
+    }
+
     @MainActor
     func testTodayOpensOnNowWithTwoDaysToTheLeft() async {
         let now = self.now

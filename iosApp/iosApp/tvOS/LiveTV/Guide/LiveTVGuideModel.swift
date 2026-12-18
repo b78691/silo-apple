@@ -76,6 +76,31 @@ final class LiveTVGuideModel {
     @ObservationIgnored private var pendingSelection: Task<Void, Never>?
 
     var mode: Mode = .sidebar
+    /// Until when the groups keep focus while they come back (Back, the
+    /// ‹ group button, Left from the channel column). The programme cells
+    /// stay focusable behind the groups (Right enters the grid), and as the
+    /// ‹ group button switched off, the focus engine could drop focus on one
+    /// of them for a moment: that put the guide straight back in grid mode,
+    /// the groups switched off again, and Back never left the grid.
+    @ObservationIgnored private var sidebarHeldUntil: Date?
+    /// The longest `sidebarHeldUntil` lasts: focus lands on the group within
+    /// a few frames, which lets go of it sooner.
+    nonisolated static let sidebarHold: TimeInterval = 1.5
+
+    /// Back to the groups, with focus on the selected one.
+    func showSidebar() {
+        sidebarHeldUntil = clock().addingTimeInterval(Self.sidebarHold)
+        setMode(.sidebar)
+        if let id = selectedCategoryID ?? categories.first?.id { requestFocus(.category(id)) }
+    }
+
+    /// Writes `mode` only when it changes: every view reading it redraws on
+    /// a write, and focus moves (dozens a second with a direction held)
+    /// wrote it on every move.
+    private func setMode(_ new: Mode) {
+        if mode != new { mode = new }
+    }
+
     /// The programme the hero describes, set as focus moves over cells.
     private(set) var heroChannel: LiveTVChannel? {
         didSet {
@@ -226,9 +251,15 @@ final class LiveTVGuideModel {
         await refreshNotice()
     }
 
+    /// Each channel once: the rows are a lazy stack keyed by stream id, and
+    /// a stream listed twice (one of your groups, a provider listing it
+    /// twice) gave two rows the same id, which a lazy stack can crash on
+    /// while it scrolls quickly.
     private func setChannels(_ list: [LiveTVChannel]) {
-        channels = list
-        channelIndex = Dictionary(list.enumerated().map { ($1.streamID, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<Int>()
+        let unique = list.filter { seen.insert($0.streamID).inserted }
+        channels = unique
+        channelIndex = Dictionary(unique.enumerated().map { ($1.streamID, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Drops the listings of the rows loaded longest ago once more than
@@ -398,7 +429,8 @@ final class LiveTVGuideModel {
     /// Does nothing on an empty group (there would be nothing to focus).
     func enterGrid() {
         guard let first = channels.first else { return }
-        mode = .grid
+        sidebarHeldUntil = nil
+        setMode(.grid)
         requestFocus(.cell(entryCell(on: first)))
     }
 
@@ -420,7 +452,8 @@ final class LiveTVGuideModel {
         guard let index = channelIndex[channel.streamID], channels.indices.contains(index) else { return }
         let row = channels[index]
         await loadRows([row])
-        mode = .grid
+        sidebarHeldUntil = nil
+        setMode(.grid)
         scrollX = homeScrollX
         heroChannel = row
         heroProgramme = liveProgramme(on: row)
@@ -447,7 +480,12 @@ final class LiveTVGuideModel {
         lastMove = moved
         switch focus {
         case .cell(let id):
-            mode = .grid
+            // The groups are coming back (see `sidebarHeldUntil`): a
+            // programme focus passes through on the way doesn't bring the
+            // grid back.
+            if mode == .sidebar, let until = sidebarHeldUntil, moved < until { return }
+            sidebarHeldUntil = nil
+            setMode(.grid)
             guard let index = channelIndex[id.streamID], channels.indices.contains(index) else { return }
             let channel = channels[index]
             // Up/Down onto a programme already in view leaves the track where
@@ -490,10 +528,10 @@ final class LiveTVGuideModel {
                 }
             }
             // Left from the first column: the sidebar comes back.
-            mode = .sidebar
-            if let id = selectedCategoryID { requestFocus(.category(id)) }
+            showSidebar()
         case .category(let id):
-            mode = .sidebar
+            sidebarHeldUntil = nil
+            setMode(.sidebar)
             // Browsing categories previews them in the guide behind (local
             // reads only), after a short pause so fast scrolling stays light.
             if id != selectedCategoryID, let category = categories.first(where: { $0.id == id }), !category.isLocked {
