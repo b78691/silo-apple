@@ -19,8 +19,8 @@ import Synchronization
 /// The crash handler runs in a broken process, so it only writes to a file
 /// opened beforehand, from buffers set aside beforehand: no allocation, no
 /// locks of its own. It then hands the crash on as before (the system's own
-/// crash report still happens). The main thread gets a stack of its own for
-/// the handler while armed, so a stack overflow is caught too.
+/// crash report still happens). A stack overflow isn't written down: the
+/// handler would need a stack of its own, and tvOS has no `sigaltstack`.
 ///
 /// Kept on this Apple TV only, in Caches: the last five crashes of the last
 /// seven days. The stack names Silo's code by address; the images list
@@ -38,7 +38,6 @@ enum LiveTVCrashRecorder {
     static let slotSize = 200
     private static let maxFrames = 128
     private static let maxCrashInfo = 96
-    private static let altStackSize = 64 * 1024
 
     // Set up by `prepare`, then only read by the crash handler.
     nonisolated(unsafe) private static var fd: Int32 = -1
@@ -46,8 +45,6 @@ enum LiveTVCrashRecorder {
     nonisolated(unsafe) private static var frames: UnsafeMutablePointer<UnsafeMutableRawPointer?>?
     nonisolated(unsafe) private static var scratch: UnsafeMutablePointer<UInt8>?
     nonisolated(unsafe) private static var previous: UnsafeMutablePointer<sigaction>?
-    nonisolated(unsafe) private static var altStack: UnsafeMutableRawPointer?
-    nonisolated(unsafe) private static var previousAltStack = stack_t()
     /// Each loaded library's `__crash_info` (where Swift and the system
     /// leave the message for a crash report).
     nonisolated(unsafe) private static var crashInfo: UnsafeMutablePointer<UnsafeRawPointer?>?
@@ -78,16 +75,10 @@ enum LiveTVCrashRecorder {
         prepare()
         guard fd >= 0, !armed else { return }
         armed = true
-        // The handler's own stack, so a stack overflow on the main thread
-        // (endless view recursion) can still be written down.
-        if let altStack {
-            var alt = stack_t(ss_sp: altStack, ss_size: altStackSize, ss_flags: 0)
-            sigaltstack(&alt, &previousAltStack)
-        }
         for sig in signals {
             var action = sigaction()
             action.__sigaction_u.__sa_sigaction = liveTVCrashSignal
-            action.sa_flags = SA_SIGINFO | SA_ONSTACK
+            action.sa_flags = SA_SIGINFO
             sigemptyset(&action.sa_mask)
             sigaction(sig, &action, previous.map { $0 + Int(sig) })
         }
@@ -109,9 +100,6 @@ enum LiveTVCrashRecorder {
         }
         NSSetUncaughtExceptionHandler(previousExceptionHandler)
         previousExceptionHandler = nil
-        var old = previousAltStack
-        if old.ss_sp == nil { old.ss_flags = SS_DISABLE }
-        sigaltstack(&old, nil)
     }
 
     /// Once, when Live TV first opens: keeps a crash the last run left and
@@ -142,7 +130,6 @@ enum LiveTVCrashRecorder {
         trail?.initialize(repeating: 0, count: trailSize * slotSize)
         previous = .allocate(capacity: 32)
         previous?.initialize(repeating: sigaction(), count: 32)
-        altStack = .allocate(byteCount: altStackSize, alignment: 16)
         crashInfo = .allocate(capacity: maxCrashInfo)
         header = strdup(makeHeader())
         findCrashInfo()
