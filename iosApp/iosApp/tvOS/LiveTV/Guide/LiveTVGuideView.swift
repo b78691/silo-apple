@@ -877,7 +877,7 @@ struct LiveTVGuideView: View {
 
     // MARK: Version
 
-    /// The Live TV version this build is ("2.5", as on its GitHub release),
+    /// The Live TV version this build is ("2.6.1", as on its GitHub release),
     /// stamped in Info.plist by the release build. Any other build says
     /// "dev" (and its commit, when CI built it).
     nonisolated static let liveTVVersion: String = {

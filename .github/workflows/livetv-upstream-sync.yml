@@ -35,10 +35,10 @@ on:
         type: boolean
         default: false
       bump:
-        description: "Version bump: minor for normal releases, major for a big feature"
+        description: "Version bump (semver): patch for a very small update, minor for normal releases, major for a big feature"
         type: choice
         default: minor
-        options: [minor, major]
+        options: [patch, minor, major]
       highlights:
         description: "Optional few words for the release title, e.g. audio pill, AetherEngine update"
         type: string
@@ -177,13 +177,15 @@ jobs:
 
       # Picked before the build so the app can show it (bottom corner of
       # the Live TV tab); the release then uses the same number.
-      #   tag    livetv-M.m                     Live TV version, major.minor
-      #   title  Live TV M.m · Silo X.Y.Z (B)   upstream's newest build included
-      # Every release bumps the minor number (nightly ones always do). A
-      # manual run with bump=major starts the next major (3.4 -> 4.0) for a
-      # big feature. The date-named releases before this scheme were
+      #   tag    livetv-M.m.p                     Live TV version, semver major.minor.patch
+      #   title  Live TV M.m.p · Silo X.Y.Z (B)   upstream's newest build included
+      # Nightly releases bump the minor number (2.6.1 -> 2.7.0). A manual run
+      # with bump=patch takes the next patch for a very small update
+      # (2.6.0 -> 2.6.1), and bump=major starts the next major (3.4.2 -> 4.0.0)
+      # for a big feature. The older two-part tags (livetv-2.5, livetv-2.6)
+      # count as M.m.0. The date-named releases before this scheme were
       # renumbered 1.0 to 2.4 (titles only, their tags stay), so with no
-      # livetv-M.m tag yet it starts from 2.4.
+      # numbered tag at all it starts from 2.4.0.
       - name: Pick the Live TV version
         id: version
         if: steps.merge.outputs.changed == 'true'
@@ -192,10 +194,17 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --tags --quiet origin || true
-          last=$(git tag -l 'livetv-*' | sed -n 's/^livetv-\([0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' | sort -V | tail -1)
-          last=${last:-2.4}
-          major=${last%.*}; minor=${last#*.}
-          if [ "$BUMP" = "major" ]; then version="$(( major + 1 )).0"; else version="$major.$(( minor + 1 ))"; fi
+          # Two-part tags from before semver (livetv-2.6) read as M.m.0.
+          last=$(git tag -l 'livetv-*' \
+            | sed -nE 's/^livetv-([0-9]+\.[0-9]+)$/\1.0/p; s/^livetv-([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' \
+            | sort -V | tail -1)
+          last=${last:-2.4.0}
+          IFS=. read -r major minor patch <<< "$last"
+          case "$BUMP" in
+            major) version="$(( major + 1 )).0.0" ;;
+            patch) version="$major.$minor.$(( patch + 1 ))" ;;
+            *)     version="$major.$(( minor + 1 )).0" ;;
+          esac
           echo "Live TV $version (after $last)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -266,7 +275,7 @@ jobs:
           git fetch --tags --quiet origin || true
           git fetch --quiet https://github.com/Silo-Server/silo-apple.git '+refs/tags/v*:refs/tags/v*' || true
           n="$VERSION"
-          [[ "$n" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "::error::No Live TV version from the sync job ($n)"; exit 1; }
+          [[ "$n" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::No Live TV version from the sync job ($n)"; exit 1; }
           tag="livetv-$n"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             echo "::error::$tag already exists (a run released it meanwhile?). Run again to take the next number."; exit 1

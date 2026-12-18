@@ -15,7 +15,7 @@ on:
         default: livetv
         options: [livetv, all]
       livetv_version:
-        description: Live TV version to stamp in the app for a release built by hand (e.g. 2.5); empty for a dev build
+        description: Live TV version to stamp in the app for a release built by hand (e.g. 2.6.1); empty for a dev build
         type: string
         default: ""
   # The nightly upstream sync (livetv-upstream-sync.yml) builds and tests the
@@ -31,7 +31,7 @@ on:
         type: boolean
         default: false
       livetv_version:
-        description: Live TV version shown in the app (the release's, e.g. 2.5); empty for a dev build
+        description: Live TV version shown in the app (the release's, e.g. 2.6.1); empty for a dev build
         type: string
         default: ""
 
