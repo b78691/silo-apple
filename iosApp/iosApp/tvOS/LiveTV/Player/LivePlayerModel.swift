@@ -170,6 +170,22 @@ final class LivePlayerModel {
     /// Seconds behind real time, live or catch-up.
     var secondsBehindNow: TimeInterval { max(now.timeIntervalSince(playheadTime), 0) }
 
+    /// The playing channel's playlist (account) name, shown beside the
+    /// stream pills so a viewer with several providers knows which one is
+    /// playing. Nil with a single account (nothing to tell apart).
+    var providerName: String? {
+        Self.providerName(accountID: channel.accountID, accounts: LiveTVAccountStore.shared.accounts)
+    }
+
+    nonisolated static func providerName(accountID: String, accounts: [LiveTVAccount]) -> String? {
+        guard accounts.count > 1,
+              let name = accounts.first(where: { $0.id == accountID })?.name
+                  .trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty
+        else { return nil }
+        return name
+    }
+
 
     // MARK: Lifecycle
 

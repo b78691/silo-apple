@@ -67,6 +67,8 @@ struct LiveStreamBadges: Equatable {
 /// The row of pills: monochrome frosted glass, one per fact.
 struct LiveStreamBadgeRow: View {
     let badges: LiveStreamBadges
+    /// The playlist (provider account) playing, when there is more than one.
+    var provider: String? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -94,6 +96,19 @@ struct LiveStreamBadgeRow: View {
                     }
                 }
             }
+            if let provider {
+                LiveStreamPill {
+                    HStack(spacing: 7) {
+                        Image(systemName: "antenna.radiowaves.left.and.right")
+                            .font(.liveTV(15, .semibold))
+                            .opacity(0.8)
+                        Text(verbatim: provider)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .frame(maxWidth: 420)
+                }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityText))
@@ -110,6 +125,7 @@ struct LiveStreamBadgeRow: View {
         case .surround71: parts.append("7.1 surround audio")
         case nil: break
         }
+        if let provider { parts.append("Playlist \(provider)") }
         return parts.joined(separator: ", ")
     }
 }

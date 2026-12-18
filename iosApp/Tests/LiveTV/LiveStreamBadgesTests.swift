@@ -64,5 +64,18 @@ final class LiveStreamBadgesTests: XCTestCase {
     func testNothingKnownYetIsEmpty() {
         XCTAssertTrue(LiveStreamBadges(width: 0, height: 0, format: .sdr, frameRate: nil).isEmpty)
     }
+
+    func testProviderPillOnlyWithMoreThanOnePlaylist() {
+        func account(_ id: String, _ name: String) -> LiveTVAccount {
+            LiveTVAccount(id: id, name: name, server: "http://example.test", username: "u", createdAt: Date())
+        }
+        let home = account("a", "Home Provider")
+        let backup = account("b", "  Backup  ")
+        XCTAssertNil(LivePlayerModel.providerName(accountID: "a", accounts: [home]))
+        XCTAssertEqual(LivePlayerModel.providerName(accountID: "a", accounts: [home, backup]), "Home Provider")
+        XCTAssertEqual(LivePlayerModel.providerName(accountID: "b", accounts: [home, backup]), "Backup")
+        XCTAssertNil(LivePlayerModel.providerName(accountID: "missing", accounts: [home, backup]))
+        XCTAssertNil(LivePlayerModel.providerName(accountID: "a", accounts: [account("a", " "), backup]))
+    }
 }
 #endif

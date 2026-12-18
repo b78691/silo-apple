@@ -743,9 +743,10 @@ struct LivePlayerView: View {
                 }
             }
 
-            // Resolution, HDR, frame rate. The row keeps its height while the
-            // stream is still being read, so the scrubber doesn't jump.
-            LiveStreamBadgeRow(badges: model.streamBadges)
+            // Resolution, HDR, frame rate, audio, and the playlist (with more
+            // than one). The row keeps its height while the stream is still
+            // being read, so the scrubber doesn't jump.
+            LiveStreamBadgeRow(badges: model.streamBadges, provider: model.providerName)
                 .frame(height: 38, alignment: .leading)
                 .padding(.top, 18)
                 .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: model.streamBadges)
