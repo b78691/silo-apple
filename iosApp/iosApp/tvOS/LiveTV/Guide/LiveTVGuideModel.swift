@@ -90,9 +90,18 @@ final class LiveTVGuideModel {
     /// Back to the groups, with focus on the selected one.
     func showSidebar() {
         LiveTVCrashRecorder.note("back to groups")
-        sidebarHeldUntil = clock().addingTimeInterval(Self.sidebarHold)
         setMode(.sidebar)
-        if let id = selectedCategoryID ?? categories.first?.id { requestFocus(.category(id)) }
+        // No group to go to: nothing to hold the groups up for.
+        guard let id = selectedCategoryID ?? categories.first?.id else { return }
+        sidebarHeldUntil = clock().addingTimeInterval(Self.sidebarHold)
+        requestFocus(.category(id))
+    }
+
+    /// The view gave up moving focus onto the groups: the hold ends now
+    /// rather than leaving programme focus ignored for the rest of it (the
+    /// view then reports where focus is, so a programme brings the grid back).
+    func endSidebarHold() {
+        sidebarHeldUntil = nil
     }
 
     /// Writes `mode` only when it changes: every view reading it redraws on
@@ -207,7 +216,7 @@ final class LiveTVGuideModel {
         requestedKeys = []
         loadOrder = []
         scrollX = homeScrollX
-        await loadRows(Array(loaded.prefix(12)))
+        await loadRows(Array(channels.prefix(12)))
         updateHeroToFirstLive()
     }
 
@@ -225,7 +234,9 @@ final class LiveTVGuideModel {
             return
         }
         let origin = layout.origin
-        let loaded = await filtered(await source.channels(in: current))
+        // Each channel once (as `setChannels` keeps them), so the first 12 are 12 rows.
+        var unique = Set<Int>()
+        let loaded = await filtered(await source.channels(in: current)).filter { unique.insert($0.streamID).inserted }
         var seen = Set<String>()
         let rows = loaded.enumerated().filter { index, channel in
             (index < 12 || requestedKeys.contains(channel.guideKey)) && seen.insert(channel.guideKey).inserted
@@ -480,7 +491,7 @@ final class LiveTVGuideModel {
 
     func focusMoved(to focus: LiveTVGuideFocus?) {
         guard let focus else { return }
-        LiveTVCrashRecorder.note("\(self.mode == .grid ? "grid" : "groups") focus \(Self.describe(focus))")
+        noteFocus(focus)
         let moved = clock()
         let quick = moved.timeIntervalSince(lastMove) < Self.quickMoveInterval
         lastMove = moved
@@ -817,6 +828,36 @@ final class LiveTVGuideModel {
         // Showing Favourites: the row goes (or comes) now, not at the next
         // reload.
         if selectedCategory?.kind == .favourites { Task { await reload() } }
+    }
+
+    @ObservationIgnored private var lastFocusNote = Date.distantPast
+    @ObservationIgnored private var lastFocusNoteKind = ""
+    @ObservationIgnored private var skippedFocusNotes = 0
+
+    /// The crash report's trail, kept off the scrolling path: a held
+    /// direction moves focus dozens of times a second, so moves of the same
+    /// kind within a quarter second are only counted, and the next note says
+    /// how many there were.
+    private func noteFocus(_ focus: LiveTVGuideFocus) {
+        let now = Date()
+        let kind: String
+        switch focus {
+        case .cell: kind = "cell"
+        case .channel: kind = "channel"
+        case .category: kind = "category"
+        case .toolbar: kind = "toolbar"
+        case .hero: kind = "hero"
+        }
+        if kind == lastFocusNoteKind, now.timeIntervalSince(lastFocusNote) < 0.25 {
+            skippedFocusNotes += 1
+            return
+        }
+        let skipped = skippedFocusNotes
+        skippedFocusNotes = 0
+        lastFocusNote = now
+        lastFocusNoteKind = kind
+        LiveTVCrashRecorder.note("\(mode == .grid ? "grid" : "groups") focus \(Self.describe(focus))"
+                                 + (skipped > 0 ? " (after \(skipped) quick moves)" : ""))
     }
 
     /// A focus target for the crash report's trail.

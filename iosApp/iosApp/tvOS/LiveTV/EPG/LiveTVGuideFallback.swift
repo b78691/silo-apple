@@ -121,29 +121,39 @@ actor LiveTVConnectionBudget {
         let streamID: Int
     }
 
+    typealias Closer = @Sendable (Lease) async -> Void
+
     private var open: [String: [Lease]] = [:]
+    /// How each open lease's stream is closed when a newer one needs its slot.
+    private var closers: [Lease: Closer] = [:]
     private(set) var opened = 0
 
     func activeCount(accountID: String) -> Int { open[accountID]?.count ?? 0 }
 
-    /// Reserves a connection. When the account is at its limit, the oldest
-    /// lease is handed to `close` and awaited before the new one is granted.
+    /// Reserves a connection. `close` is how this lease's own stream is
+    /// stopped if a later lease needs its slot: when the account is at its
+    /// limit, the oldest lease's `close` runs (and is awaited) before the
+    /// new one is granted. (Every caller used to pass a `close` that did
+    /// nothing, so the old stream stayed open past the account's limit.)
     func acquire(
-        accountID: String, streamID: Int, maxConnections: Int?, close: @Sendable (Lease) async -> Void
+        accountID: String, streamID: Int, maxConnections: Int?, close: @escaping Closer
     ) async -> Lease {
         let limit = max(maxConnections ?? 1, 1)
         while (open[accountID]?.count ?? 0) >= limit, let oldest = open[accountID]?.first {
             open[accountID]?.removeFirst()
-            await close(oldest)
+            let closer = closers.removeValue(forKey: oldest)
+            await closer?(oldest)
         }
         let lease = Lease(accountID: accountID, streamID: streamID)
         open[accountID, default: []].append(lease)
+        closers[lease] = close
         opened += 1
         return lease
     }
 
     func release(_ lease: Lease) {
         open[lease.accountID]?.removeAll { $0 == lease }
+        closers[lease] = nil
     }
 
     /// Prewarming the next channel uses a second connection: only when the

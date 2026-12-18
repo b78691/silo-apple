@@ -354,7 +354,10 @@ final class LiveTVMultiviewModel {
             guard !Task.isCancelled else { return }
             let lease = await LiveTVConnectionBudget.shared.acquire(
                 accountID: channel.accountID, streamID: channel.streamID, maxConnections: max
-            ) { _ in }
+            ) { [weak self, weak tile] lease in
+                guard let tile else { return }
+                await self?.evicted(tile, lease)
+            }
             guard !Task.isCancelled, tile.channel == channel else {
                 await LiveTVConnectionBudget.shared.release(lease)
                 return
@@ -378,6 +381,16 @@ final class LiveTVMultiviewModel {
                 tile.failure = LiveTVText.string("livetv.player.failed", "This channel can't be played right now.")
             }
         }
+    }
+
+    /// Another stream on the account needed this tile's connection: its
+    /// picture stops and says why, rather than stay open past the limit.
+    private func evicted(_ tile: LiveTVMultiviewTile, _ lease: LiveTVConnectionBudget.Lease) {
+        guard tile.lease == lease else { return }
+        tile.lease = nil
+        close(tile)
+        tile.failure = LiveTVText.string("livetv.multiview.connectionTaken",
+                                         "Another channel needed this account's connection.")
     }
 
     private func close(_ tile: LiveTVMultiviewTile) {

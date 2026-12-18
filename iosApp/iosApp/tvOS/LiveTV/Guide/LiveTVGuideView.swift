@@ -110,6 +110,16 @@ struct LiveTVGuideView: View {
                 }
                 focus = target
             }
+            // Out of tries without landing on the groups: let go of their
+            // hold, and if focus sits on a programme, the grid comes back
+            // (otherwise the groups stayed up with focus on a programme).
+            guard case .category = target else { return }
+            // The last try's result shows a moment later.
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled else { return }
+            if let focus, Self.sameKind(focus, target) { return }
+            model.endSidebarHold()
+            if let focus { model.focusMoved(to: focus) }
         }
     }
 

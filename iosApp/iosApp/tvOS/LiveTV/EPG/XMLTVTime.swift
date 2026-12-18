@@ -28,9 +28,11 @@ enum XMLTVTime {
         }
         let year = number(0, 4), month = number(4, 2), day = number(6, 2)
         let hour = number(8, 2), minute = number(10, 2), second = number(12, 2)
-        guard (1...12).contains(month), (1...31).contains(day), hour < 24, minute < 60, second < 61 else { return nil }
+        guard (1...12).contains(month), (1...daysIn(month: month, year: year)).contains(day),
+              hour < 24, minute < 60, second < 61
+        else { return nil }
 
-        // Optional offset after whitespace: +hhmm, -hhmm, +hh:mm, or "Z".
+        // Optional offset after whitespace: +hhmm, -hhmm, +hh:mm, +hh, or "Z".
         var offsetSeconds = 0
         while index != bytes.endIndex, bytes[index] == 32 || bytes[index] == 9 { index = bytes.index(after: index) }
         if index != bytes.endIndex {
@@ -43,8 +45,11 @@ enum XMLTVTime {
                     if b >= 48 && b <= 57 { off.append(Int(b - 48)) } else if b != 58 { break }
                     index = bytes.index(after: index)
                 }
-                if off.count == 4 {
-                    offsetSeconds = ((off[0] * 10 + off[1]) * 60 + off[2] * 10 + off[3]) * 60
+                // Hours only ("+01") counts too: it used to be ignored, and
+                // the whole guide read as UTC, an hour or more out.
+                if off.count == 4 || off.count == 2 {
+                    let minutes = off.count == 4 ? off[2] * 10 + off[3] : 0
+                    offsetSeconds = ((off[0] * 10 + off[1]) * 60 + minutes) * 60
                     if sign == 45 { offsetSeconds = -offsetSeconds }
                 }
             }
@@ -52,6 +57,15 @@ enum XMLTVTime {
         let days = daysFromCivil(year: year, month: month, day: day)
         let seconds = days * 86_400 + hour * 3_600 + minute * 60 + second - offsetSeconds
         return Date(timeIntervalSince1970: TimeInterval(seconds))
+    }
+
+    /// The month's length: "20260231" is no date (it used to roll into March).
+    static func daysIn(month: Int, year: Int) -> Int {
+        switch month {
+        case 2: return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28
+        case 4, 6, 9, 11: return 30
+        default: return 31
+        }
     }
 
     /// Days since 1970-01-01 for a proleptic Gregorian date (H. Hinnant).

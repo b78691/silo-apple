@@ -118,6 +118,12 @@ final class XMLTVParserTests: XCTestCase {
         XCTAssertEqual(XMLTVTime.parse("20261208073000 +01:30"), base)
         XCTAssertNil(XMLTVTime.parse("2026"))
         XCTAssertNil(XMLTVTime.parse("20261308060000"))
+        // An hours-only offset counts; days past the month's end are no date.
+        XCTAssertEqual(XMLTVTime.parse("20261208070000 +01"), base)
+        XCTAssertEqual(XMLTVTime.parse("20261208010000 -05"), base)
+        XCTAssertNil(XMLTVTime.parse("20260231060000"))
+        XCTAssertNil(XMLTVTime.parse("20270229000000"))
+        XCTAssertNil(XMLTVTime.parse("20261131060000"))
         // Leap day and year boundary.
         XCTAssertEqual(XMLTVTime.parse("20280229000000"), Date(timeIntervalSince1970: 1_835_395_200))
         XCTAssertEqual(XMLTVTime.parse("20270101000000 +0000"), Date(timeIntervalSince1970: 1_798_761_600))

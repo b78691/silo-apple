@@ -501,7 +501,7 @@ final class LivePlayerModel {
             }
             let lease = await LiveTVConnectionBudget.shared.acquire(
                 accountID: channel.accountID, streamID: channel.streamID, maxConnections: status?.maxConnections
-            ) { _ in }
+            ) { [weak self] lease in await self?.evicted(lease, max: status?.maxConnections ?? 1) }
             // Replaced while waiting for the slot: hand it straight back
             // rather than overwrite the newer load's lease.
             guard !Task.isCancelled else {
@@ -673,6 +673,16 @@ final class LivePlayerModel {
             guard self.loadToken == token, !self.isStopped else { return }
             self.show(problem)
         }
+    }
+
+    /// Another Live TV stream on the account (a Multiview tile) needed this
+    /// one's connection: the stream closes and says why, rather than stay
+    /// open past the account's limit.
+    private func evicted(_ evictedLease: LiveTVConnectionBudget.Lease, max: Int) {
+        guard lease == evictedLease else { return }
+        lease = nil
+        plog("connection taken by another stream on the account (limit \(max))")
+        show(LivePlaybackProblem(kind: .connectionLimit(max: max), isCatchUp: isCatchUp))
     }
 
     private func show(_ problem: LivePlaybackProblem) {

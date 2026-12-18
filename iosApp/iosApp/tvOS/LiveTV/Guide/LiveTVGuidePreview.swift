@@ -85,6 +85,8 @@ final class LiveTVGuidePreview {
     func stop(releasingEngine: Bool = false) {
         startTask?.cancel()
         startTask = nil
+        // A stream still opening is told to stop opening, too.
+        currentLoad?.task.cancel()
         target = nil
         if playingStreamID != nil { playingStreamID = nil }
         phaseWatch = nil
@@ -104,13 +106,18 @@ final class LiveTVGuidePreview {
         let maxConnections = (try? await LiveTVStore.shared.status(for: channel.accountID))?.maxConnections
         guard isTarget(channel), !Task.isCancelled else { return }
         // One load at a time on the engine: a stream stopped while it was
-        // still opening finishes unwinding before the next one opens on the
-        // same engine.
-        if let previous = currentLoad { await previous.value }
-        guard isTarget(channel), !Task.isCancelled else { return }
+        // still opening (`stop` cancels it) gets up to two seconds to unwind
+        // before the next one opens on the same engine. A slow server can't
+        // hold the next preview up for longer; a new engine waits for nothing.
+        var waited = 0
+        while let pending = currentLoad, let engine, pending.engine == ObjectIdentifier(engine), waited < 20 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard isTarget(channel), !Task.isCancelled else { return }
+            waited += 1
+        }
         let lease = await LiveTVConnectionBudget.shared.acquire(
             accountID: channel.accountID, streamID: channel.streamID, maxConnections: maxConnections
-        ) { _ in }
+        ) { [weak self] lease in await self?.evicted(lease) }
         guard isTarget(channel), !Task.isCancelled else {
             await LiveTVConnectionBudget.shared.release(lease)
             return
@@ -137,6 +144,7 @@ final class LiveTVGuidePreview {
                 }
             }
         let options = Self.options(userAgent: settings.userAgent)
+        let token = UUID()
         let load = Task { @MainActor [weak self] in
             do {
                 try await engine.load(url: url, options: options)
@@ -147,14 +155,19 @@ final class LiveTVGuidePreview {
                 log.log("preview", "load threw: \(String(describing: error)) errorInfo=\(String(describing: engine.errorInfo))")
                 if let self, self.isTarget(channel) { self.stop() }
             }
+            if self?.currentLoad?.token == token { self?.currentLoad = nil }
         }
-        currentLoad = load
+        currentLoad = PendingLoad(token: token, engine: ObjectIdentifier(engine), task: load)
         await withTaskCancellationHandler { await load.value } onCancel: { load.cancel() }
-        if currentLoad == load { currentLoad = nil }
     }
 
     /// The engine's load in progress, if any (see `start`).
-    @ObservationIgnored private var currentLoad: Task<Void, Never>?
+    private struct PendingLoad {
+        let token: UUID
+        let engine: ObjectIdentifier
+        let task: Task<Void, Never>
+    }
+    @ObservationIgnored private var currentLoad: PendingLoad?
 
     /// Live, muted, and never a display switch: the app owns the criteria
     /// and writes none, Match Content reads off (HDR is tone-mapped), and
@@ -172,6 +185,15 @@ final class LiveTVGuidePreview {
         )
         options.displayCriteriaOwner = .host
         return options
+    }
+
+    /// Another stream on the account needed this one's connection: the
+    /// picture stops (the budget has already let go of the lease).
+    private func evicted(_ evictedLease: LiveTVConnectionBudget.Lease) {
+        guard lease == evictedLease else { return }
+        lease = nil
+        LiveTVPlaybackLog.shared.log("preview", "closed: the account's connection was needed elsewhere")
+        stop()
     }
 
     private func isTarget(_ channel: LiveTVChannel) -> Bool {
