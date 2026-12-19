@@ -1261,7 +1261,7 @@ struct TVProfileDropdown: View {
                 avatar: avatar,
                 imageUrl: avatarImageUrl,
                 name: profileName,
-                size: 44,
+                size: 52,
                 backgroundColor: Color.white.opacity(0.16),
                 textColor: .white
             )
@@ -1273,10 +1273,9 @@ struct TVProfileDropdown: View {
                     .lineLimit(1)
 
                 if let serverHost, !serverHost.isEmpty {
-                    Text(serverHost.uppercased())
-                        .font(.system(size: SiloTheme.Skyline.dropdownHeaderSize, design: .monospaced))
-                        .tracking(1.4)
-                        .foregroundStyle(Color.white.opacity(0.38))
+                    Text(serverHost)
+                        .font(.system(size: SiloTheme.Skyline.dropdownHeaderSize))
+                        .foregroundStyle(Color.white.opacity(0.75))
                         .lineLimit(1)
                 }
             }
