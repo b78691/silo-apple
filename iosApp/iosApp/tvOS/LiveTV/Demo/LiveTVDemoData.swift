@@ -17,7 +17,10 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
     /// 07:00, minute 0 of the design's timeline.
     static let base: Date = now.addingTimeInterval(-13 * 60)
 
-    private struct Show { var title: String; var start: Int; var minutes: Int; var description: String? }
+    private struct Show {
+        var title: String; var start: Int; var minutes: Int; var description: String?
+        var flags: LiveTVProgrammeFlags = []
+    }
     private struct Channel {
         var number: Int; var name: String; var mono: String; var tint: String; var group: String
         var favourite: Bool; var archive: Bool; var shows: [Show]
@@ -25,7 +28,7 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
 
     private static let channels: [Channel] = [
         Channel(number: 101, name: "BBC One HD", mono: "ONE", tint: "#2a5b8c", group: "ent", favourite: true, archive: true, shows: [
-            Show(title: "Breakfast", start: -60, minutes: 195, description: "The latest news, sport, business and weather, live from the Breakfast studio in Salford."),
+            Show(title: "Breakfast", start: -60, minutes: 195, description: "The latest news, sport, business and weather, live from the Breakfast studio in Salford.", flags: .live),
             Show(title: "Morning Live", start: 135, minutes: 45, description: "Practical advice and expert tips to help viewers make the most of everyday life."),
         ]),
         Channel(number: 102, name: "ITV1 HD", mono: "ITV", tint: "#2f6b52", group: "ent", favourite: false, archive: true, shows: [
@@ -36,7 +39,7 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
             Show(title: "The Simpsons", start: -30, minutes: 40, description: "Homer takes a job at a rival power plant."),
             Show(title: "Frasier", start: 10, minutes: 30, description: "Frasier tries far too hard to impress his new neighbour."),
             Show(title: "The Big Bang Theory", start: 40, minutes: 30, description: "Sheldon refuses to leave the apartment."),
-            Show(title: "Young Sheldon", start: 70, minutes: 30, description: "Sheldon enters a statewide science fair."),
+            Show(title: "Young Sheldon", start: 70, minutes: 30, description: "Sheldon enters a statewide science fair.", flags: .new),
             Show(title: "Undercover Boss", start: 100, minutes: 60, description: "A chief executive goes undercover in their own company."),
             Show(title: "Location, Location, Location", start: 160, minutes: 60, description: "House hunting in the Cotswolds."),
         ]),
@@ -132,7 +135,7 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
                 let start = Self.base.addingTimeInterval(TimeInterval(show.start * 60))
                 return LiveTVProgramme(channelKey: channel.guideKey, start: start,
                                        stop: start.addingTimeInterval(TimeInterval(show.minutes * 60)),
-                                       title: show.title, description: show.description)
+                                       title: show.title, description: show.description, flags: show.flags)
             }
             .filter { $0.stop > from && $0.start < to }
         }
@@ -152,7 +155,7 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
                 let start = Self.base.addingTimeInterval(TimeInterval(show.start * 60))
                 out.append((channel, LiveTVProgramme(channelKey: channel.guideKey, start: start,
                                                      stop: start.addingTimeInterval(TimeInterval(show.minutes * 60)),
-                                                     title: show.title, description: show.description)))
+                                                     title: show.title, description: show.description, flags: show.flags)))
             }
         }
         return Array(out.prefix(limit))

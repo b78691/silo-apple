@@ -48,6 +48,11 @@ struct LiveTVGuideHero: View {
                 if let status {
                     LiveTVStatusPill(kind: status == .live ? .live : status == .upcoming ? .upNext : .catchUp)
                 }
+                // A live broadcast on now is already "LIVE" in the pill.
+                if let programme, !programme.flags.subtracting(status == .live ? .live : []).isEmpty {
+                    LiveTVProgrammeBadges(flags: programme.flags, hidesLive: status == .live,
+                                          fontSize: 16, height: 32)
+                }
                 if let channel {
                     Text(verbatim: "\(channel.number) · \(channel.name)")
                         .font(.liveTV(20, .medium))
@@ -59,7 +64,7 @@ struct LiveTVGuideHero: View {
             }
             .frame(height: 32)
 
-            Text(programme?.title ?? channel.map { LiveTVChannelStyle.displayName($0.name) } ?? "")
+            Text(programme?.displayTitle ?? channel.map { LiveTVChannelStyle.displayName($0.name) } ?? "")
                 .font(.liveTV(56, .bold))
                 .tracking(-1.2)
                 .lineLimit(1)
@@ -249,7 +254,7 @@ struct LiveTVGuideHero: View {
                         .tracking(1.6)
                         .foregroundStyle(LiveTVTokens.Color.white(0.7))
                 }
-                Text(now?.title ?? "")
+                Text(now?.displayTitle ?? "")
                     .font(.liveTV(24, .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)

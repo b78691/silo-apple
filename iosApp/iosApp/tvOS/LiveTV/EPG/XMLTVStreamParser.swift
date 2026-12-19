@@ -11,11 +11,15 @@ struct XMLTVProgrammeRecord: Equatable, Sendable {
     var description: String?
     /// The first `<category>` (genre), if any.
     var category: String? = nil
+    /// New (`<new/>`, `<premiere>`, a "New" category or title marker) and
+    /// live (`<live/>`, a "Live" category or title marker).
+    var flags: LiveTVProgrammeFlags = []
 }
 
 /// A streaming XMLTV reader: bytes go in a chunk at a time, `<channel>` and
 /// `<programme>` elements come out. Only the pieces Live TV shows are read
-/// (channel id and name; programme times, title, sub-title and description);
+/// (channel id and name; programme times, title, sub-title, description,
+/// categories and the `<new/>`, `<premiere>` and `<live/>` markers);
 /// icons, credits, ratings and the rest are skipped without being decoded.
 ///
 /// Memory is bounded by the largest single element, not the file: consumed
@@ -58,6 +62,9 @@ final class XMLTVStreamParser {
     private static let descTag = Tag("desc")
     private static let categoryTag = Tag("category")
     private static let displayNameTag = Tag("display-name")
+    private static let newTag = Tag("new")
+    private static let premiereTag = Tag("premiere")
+    private static let liveTag = Tag("live")
     private static let idKey = Array("id".utf8)
     private static let channelKey = Array("channel".utf8)
     private static let startKey = Array("start".utf8)
@@ -222,15 +229,65 @@ final class XMLTVStreamParser {
               stop > start
         else { return nil }
         let title = childText(Self.titleTag, in: body, limit: 300) ?? ""
+        let subtitle = childText(Self.subtitleTag, in: body, limit: 300)
+        var flags = LiveTVProgrammeFlags.from(title: title)
+        if let subtitle { flags.formUnion(.from(title: subtitle)) }
+        if hasChild(Self.newTag, in: body) || hasChild(Self.premiereTag, in: body) { flags.insert(.new) }
+        if hasChild(Self.liveTag, in: body) { flags.insert(.live) }
+        // The first category is the genre; any of them can say Live or New.
+        var category: String?
+        var from = body.lowerBound
+        while let (text, next) = nextChild(Self.categoryTag, in: from..<body.upperBound, limit: 80) {
+            from = next
+            guard let text else { continue }
+            if category == nil { category = text }
+            switch text.lowercased() {
+            case "live", "live event", "live sport", "live sports": flags.insert(.live)
+            case "new", "new series", "new episode", "premiere", "series premiere": flags.insert(.new)
+            default: break
+            }
+        }
         return XMLTVProgrammeRecord(
             channelID: channel,
             start: start,
             stop: stop,
             title: title,
-            subtitle: childText(Self.subtitleTag, in: body, limit: 300),
+            subtitle: subtitle,
             description: childText(Self.descTag, in: body, limit: maxDescriptionLength),
-            category: childText(Self.categoryTag, in: body, limit: 80)
+            category: category,
+            flags: flags
         )
+    }
+
+    /// Whether `<tag …>` or `<tag/>` appears directly in `range` (flags such
+    /// as `<new/>`, whose presence is the whole message).
+    private func hasChild(_ tag: Tag, in range: Range<Int>) -> Bool {
+        var from = range.lowerBound
+        while let open = indexOf(tag.open, from: from, to: range.upperBound) {
+            let after = open + tag.open.count
+            if after < range.upperBound, isNameEnd(buffer[after]) { return true }
+            from = open + 1
+        }
+        return false
+    }
+
+    /// The text of the next `<tag>` in `range` (nil for an empty one) and
+    /// where to look for the one after; nil when there are no more.
+    private func nextChild(_ tag: Tag, in range: Range<Int>, limit: Int) -> (String?, Int)? {
+        var from = range.lowerBound
+        while let open = indexOf(tag.open, from: from, to: range.upperBound) {
+            let after = open + tag.open.count
+            guard after < range.upperBound, isNameEnd(buffer[after]) else {
+                from = open + 1
+                continue
+            }
+            guard let gt = tagEnd(from: open + 1, to: range.upperBound) else { return nil }
+            if buffer[gt - 1] == 47 { return (nil, gt + 1) } // <category/>
+            guard let close = closingTag(tag, from: gt + 1, to: range.upperBound) else { return nil }
+            let text = decodeText((gt + 1)..<close, limit: limit)
+            return (text.isEmpty ? nil : text, close + tag.close.count)
+        }
+        return nil
     }
 
     private func attribute(_ key: [UInt8], in range: Range<Int>) -> String? {

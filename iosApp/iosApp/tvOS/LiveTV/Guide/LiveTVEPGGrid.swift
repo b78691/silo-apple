@@ -342,7 +342,7 @@ struct LiveTVGuideRow: View, Equatable {
             onPlay(channel, p)
         } label: {
             LiveTVProgrammeCellLabel(
-                title: p.title,
+                title: p.displayTitle,
                 time: continues
                     ? LiveTVText.started(LiveTVGuideFormat.clock(p.start)) + " – " + LiveTVGuideFormat.clock(p.stop)
                     : LiveTVGuideFormat.range(p.start, p.stop),
@@ -355,7 +355,8 @@ struct LiveTVGuideRow: View, Equatable {
                 isPast: false,
                 accent: theme.genreBar(p.genre),
                 reminded: status == .upcoming && LiveTVReminders.shared.isSet(
-                    accountID: channel.accountID, streamID: channel.streamID, start: p.start)
+                    accountID: channel.accountID, streamID: channel.streamID, start: p.start),
+                flags: p.flags
             )
             .frame(width: shown.width, height: G.rowHeight, alignment: .topLeading)
         }
@@ -366,7 +367,9 @@ struct LiveTVGuideRow: View, Equatable {
                                                         LiveTVEPGGrid.drawLead)))
         // Press and hold Select: the guide opens the menu (LiveTVSelectHoldCatcher).
         .focused(focus, equals: .cell(id))
-        .accessibilityLabel(Text(verbatim: "\(channel.name), \(p.title), \(LiveTVGuideFormat.range(p.start, p.stop))"))
+        .accessibilityLabel(Text(verbatim: [channel.name, p.displayTitle, LiveTVProgrammeBadges.spoken(p.flags),
+                                            LiveTVGuideFormat.range(p.start, p.stop)]
+            .filter { !$0.isEmpty }.joined(separator: ", ")))
     }
 
     /// A row with no listings in view still needs a focus target so Up/Down
@@ -399,6 +402,8 @@ struct LiveTVProgrammeCellLabel: View {
     var accent: Color? = nil
     /// A reminder is set for this (upcoming) programme.
     var reminded = false
+    /// LIVE / NEW badges after the title (the title gives way first).
+    var flags: LiveTVProgrammeFlags = []
     /// The part of the cell left of the visible track: the text starts after it.
     var leadingInset: CGFloat = 0
 
@@ -409,6 +414,10 @@ struct LiveTVProgrammeCellLabel: View {
                     Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold))
                 }
                 Text(title).font(.liveTV(19, .semibold)).lineLimit(1)
+                if !flags.isEmpty {
+                    LiveTVProgrammeBadges(flags: flags)
+                        .layoutPriority(1)
+                }
                 if reminded {
                     Image(systemName: "bell.fill").font(.system(size: 13, weight: .bold)).opacity(0.8)
                 }

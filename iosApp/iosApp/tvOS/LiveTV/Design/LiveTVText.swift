@@ -51,6 +51,8 @@ enum LiveTVText {
         string("livetv.guide.showCategories", "\(channel): show categories")
     }
     static var catchUpBadge: String { string("livetv.badge.catchUp", "CATCH-UP") }
+    static var liveBadge: String { string("livetv.badge.live", "LIVE") }
+    static var newBadge: String { string("livetv.badge.new", "NEW") }
     static var emptyCategory: String { string("livetv.guide.emptyCategory", "No channels in this group.") }
     static var loading: String { string("livetv.guide.loading", "Loading channels…") }
     static var locked: String { string("livetv.guide.locked", "Locked") }

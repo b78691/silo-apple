@@ -115,6 +115,54 @@ struct LiveTVStatusPill: View {
     }
 }
 
+/// The guide's `LIVE` and `NEW` programme badges: LIVE filled in the live
+/// red (reads on any cell, focused or not), NEW outlined in the text colour
+/// so it follows the cell into the selection's colours.
+struct LiveTVProgrammeBadges: View {
+    var flags: LiveTVProgrammeFlags
+    /// Leave out LIVE (the hero's status pill already says LIVE).
+    var hidesLive = false
+    var fontSize: CGFloat = 12
+    var height: CGFloat = 20
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if flags.contains(.live), !hidesLive {
+                Text(LiveTVText.liveBadge)
+                    .font(.liveTV(fontSize, .bold))
+                    .tracking(fontSize * 0.08)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, fontSize * 0.55)
+                    .frame(height: height)
+                    .background(RoundedRectangle(cornerRadius: height * 0.25, style: .continuous)
+                        .fill(LiveTVTokens.Color.live))
+            }
+            if flags.contains(.new) {
+                Text(LiveTVText.newBadge)
+                    .font(.liveTV(fontSize, .bold))
+                    .tracking(fontSize * 0.08)
+                    .padding(.horizontal, fontSize * 0.55)
+                    .frame(height: height)
+                    .overlay(RoundedRectangle(cornerRadius: height * 0.25, style: .continuous)
+                        .strokeBorder(lineWidth: 1.5)
+                        .opacity(0.7))
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: Self.spoken(flags, hidesLive: hidesLive)))
+    }
+
+    /// "Live, New" for VoiceOver and cell labels.
+    static func spoken(_ flags: LiveTVProgrammeFlags, hidesLive: Bool = false) -> String {
+        var words: [String] = []
+        if flags.contains(.live), !hidesLive { words.append(LiveTVText.string("livetv.badge.liveSpoken", "Live")) }
+        if flags.contains(.new) { words.append(LiveTVText.string("livetv.badge.newSpoken", "New")) }
+        return words.joined(separator: ", ")
+    }
+}
+
 /// Outlined format badge (`1080P`, `AAC STEREO`).
 struct LiveTVOutlineBadge: View {
     var text: String

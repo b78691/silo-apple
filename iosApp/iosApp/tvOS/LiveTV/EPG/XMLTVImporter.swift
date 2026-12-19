@@ -126,7 +126,7 @@ struct XMLTVImporter {
                             batch.append(LiveTVProgramme(
                                 channelKey: target, start: start, stop: stop, title: record.title,
                                 subtitle: record.subtitle, description: record.description, source: .xmltv,
-                                genre: genre
+                                genre: genre, flags: record.flags
                             ))
                         }
                         if result.coverageEnd.map({ stop > $0 }) ?? true { result.coverageEnd = stop }

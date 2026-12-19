@@ -49,6 +49,8 @@ struct LiveTVProgramme: Equatable, Hashable, Sendable {
     var source: Source = .xmltv
     /// The guide's first `<category>`, mapped (cell colour, On now filters).
     var genre: LiveTVGenre = .none
+    /// New and live markers from the guide (badges on guide cells).
+    var flags: LiveTVProgrammeFlags = []
 
     var duration: TimeInterval { stop.timeIntervalSince(start) }
 
@@ -75,6 +77,72 @@ struct LiveTVProgramme: Equatable, Hashable, Sendable {
         }
         return result
     }
+}
+
+/// What the guide says about a programme beyond its kind: a first showing
+/// (`<new/>`, `<premiere>`) or a live broadcast (`<live/>`, a "Live"
+/// category, or a title such as "Live: …"). Stored as its raw value.
+struct LiveTVProgrammeFlags: OptionSet, Hashable, Sendable {
+    let rawValue: Int
+    static let new = LiveTVProgrammeFlags(rawValue: 1 << 0)
+    static let live = LiveTVProgrammeFlags(rawValue: 1 << 1)
+
+    /// Markers in a title or sub-title: "Live: …", "LIVE …", "New: …",
+    /// "… (Live)", "… [New]", "… - Live", or a sub-title that is just "Live"
+    /// or "New". "Live at the Apollo" and "New Tricks" are plain titles.
+    static func from(title: String) -> LiveTVProgrammeFlags {
+        var flags: LiveTVProgrammeFlags = []
+        let text = title.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return flags }
+        let lower = text.lowercased()
+        if lower == "live" || lower.hasPrefix("live:") || lower.contains("(live)") || lower.contains("[live]")
+            || lower.hasSuffix(" - live") || startsWithCapitalLive(text) {
+            flags.insert(.live)
+        }
+        if lower == "new" || lower.hasPrefix("new:") || lower.contains("(new)") || lower.contains("[new]")
+            || lower.hasSuffix(" - new") {
+            flags.insert(.new)
+        }
+        return flags
+    }
+
+    /// "LIVE Premier League", but not a guide that writes every title in
+    /// capitals ("LIVE AT THE APOLLO").
+    private static func startsWithCapitalLive(_ text: String) -> Bool {
+        guard text.hasPrefix("LIVE ") else { return false }
+        return text.dropFirst(5).contains { $0.isLowercase }
+    }
+
+    /// `title` without the markers the badges now show ("Live: Arsenal v
+    /// Chelsea" → "Arsenal v Chelsea"). Unchanged when nothing matches.
+    static func strippingMarkers(from title: String, flags: LiveTVProgrammeFlags) -> String {
+        guard !flags.isEmpty else { return title }
+        var text = title.trimmingCharacters(in: .whitespaces)
+        if flags.contains(.live) {
+            if text.lowercased().hasPrefix("live:") { text = String(text.dropFirst(5)) }
+            else if startsWithCapitalLive(text) { text = String(text.dropFirst(5)) }
+        }
+        if flags.contains(.new), text.lowercased().hasPrefix("new:") { text = String(text.dropFirst(4)) }
+        var tokens: [String] = []
+        if flags.contains(.live) { tokens += ["(live)", "[live]"] }
+        if flags.contains(.new) { tokens += ["(new)", "[new]"] }
+        for token in tokens {
+            while let range = text.range(of: token, options: .caseInsensitive) { text.removeSubrange(range) }
+        }
+        text = text.trimmingCharacters(in: .whitespaces)
+        for suffix in (flags.contains(.live) ? [" - live"] : []) + (flags.contains(.new) ? [" - new"] : [])
+            where text.lowercased().hasSuffix(suffix) {
+            text = String(text.dropLast(suffix.count))
+        }
+        text = text.trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? title : text
+    }
+}
+
+extension LiveTVProgramme {
+    /// The title for the guide, without the "Live:" / "New:" marker its
+    /// badge already shows.
+    var displayTitle: String { LiveTVProgrammeFlags.strippingMarkers(from: title, flags: flags) }
 }
 
 /// A programme's kind, from the guide's `<category>` (cell colour and the
@@ -146,7 +214,7 @@ struct LiveTVAccountStatus: Equatable, Sendable {
 /// active-generation pointer, and the old rows are then deleted in batches.
 /// Nothing rewrites or scans the whole listings table.
 actor LiveTVStore {
-    static let schemaVersion = 3
+    static let schemaVersion = 4
 
     private let path: String
     /// Opened on first use, on the store's own executor and never on the
@@ -248,7 +316,8 @@ actor LiveTVStore {
             account_id TEXT NOT NULL, channel_key TEXT NOT NULL,
             start INTEGER NOT NULL, stop INTEGER NOT NULL,
             title TEXT NOT NULL, subtitle TEXT, description TEXT,
-            source INTEGER NOT NULL, gen INTEGER NOT NULL, genre INTEGER NOT NULL DEFAULT 0
+            source INTEGER NOT NULL, gen INTEGER NOT NULL, genre INTEGER NOT NULL DEFAULT 0,
+            flags INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX programmes_window ON programmes (account_id, channel_key, stop, start);
         CREATE INDEX programmes_gen ON programmes (account_id, gen);
@@ -538,12 +607,12 @@ actor LiveTVStore {
             try db.transaction {
                 for p in batch {
                     try db.run("""
-                    INSERT INTO programmes (account_id, channel_key, start, stop, title, subtitle, description, source, gen, genre)
-                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                    INSERT INTO programmes (account_id, channel_key, start, stop, title, subtitle, description, source, gen, genre, flags)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)
                     """, [
                         .text(accountID), .text(p.channelKey), .date(p.start), .date(p.stop), .text(p.title),
                         .optionalText(p.subtitle), .optionalText(p.description), .integer(p.source.rawValue),
-                        .int(generation), .integer(p.genre.rawValue),
+                        .int(generation), .integer(p.genre.rawValue), .integer(p.flags.rawValue),
                     ])
                 }
             }
@@ -599,14 +668,15 @@ actor LiveTVStore {
             // (hundreds of milliseconds on a big one, for 12 rows).
             let rows = try guarded {
                 try db.query("""
-                SELECT channel_key, start, stop, title, subtitle, description, source, genre FROM programmes
+                SELECT channel_key, start, stop, title, subtitle, description, source, genre, flags FROM programmes
                 WHERE account_id = ? AND channel_key IN (\(marks)) AND stop > ? AND start < ? AND +gen IN (0, ?)
                 """, values) { row in
                     LiveTVProgramme(
                         channelKey: row.text(0), start: row.date(1), stop: row.date(2), title: row.text(3),
                         subtitle: row.optionalText(4), description: row.optionalText(5),
                         source: LiveTVProgramme.Source(rawValue: row.int(6)) ?? .xmltv,
-                        genre: LiveTVGenre(rawValue: row.int(7)) ?? .none
+                        genre: LiveTVGenre(rawValue: row.int(7)) ?? .none,
+                        flags: LiveTVProgrammeFlags(rawValue: row.int(8))
                     )
                 }
             }
@@ -656,7 +726,7 @@ actor LiveTVStore {
         return try guarded {
             try db.query("""
             SELECT c.stream_id, c.num, c.name, c.icon, c.epg_id, c.category_id, c.tv_archive, c.archive_days, c.is_adult,
-                   p.channel_key, p.start, p.stop, p.title, p.subtitle, p.description, p.source, p.genre
+                   p.channel_key, p.start, p.stop, p.title, p.subtitle, p.description, p.source, p.genre, p.flags
             FROM programmes p JOIN channels c ON c.account_id = p.account_id AND c.guide_key = p.channel_key
             WHERE p.account_id = ? AND p.stop > ? AND +p.gen IN (0, ?) AND p.title LIKE ? ESCAPE '\\'
             GROUP BY p.channel_key, p.start
@@ -668,7 +738,8 @@ actor LiveTVStore {
                  LiveTVProgramme(channelKey: row.text(9), start: row.date(10), stop: row.date(11), title: row.text(12),
                                  subtitle: row.optionalText(13), description: row.optionalText(14),
                                  source: LiveTVProgramme.Source(rawValue: row.int(15)) ?? .xmltv,
-                                 genre: LiveTVGenre(rawValue: row.int(16)) ?? .none))
+                                 genre: LiveTVGenre(rawValue: row.int(16)) ?? .none,
+                                 flags: LiveTVProgrammeFlags(rawValue: row.int(17))))
             }
         }
     }

@@ -80,6 +80,48 @@ final class XMLTVParserTests: XCTestCase {
         XCTAssertLessThanOrEqual(p.description?.count ?? 0, 600)
     }
 
+    func testNewAndLiveMarkers() {
+        func programme(_ body: String) -> XMLTVProgrammeRecord? {
+            let text = #"<tv><programme start="20261208060000" stop="20261208070000" channel="a">"# + body + "</programme></tv>"
+            let (events, _) = parse(text, chunk: 7)
+            guard case .programme(let p) = events.first else { return nil }
+            return p
+        }
+        XCTAssertEqual(programme("<title>Plain</title><previously-shown/>")?.flags, [])
+        XCTAssertEqual(programme("<title>Drama</title><new />")?.flags, .new)
+        XCTAssertEqual(programme("<title>Drama</title><premiere>Series premiere</premiere>")?.flags, .new)
+        XCTAssertEqual(programme("<title>Match</title><live/>")?.flags, .live)
+        XCTAssertEqual(programme("<title>Match</title><new/><live></live>")?.flags, [.new, .live])
+        // <news…> and <livestream> are not markers.
+        XCTAssertEqual(programme("<title>T</title><newsletter/><livestream/>")?.flags, [])
+        // The genre is the first category; any category can say Live.
+        let both = programme("<title>Match</title><category>Sports</category><category>Live</category>")
+        XCTAssertEqual(both?.category, "Sports")
+        XCTAssertEqual(both?.flags, .live)
+        XCTAssertEqual(programme("<title>Live: Arsenal v Chelsea</title>")?.flags, .live)
+        XCTAssertEqual(programme("<title>Drama</title><sub-title>New</sub-title>")?.flags, .new)
+    }
+
+    func testTitleMarkers() {
+        XCTAssertEqual(LiveTVProgrammeFlags.from(title: "Live: Premier League"), .live)
+        XCTAssertEqual(LiveTVProgrammeFlags.from(title: "LIVE Premier League Football"), .live)
+        XCTAssertEqual(LiveTVProgrammeFlags.from(title: "Snooker (Live)"), .live)
+        XCTAssertEqual(LiveTVProgrammeFlags.from(title: "Doctor Who [New]"), .new)
+        XCTAssertEqual(LiveTVProgrammeFlags.from(title: "New: Taskmaster"), .new)
+        XCTAssertEqual(LiveTVProgrammeFlags.from(title: "Live at the Apollo"), [])
+        XCTAssertEqual(LiveTVProgrammeFlags.from(title: "LIVE AT THE APOLLO"), [])
+        XCTAssertEqual(LiveTVProgrammeFlags.from(title: "New Tricks"), [])
+        XCTAssertEqual(LiveTVProgrammeFlags.from(title: "Morning Live"), [])
+
+        XCTAssertEqual(LiveTVProgrammeFlags.strippingMarkers(from: "Live: Arsenal v Chelsea", flags: .live), "Arsenal v Chelsea")
+        XCTAssertEqual(LiveTVProgrammeFlags.strippingMarkers(from: "LIVE Premier League", flags: .live), "Premier League")
+        XCTAssertEqual(LiveTVProgrammeFlags.strippingMarkers(from: "Doctor Who [New]", flags: .new), "Doctor Who")
+        XCTAssertEqual(LiveTVProgrammeFlags.strippingMarkers(from: "Snooker - Live", flags: .live), "Snooker")
+        // Flagged by <live/>, the title itself is left alone.
+        XCTAssertEqual(LiveTVProgrammeFlags.strippingMarkers(from: "Live at the Apollo", flags: .live), "Live at the Apollo")
+        XCTAssertEqual(LiveTVProgrammeFlags.strippingMarkers(from: "Live:", flags: .live), "Live:")
+    }
+
     func testLatin1Guide() {
         var bytes = Array(#"<?xml version="1.0" encoding="ISO-8859-1"?><tv><programme start="20261208060000" stop="20261208070000" channel="a"><title>Caf"#.utf8)
         bytes.append(0xE9) // é in Latin-1

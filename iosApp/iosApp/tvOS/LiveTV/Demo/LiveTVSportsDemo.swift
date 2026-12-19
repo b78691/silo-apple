@@ -225,7 +225,7 @@ struct LiveTVSportsDemoData {
                 let programme = LiveTVProgramme(channelKey: channel.guideKey,
                                                 start: fixture.kickoff.addingTimeInterval(-30 * 60),
                                                 stop: fixture.kickoff.addingTimeInterval(2.5 * 3600),
-                                                title: "Live: \(fixture.title)", genre: .sports)
+                                                title: "Live: \(fixture.title)", genre: .sports, flags: .live)
                 return SportsBroadcast(channel: channel, programme: programme, country: country, strength: .certain)
             }
         }
