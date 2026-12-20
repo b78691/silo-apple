@@ -77,10 +77,13 @@ final class LiveTVThemeTests: XCTestCase {
         XCTAssertEqual(settings.guideBackground, .silo)
     }
 
-    func testPresetsAreTheSixteenDesignedPairings() {
+    func testPresetsAreTheTwentyEightDesignedPairings() {
         let presets = LiveTVThemePreset.all
-        XCTAssertEqual(presets.count, 16)
-        XCTAssertEqual(Set(presets.map(\.id)).count, 16)
+        XCTAssertEqual(presets.count, 28)
+        XCTAssertEqual(Set(presets.map(\.id)).count, 28)
+        // Each new background comes with its own selection, named after the background.
+        XCTAssertEqual(LiveTVThemePreset.matching(.cinema, .champagne)?.name, LiveTVTheme.Background.cinema.name)
+        XCTAssertEqual(LiveTVThemePreset.matching(.neonCity, .electric)?.name, LiveTVTheme.Background.neonCity.name)
         XCTAssertEqual(LiveTVThemePreset.matching(.ember, .ember)?.name, LiveTVTheme.Background.ember.name)
         XCTAssertEqual(LiveTVThemePreset.matching(.midnight, .ember)?.name, "Midnight + Ember gradient")
         // A mix that isn't a preset still gets a label.
@@ -108,8 +111,8 @@ final class LiveTVThemeTests: XCTestCase {
             XCTAssertFalse(selection.colors.isEmpty, selection.rawValue)
             XCTAssertLessThanOrEqual(selection.colors.count, 2, selection.rawValue)
         }
-        XCTAssertEqual(LiveTVTheme.Background.allCases.count, 12)
-        XCTAssertEqual(LiveTVTheme.Selection.allCases.count, 8)
+        XCTAssertEqual(LiveTVTheme.Background.allCases.count, 24)
+        XCTAssertEqual(LiveTVTheme.Selection.allCases.count, 20)
     }
 
     // MARK: Connections panel

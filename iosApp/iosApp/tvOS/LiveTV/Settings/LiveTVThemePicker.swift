@@ -186,7 +186,9 @@ struct LiveTVThemePreset: Identifiable {
 
     static let all: [LiveTVThemePreset] = {
         let whites: [LiveTVTheme.Background] = [.silo, .graphite, .midnight, .plum, .pitch, .oled]
-        let coloured: [LiveTVTheme.Background] = [.aurora, .ember, .synthwave, .ocean, .gold, .rose]
+        let coloured: [LiveTVTheme.Background] = [.aurora, .ember, .synthwave, .ocean, .gold, .rose,
+                                                  .frost, .cinema, .lagoon, .dusk, .cosmos, .espresso,
+                                                  .jade, .neonCity, .sakura, .sapphire, .opal, .copper]
         var presets = whites.map { LiveTVThemePreset(background: $0, selection: .white) }
         presets += coloured.map { LiveTVThemePreset(background: $0, selection: $0.matchingSelection) }
         presets += [

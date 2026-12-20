@@ -7855,6 +7855,105 @@
         }
       }
     },
+    "livetv.theme.blossomGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blossom gradient"
+          }
+        }
+      }
+    },
+    "livetv.theme.champagneGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Champagne gradient"
+          }
+        }
+      }
+    },
+    "livetv.theme.cinema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinema"
+          }
+        }
+      }
+    },
+    "livetv.theme.copper" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copper"
+          }
+        }
+      }
+    },
+    "livetv.theme.copperGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copper gradient"
+          }
+        }
+      }
+    },
+    "livetv.theme.coralGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coral gradient"
+          }
+        }
+      }
+    },
+    "livetv.theme.cosmos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cosmos"
+          }
+        }
+      }
+    },
+    "livetv.theme.dusk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dusk"
+          }
+        }
+      }
+    },
+    "livetv.theme.electricGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Electric gradient"
+          }
+        }
+      }
+    },
     "livetv.theme.ember" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7873,6 +7972,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ember gradient"
+          }
+        }
+      }
+    },
+    "livetv.theme.espresso" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espresso"
+          }
+        }
+      }
+    },
+    "livetv.theme.frost" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frost"
+          }
+        }
+      }
+    },
+    "livetv.theme.frostGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frost gradient"
           }
         }
       }
@@ -7954,6 +8086,39 @@
         }
       }
     },
+    "livetv.theme.jade" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jade"
+          }
+        }
+      }
+    },
+    "livetv.theme.lagoon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagoon"
+          }
+        }
+      }
+    },
+    "livetv.theme.latteGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latte gradient"
+          }
+        }
+      }
+    },
     "livetv.theme.midnight" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7972,6 +8137,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mint"
+          }
+        }
+      }
+    },
+    "livetv.theme.neonCity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neon City"
           }
         }
       }
@@ -8031,6 +8207,50 @@
         }
       }
     },
+    "livetv.theme.opal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opal"
+          }
+        }
+      }
+    },
+    "livetv.theme.opalGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opal gradient"
+          }
+        }
+      }
+    },
+    "livetv.theme.peachGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peach gradient"
+          }
+        }
+      }
+    },
+    "livetv.theme.pearlGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pearl gradient"
+          }
+        }
+      }
+    },
     "livetv.theme.pitch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8075,6 +8295,17 @@
         }
       }
     },
+    "livetv.theme.sakura" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sakura Night"
+          }
+        }
+      }
+    },
     "livetv.theme.sampleSub" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8082,6 +8313,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A sample of the guide in these colours"
+          }
+        }
+      }
+    },
+    "livetv.theme.sapphire" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sapphire"
           }
         }
       }
@@ -8119,6 +8361,17 @@
         }
       }
     },
+    "livetv.theme.silverGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silver gradient"
+          }
+        }
+      }
+    },
     "livetv.theme.sky" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8126,6 +8379,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sky"
+          }
+        }
+      }
+    },
+    "livetv.theme.starlightGradient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starlight gradient"
           }
         }
       }

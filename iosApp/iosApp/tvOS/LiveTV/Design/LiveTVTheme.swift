@@ -46,6 +46,8 @@ final class LiveTVTheme: @unchecked Sendable {
     enum Background: String, CaseIterable, Sendable {
         case silo, graphite, midnight, plum, pitch, oled
         case aurora, ember, synthwave, ocean, gold, rose
+        case frost, cinema, lagoon, dusk, cosmos, espresso
+        case jade, neonCity, sakura, sapphire, opal, copper
 
         struct Palette {
             /// The 180° gradient: top, middle (at 46%), bottom.
@@ -84,6 +86,42 @@ final class LiveTVTheme: @unchecked Sendable {
                                        surface: rgb(255, 240, 200))
             case .rose: return Palette(top: hex("#36122A"), mid: hex("#1A0814"), bottom: hex("#070306"),
                                        surface: rgb(255, 210, 230))
+            case .frost: return Palette(top: hex("#1B2A3A"), mid: hex("#111B27"), bottom: hex("#070B11"),
+                                        glow: hex("#BFE3FF"), glowCenter: UnitPoint(x: 0.85, y: 0),
+                                        surface: rgb(215, 232, 255))
+            case .cinema: return Palette(top: hex("#3A0A12"), mid: hex("#1C060A"), bottom: hex("#080203"),
+                                         glow: hex("#FF2D55"), glowCenter: UnitPoint(x: 0.5, y: 0),
+                                         surface: rgb(255, 215, 215))
+            case .lagoon: return Palette(top: hex("#04363A"), mid: hex("#031D22"), bottom: hex("#01090B"),
+                                         glow: hex("#2DD4BF"), glowCenter: UnitPoint(x: 0.15, y: 0),
+                                         surface: rgb(190, 255, 245))
+            case .dusk: return Palette(top: hex("#1E1238"), mid: hex("#24102C"), bottom: hex("#0A0507"),
+                                       glow: hex("#FF9A4D"), glowCenter: UnitPoint(x: 0.5, y: 1.1),
+                                       surface: rgb(255, 225, 210))
+            case .cosmos: return Palette(top: hex("#0B0F2E"), mid: hex("#0A0820"), bottom: hex("#030309"),
+                                         glow: hex("#8B5CF6"), glowCenter: UnitPoint(x: 0.1, y: 0),
+                                         surface: rgb(215, 210, 255))
+            case .espresso: return Palette(top: hex("#2B1D14"), mid: hex("#17100B"), bottom: hex("#070504"),
+                                           glow: hex("#C8865A"), glowCenter: UnitPoint(x: 0.85, y: 0),
+                                           surface: rgb(255, 232, 210))
+            case .jade: return Palette(top: hex("#0B3B2E"), mid: hex("#072219"), bottom: hex("#020A07"),
+                                       glow: hex("#34D399"), glowCenter: UnitPoint(x: 0.85, y: 0),
+                                       surface: rgb(200, 255, 230))
+            case .neonCity: return Palette(top: hex("#0A1020"), mid: hex("#070A16"), bottom: hex("#020308"),
+                                           glow: hex("#00E5FF"), glowCenter: UnitPoint(x: 0.9, y: 0),
+                                           surface: rgb(190, 245, 255))
+            case .sakura: return Palette(top: hex("#121A3A"), mid: hex("#0B1026"), bottom: hex("#04050D"),
+                                         glow: hex("#FF8FB1"), glowCenter: UnitPoint(x: 0.15, y: 0),
+                                         surface: rgb(225, 215, 255))
+            case .sapphire: return Palette(top: hex("#0F2A6B"), mid: hex("#0A1A45"), bottom: hex("#030714"),
+                                           glow: hex("#3B82F6"), glowCenter: UnitPoint(x: 0.5, y: 0),
+                                           surface: rgb(200, 215, 255))
+            case .opal: return Palette(top: hex("#1C1C26"), mid: hex("#121219"), bottom: hex("#060608"),
+                                       glow: hex("#A5F3FC"), glowCenter: UnitPoint(x: 0.85, y: 0),
+                                       surface: rgb(230, 235, 255))
+            case .copper: return Palette(top: hex("#1A2128"), mid: hex("#10151A"), bottom: hex("#050708"),
+                                         glow: hex("#E07A3F"), glowCenter: UnitPoint(x: 0.1, y: 0),
+                                         surface: rgb(255, 225, 205))
             }
         }
 
@@ -101,6 +139,18 @@ final class LiveTVTheme: @unchecked Sendable {
             case .ocean: return LiveTVText.string("livetv.theme.ocean", "Deep Ocean")
             case .gold: return LiveTVText.string("livetv.theme.gold", "Gold")
             case .rose: return LiveTVText.string("livetv.theme.rose", "Rosé")
+            case .frost: return LiveTVText.string("livetv.theme.frost", "Frost")
+            case .cinema: return LiveTVText.string("livetv.theme.cinema", "Cinema")
+            case .lagoon: return LiveTVText.string("livetv.theme.lagoon", "Lagoon")
+            case .dusk: return LiveTVText.string("livetv.theme.dusk", "Dusk")
+            case .cosmos: return LiveTVText.string("livetv.theme.cosmos", "Cosmos")
+            case .espresso: return LiveTVText.string("livetv.theme.espresso", "Espresso")
+            case .jade: return LiveTVText.string("livetv.theme.jade", "Jade")
+            case .neonCity: return LiveTVText.string("livetv.theme.neonCity", "Neon City")
+            case .sakura: return LiveTVText.string("livetv.theme.sakura", "Sakura Night")
+            case .sapphire: return LiveTVText.string("livetv.theme.sapphire", "Sapphire")
+            case .opal: return LiveTVText.string("livetv.theme.opal", "Opal")
+            case .copper: return LiveTVText.string("livetv.theme.copper", "Copper")
             }
         }
 
@@ -113,6 +163,18 @@ final class LiveTVTheme: @unchecked Sendable {
             case .ocean: return .sky
             case .gold: return .gold
             case .rose: return .rose
+            case .frost: return .frost
+            case .cinema: return .champagne
+            case .lagoon: return .coral
+            case .dusk: return .peach
+            case .cosmos: return .starlight
+            case .espresso: return .latte
+            case .jade: return .pearl
+            case .neonCity: return .electric
+            case .sakura: return .blossom
+            case .sapphire: return .silver
+            case .opal: return .opal
+            case .copper: return .copper
             default: return .white
             }
         }
@@ -122,6 +184,8 @@ final class LiveTVTheme: @unchecked Sendable {
 
     enum Selection: String, CaseIterable, Sendable {
         case white, aurora, ember, neon, sky, gold, rose, mint
+        case frost, champagne, coral, peach, starlight, latte
+        case pearl, electric, blossom, silver, opal, copper
 
         /// One colour, or the two ends of a 100° gradient.
         var colors: [Color] {
@@ -134,6 +198,18 @@ final class LiveTVTheme: @unchecked Sendable {
             case .gold: return [hex("#FDE68A"), hex("#F5A70B")]
             case .rose: return [hex("#FBD3E9"), hex("#F472B6")]
             case .mint: return [hex("#7CF2B0")]
+            case .frost: return [hex("#F2F8FF"), hex("#A9CCFF")]
+            case .champagne: return [hex("#F8EBD3"), hex("#E2BE84")]
+            case .coral: return [hex("#FFC2A8"), hex("#FF7A8A")]
+            case .peach: return [hex("#FFE0A3"), hex("#FF9E7A")]
+            case .starlight: return [hex("#E0E7FF"), hex("#B794F6")]
+            case .latte: return [hex("#F5E6D0"), hex("#D9A877")]
+            case .pearl: return [hex("#FDFCF7"), hex("#BDEFD9")]
+            case .electric: return [hex("#FFF27A"), hex("#FFC400")]
+            case .blossom: return [hex("#FFE8EF"), hex("#FFB0C6")]
+            case .silver: return [hex("#F8FAFC"), hex("#C7D2E0")]
+            case .opal: return [hex("#A5F3FC"), hex("#F0ABFC")]
+            case .copper: return [hex("#FFD2B0"), hex("#D9774A")]
             }
         }
 
@@ -148,6 +224,18 @@ final class LiveTVTheme: @unchecked Sendable {
             case .gold: return hex("#2A1C02")
             case .rose: return hex("#2E0619")
             case .mint: return hex("#04210F")
+            case .frost: return hex("#0A1A2E")
+            case .champagne: return hex("#2A1A06")
+            case .coral: return hex("#2E0810")
+            case .peach: return hex("#2A1005")
+            case .starlight: return hex("#120A2E")
+            case .latte: return hex("#2A1606")
+            case .pearl: return hex("#06291C")
+            case .electric: return hex("#1F1600")
+            case .blossom: return hex("#3A0A1A")
+            case .silver: return hex("#0F172A")
+            case .opal: return hex("#1A0A2A")
+            case .copper: return hex("#2A0F03")
             }
         }
 
@@ -163,6 +251,18 @@ final class LiveTVTheme: @unchecked Sendable {
             case .gold: return hex("#F5A70B")
             case .rose: return hex("#F472B6")
             case .mint: return hex("#7CF2B0")
+            case .frost: return hex("#A9CCFF")
+            case .champagne: return hex("#E2BE84")
+            case .coral: return hex("#FF7A8A")
+            case .peach: return hex("#FF9E7A")
+            case .starlight: return hex("#B794F6")
+            case .latte: return hex("#D9A877")
+            case .pearl: return hex("#6EE7B7")
+            case .electric: return hex("#FFD000")
+            case .blossom: return hex("#FF8FB1")
+            case .silver: return hex("#94A3B8")
+            case .opal: return hex("#D8B4FE")
+            case .copper: return hex("#D9774A")
             }
         }
 
@@ -184,6 +284,18 @@ final class LiveTVTheme: @unchecked Sendable {
             case .gold: return LiveTVText.string("livetv.theme.goldGradient", "Gold gradient")
             case .rose: return LiveTVText.string("livetv.theme.roseGradient", "Rosé gradient")
             case .mint: return LiveTVText.string("livetv.theme.mint", "Mint")
+            case .frost: return LiveTVText.string("livetv.theme.frostGradient", "Frost gradient")
+            case .champagne: return LiveTVText.string("livetv.theme.champagneGradient", "Champagne gradient")
+            case .coral: return LiveTVText.string("livetv.theme.coralGradient", "Coral gradient")
+            case .peach: return LiveTVText.string("livetv.theme.peachGradient", "Peach gradient")
+            case .starlight: return LiveTVText.string("livetv.theme.starlightGradient", "Starlight gradient")
+            case .latte: return LiveTVText.string("livetv.theme.latteGradient", "Latte gradient")
+            case .pearl: return LiveTVText.string("livetv.theme.pearlGradient", "Pearl gradient")
+            case .electric: return LiveTVText.string("livetv.theme.electricGradient", "Electric gradient")
+            case .blossom: return LiveTVText.string("livetv.theme.blossomGradient", "Blossom gradient")
+            case .silver: return LiveTVText.string("livetv.theme.silverGradient", "Silver gradient")
+            case .opal: return LiveTVText.string("livetv.theme.opalGradient", "Opal gradient")
+            case .copper: return LiveTVText.string("livetv.theme.copperGradient", "Copper gradient")
             }
         }
     }
