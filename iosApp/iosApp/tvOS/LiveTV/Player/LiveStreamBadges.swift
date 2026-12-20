@@ -106,7 +106,10 @@ struct LiveStreamBadgeRow: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
-                    .frame(maxWidth: 420)
+                    // As wide as the name, up to 420 pt. (A `maxWidth` frame
+                    // grew to 420 whatever the name, so "Omega" sat in a pill
+                    // four times its length.)
+                    .modifier(LiveStreamCappedWidth(max: 420))
                 }
             }
         }
@@ -127,6 +130,36 @@ struct LiveStreamBadgeRow: View {
         }
         if let provider { parts.append("Playlist \(provider)") }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Its content's own width, but never more than `max`: longer content is
+/// offered `max` and truncates.
+private struct LiveStreamCappedWidth: ViewModifier {
+    let max: CGFloat
+
+    func body(content: Content) -> some View {
+        CappedWidthLayout(max: max) { content }
+    }
+
+    private struct CappedWidthLayout: Layout {
+        let max: CGFloat
+
+        private func width(_ proposal: ProposedViewSize, _ subview: LayoutSubview) -> CGFloat {
+            let ideal = subview.sizeThatFits(.unspecified).width
+            return min(ideal, max, proposal.width ?? .infinity)
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let subview = subviews.first else { return .zero }
+            let w = width(proposal, subview)
+            return subview.sizeThatFits(ProposedViewSize(width: w, height: proposal.height))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            guard let subview = subviews.first else { return }
+            subview.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+        }
     }
 }
 
