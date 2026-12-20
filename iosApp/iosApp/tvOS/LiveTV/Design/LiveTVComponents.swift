@@ -122,11 +122,14 @@ struct LiveTVProgrammeBadges: View {
     var flags: LiveTVProgrammeFlags
     /// Leave out LIVE (the hero's status pill already says LIVE).
     var hidesLive = false
-    var fontSize: CGFloat = 12
-    var height: CGFloat = 20
+    /// Kept small so a badge sits under the title rather than competing with
+    /// it; 10 pt is still readable from the sofa (9 pt was not).
+    var fontSize: CGFloat = 10
+    var height: CGFloat = 16
+    var spacing: CGFloat = 5
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: spacing) {
             if flags.contains(.live), !hidesLive {
                 Text(LiveTVText.liveBadge)
                     .font(.liveTV(fontSize, .bold))

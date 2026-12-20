@@ -51,7 +51,7 @@ struct LiveTVGuideHero: View {
                 // A live broadcast on now is already "LIVE" in the pill.
                 if let programme, !programme.flags.subtracting(status == .live ? .live : []).isEmpty {
                     LiveTVProgrammeBadges(flags: programme.flags, hidesLive: status == .live,
-                                          fontSize: 16, height: 32)
+                                          fontSize: 13, height: 24, spacing: 6)
                 }
                 if let channel {
                     Text(verbatim: "\(channel.number) · \(channel.name)")
