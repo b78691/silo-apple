@@ -135,7 +135,8 @@ with upstream, not at build time, and not at runtime. When in doubt, leave VOD a
   publishes the unsigned IPA as the latest release on the fork's Releases page. It resolves only the
   TrueHD hook next to the AetherEngine revision; any other conflict, failed check or failed test fails
   the run, pushes nothing, and GitHub notifies the owner. The fork's default branch is `livetv`, because
-  GitHub runs scheduled workflows only from the default branch. When the owner asks to "sync upstream"
+  GitHub runs scheduled workflows only from the default branch. The Live TV version moves only when Live TV
+  changed; a night with only Silo's changes is released as `livetv-M.m.p-silo.N`. When the owner asks to "sync upstream"
   after a failed night, merge by hand by the rules in section 2 and build.
 - **Privacy.** Never put the owner's real Xtream account (server, username, password) in code, commits,
   CI secrets, logs or test fixtures; CI uses the mock server and demo data only. Never ask for passwords

@@ -35,10 +35,10 @@ on:
         type: boolean
         default: false
       bump:
-        description: "Version bump (semver): patch for a very small update, minor for normal releases, major for a big feature"
+        description: "Version bump (semver). auto: minor if Live TV changed since the last release, otherwise the number stays. patch for a very small update, major for a big feature"
         type: choice
-        default: minor
-        options: [patch, minor, major]
+        default: auto
+        options: [auto, patch, minor, major]
       highlights:
         description: "Optional few words for the release title, e.g. audio pill, AetherEngine update"
         type: string
@@ -63,6 +63,8 @@ jobs:
       sha: ${{ steps.merge.outputs.sha }}
       upstream: ${{ steps.merge.outputs.upstream }}
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      silo_update: ${{ steps.version.outputs.silo_update }}
     steps:
       - name: When this run started
         run: |
@@ -179,8 +181,15 @@ jobs:
       # the Live TV tab); the release then uses the same number.
       #   tag    livetv-M.m.p                     Live TV version, semver major.minor.patch
       #   title  Live TV M.m.p · Silo X.Y.Z (B)   upstream's newest build included
-      # Nightly releases bump the minor number (2.6.1 -> 2.7.0). A manual run
-      # with bump=patch takes the next patch for a very small update
+      # The number is Live TV's own: it moves only when Live TV changed since
+      # the last release (a commit the release notes would list), and then by
+      # a minor (2.6.1 -> 2.7.0). A night that only brings in Silo's changes
+      # keeps it, as the next Silo update of that version:
+      #   tag    livetv-M.m.p-silo.N
+      #   title  Live TV M.m.p · Silo X.Y.Z (B) · Silo update N
+      # (Every night used to take a new minor, so 2.9.0 and 2.10.0 came out
+      # with "No Live TV changes"; they are now 2.8.0's Silo updates 1 and 2.)
+      # A manual run with bump=patch takes the next patch for a very small update
       # (2.6.0 -> 2.6.1), and bump=major starts the next major (3.4.2 -> 4.0.0)
       # for a big feature. The older two-part tags (livetv-2.5, livetv-2.6)
       # count as M.m.0. The date-named releases before this scheme were
@@ -190,23 +199,47 @@ jobs:
         id: version
         if: steps.merge.outputs.changed == 'true'
         env:
-          BUMP: ${{ inputs.bump || 'minor' }}
+          BUMP: ${{ inputs.bump || 'auto' }}
+          SHA: ${{ steps.merge.outputs.sha }}
         run: |
           set -euo pipefail
           git fetch --tags --quiet origin || true
           # Two-part tags from before semver (livetv-2.6) read as M.m.0.
           last=$(git tag -l 'livetv-*' \
-            | sed -nE 's/^livetv-([0-9]+\.[0-9]+)$/\1.0/p; s/^livetv-([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' \
+            | sed -nE 's/^livetv-([0-9]+\.[0-9]+)$/\1.0/p; s/^livetv-([0-9]+\.[0-9]+\.[0-9]+)(-silo\.[0-9]+)?$/\1/p' \
             | sort -V | tail -1)
           last=${last:-2.4.0}
+          # Silo updates of that version so far, and the newest release of it.
+          updates=$(git tag -l "livetv-$last-silo.*" | sed -nE 's/^.*-silo\.([0-9]+)$/\1/p' | sort -n | tail -1)
+          updates=${updates:-0}
+          newest="livetv-$last"
+          if [ "$updates" -gt 0 ]; then newest="livetv-$last-silo.$updates"; fi
+          if [ "$BUMP" = auto ]; then
+            BUMP=minor
+            # The same commits the release notes list. An unknown last
+            # release counts as changed.
+            if git rev-parse -q --verify "refs/tags/$newest" >/dev/null; then
+              changes=$(git log --no-merges --invert-grep --fixed-strings --grep='[no changelog]' --format='%h %s' \
+                "$newest..$SHA" -- iosApp/iosApp/tvOS/LiveTV iosApp/Tests/LiveTV)
+              if [ -n "$changes" ]; then echo "Live TV changes since $newest:"; echo "$changes"; else BUMP=none; fi
+            fi
+          fi
           IFS=. read -r major minor patch <<< "$last"
+          silo_update=""
           case "$BUMP" in
+            none)  version="$last"; silo_update=$(( updates + 1 )) ;;
             major) version="$(( major + 1 )).0.0" ;;
             patch) version="$major.$minor.$(( patch + 1 ))" ;;
             *)     version="$major.$(( minor + 1 )).0" ;;
           esac
-          echo "Live TV $version (after $last)"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          tag="livetv-$version"
+          if [ -n "$silo_update" ]; then tag="$tag-silo.$silo_update"; fi
+          echo "Live TV $version, released as $tag (after $newest)"
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "silo_update=$silo_update"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: Build and test
@@ -250,6 +283,8 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           HIGHLIGHTS: ${{ inputs.highlights || '' }}
           VERSION: ${{ needs.sync.outputs.version }}
+          TAG: ${{ needs.sync.outputs.tag }}
+          SILO_UPDATE: ${{ needs.sync.outputs.silo_update }}
         run: |
           set -euo pipefail
           # The IPA from the xcode-27 runner (the only one since 2026-12-17).
@@ -276,7 +311,8 @@ jobs:
           git fetch --quiet https://github.com/Silo-Server/silo-apple.git '+refs/tags/v*:refs/tags/v*' || true
           n="$VERSION"
           [[ "$n" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::No Live TV version from the sync job ($n)"; exit 1; }
-          tag="livetv-$n"
+          tag="$TAG"
+          [[ "$tag" == "livetv-$n" || "$tag" == "livetv-$n-silo."* ]] || { echo "::error::The release tag ($tag) doesn't match Live TV $n"; exit 1; }
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             echo "::error::$tag already exists (a run released it meanwhile?). Run again to take the next number."; exit 1
           fi
@@ -299,6 +335,7 @@ jobs:
 
           base=$(silo_base "$UPSTREAM")
           title="Live TV $n · Silo $base"
+          if [ -n "$SILO_UPDATE" ]; then title="$title · Silo update $SILO_UPDATE"; fi
           if [ -n "$HIGHLIGHTS" ]; then title="$title — $HIGHLIGHTS"; fi
 
           previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName -q '.[0].tagName' || true)
@@ -313,7 +350,11 @@ jobs:
             fi
             if [ -n "$previous" ] && git rev-parse -q --verify "refs/tags/$previous" >/dev/null; then
               prev_base=$(silo_base "$(git merge-base "$previous" "$UPSTREAM")")
-              echo "### Live TV changes since $(label "$previous")"
+              if [ -n "$SILO_UPDATE" ]; then
+                echo "### Live TV (still $n)"
+              else
+                echo "### Live TV changes since $(label "$previous")"
+              fi
               # A commit whose message says [no changelog] isn't listed (the owner's call).
               lt=$(git log --no-merges --invert-grep --fixed-strings --grep='[no changelog]' --format='- %s' \
                 "$previous..$SHA" -- iosApp/iosApp/tvOS/LiveTV iosApp/Tests/LiveTV 2>/dev/null | head -60 || true)
