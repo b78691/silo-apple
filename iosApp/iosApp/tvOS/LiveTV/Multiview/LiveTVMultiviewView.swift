@@ -29,6 +29,9 @@ struct LiveTVMultiviewView: View {
     @State private var noticeTask: Task<Void, Never>?
     /// The picture being moved (Select held on it): arrows swap it.
     @State private var movingID: UUID?
+    /// The picture being resized (Change size in its options): arrows change
+    /// its size, ten per cent a press.
+    @State private var resizingID: UUID?
     /// Save Multiview Set's name card.
     @State private var savingSet = false
     @State private var setName = ""
@@ -40,7 +43,7 @@ struct LiveTVMultiviewView: View {
 
     var body: some View {
         let frames = Self.frames(for: slots, main: model.mainID.map(Slot.tile), layout: effectiveLayout,
-                                 trayOpen: trayTarget != nil)
+                                 trayOpen: trayTarget != nil, sizing: model.hasCustomSizes ? model.sizing : nil)
         ZStack(alignment: .topLeading) {
             Color.black
             ForEach(model.tiles) { tile in
@@ -60,10 +63,13 @@ struct LiveTVMultiviewView: View {
             if let id = movingID, let frame = frames[.tile(id)] {
                 moveArrows(around: frame, frames: frames)
             }
+            if let id = resizingID {
+                resizeOverlay(id, frames: frames)
+            }
             if savingSet {
                 saveSetCard
             }
-            if hintsVisible, trayTarget == nil, menuTileID == nil, !model.tiles.isEmpty {
+            if hintsVisible, resizingID == nil, trayTarget == nil, menuTileID == nil, !model.tiles.isEmpty {
                 hints
                     .padding(.bottom, 26)
                     .frame(width: 1920, height: 1080, alignment: .bottom)
@@ -90,7 +96,7 @@ struct LiveTVMultiviewView: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .foregroundStyle(.white)
         .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.88), value: layoutKey)
-        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: menuTileID)
+        .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: [menuTileID, resizingID])
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.3), value: notice)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.4), value: hintsVisible)
         .animation(reduceMotion ? nil : LiveTVTokens.ease(0.4), value: labelsVisible)
@@ -102,6 +108,7 @@ struct LiveTVMultiviewView: View {
         }
         .onExitCommand {
             if movingID != nil { drop() }
+            else if resizingID != nil { endResizing() }
             else if savingSet { endSavingSet() }
             else { back() }
         }
@@ -126,16 +133,18 @@ struct LiveTVMultiviewView: View {
     }
 
     private var layoutKey: String {
-        "\(trayTarget != nil)|\(effectiveLayout.rawValue)|\(model.mainID?.uuidString ?? "")|\(slots.count)"
+        "\(trayTarget != nil)|\(effectiveLayout.rawValue)|\(model.mainID?.uuidString ?? "")|\(slots.count)|"
+            + model.tiles.map { "\(model.percent($0.id))" }.joined(separator: ",")
     }
 
     /// Where each picture goes on the 1920×1080 screen.
     ///
     /// Grid: two side by side, three or four in a 2×2. Focus: the main
     /// picture large on the left, the others stacked on the right. With the
-    /// tray up, every picture in a strip above it.
+    /// tray up, every picture in a strip above it. `sizing`: the viewer
+    /// changed the pictures' sizes, so they go where those fit.
     static func frames(for slots: [Slot], main: Slot?, layout: LiveTVMultiviewModel.Layout,
-                       trayOpen: Bool) -> [Slot: CGRect] {
+                       trayOpen: Bool, sizing: LiveTVMultiviewSizing? = nil) -> [Slot: CGRect] {
         var frames: [Slot: CGRect] = [:]
         guard !slots.isEmpty else { return frames }
         if trayOpen {
@@ -146,6 +155,10 @@ struct LiveTVMultiviewView: View {
                 frames[slot] = CGRect(x: x0 + CGFloat(i) * (w + gap), y: y, width: w, height: h)
             }
             return frames
+        }
+        if let sizing {
+            let sized = sizing.frames()
+            if sized.count == slots.count { return Dictionary(uniqueKeysWithValues: zip(slots, sized)) }
         }
         if layout == .focus, slots.count >= 2 {
             let mainSlot = main.flatMap { slots.contains($0) ? $0 : nil } ?? slots[0]
@@ -178,9 +191,10 @@ struct LiveTVMultiviewView: View {
         return frames
     }
 
-    /// The options menu sits over its picture, kept on screen.
+    /// The options menu sits over its picture, kept on screen (it is up to
+    /// about 740 pt tall).
     static func menuCentre(for frame: CGRect) -> CGPoint {
-        CGPoint(x: min(max(frame.midX, 320), 1600), y: min(max(frame.midY, 330), 750))
+        CGPoint(x: min(max(frame.midX, 320), 1600), y: min(max(frame.midY, 390), 690))
     }
 
     // MARK: Pictures
@@ -189,19 +203,26 @@ struct LiveTVMultiviewView: View {
         let selected = tile.id == model.selectedID
         let compact = trayTarget != nil || frame.width < 600
         let moving = movingID == tile.id
+        let resizing = resizingID == tile.id
+        // The picture being moved or resized, if any.
+        let held = movingID ?? resizingID
         return LiveTVMultiviewTileView(tile: tile, isSelected: selected || trayTarget == .replace(tile.id),
                                        showsLabels: labelsVisible || trayTarget != nil, compact: compact,
                                        showsProvider: showsProvider)
             .frame(width: frame.width, height: frame.height)
             .contentShape(Rectangle())
-            // While one picture moves it is the only one focus can be on,
-            // so every arrow comes here and swaps it.
-            .focusable(trayTarget == nil && menuTileID == nil && !savingSet && (movingID == nil || moving))
+            // While one picture moves (or changes size) it is the only one
+            // focus can be on, so every arrow comes here.
+            .focusable(trayTarget == nil && menuTileID == nil && !savingSet && (held == nil || held == tile.id))
             .focusEffectDisabled()
             .focused($focus, equals: .tile(tile.id))
-            .onTapGesture { moving ? drop() : openMenu(tile) }
+            .onTapGesture {
+                if moving { drop() } else if resizing { endResizing() } else { openMenu(tile) }
+            }
             .onLongPressGesture(minimumDuration: 0.6) { startMoving(tile) }
-            .modifier(LiveTVMoveHandler(isOn: moving) { direction in move(tile, direction, frames: currentFrames) })
+            .modifier(LiveTVMoveHandler(isOn: moving || resizing) { direction in
+                if resizing { resize(tile, direction) } else { move(tile, direction, frames: currentFrames) }
+            })
             .scaleEffect(moving ? 1.04 : 1)
             .shadow(color: .black.opacity(moving ? 0.7 : 0), radius: 40, y: 30)
             .zIndex(moving ? 3 : 0)
@@ -229,7 +250,7 @@ struct LiveTVMultiviewView: View {
         )
         .foregroundStyle(LiveTVTokens.Color.white(isFocused || targeted ? 1 : 0.8))
         .contentShape(Rectangle())
-        .focusable(trayTarget == nil && menuTileID == nil && movingID == nil && !savingSet)
+        .focusable(trayTarget == nil && menuTileID == nil && movingID == nil && resizingID == nil && !savingSet)
         .focusEffectDisabled()
         .focused($focus, equals: .empty)
         .onTapGesture { openTray(.add) }
@@ -294,6 +315,19 @@ struct LiveTVMultiviewView: View {
                         closeMenu()
                     }
                 }
+                if model.tiles.count > 1 {
+                    menuRow("plus.magnifyingglass",
+                            LiveTVText.string("livetv.mv.size", "Change size (\(model.percent(tile.id))%)"), id: "size") {
+                        startResizing(tile)
+                    }
+                    if model.hasCustomSizes {
+                        menuRow("arrow.counterclockwise", LiveTVText.string("livetv.mv.sizeReset", "Reset sizes"),
+                                id: "sizeReset") {
+                            model.resetSizes()
+                            closeMenu()
+                        }
+                    }
+                }
                 menuRow("list.bullet", LiveTVText.string("livetv.mv.whatsOn", "What's on"), id: "schedule") {
                     Task { await loadSchedule(tile) }
                 }
@@ -351,6 +385,8 @@ struct LiveTVMultiviewView: View {
     private func layoutButton(_ layout: LiveTVMultiviewModel.Layout) -> some View {
         let selected = effectiveLayout == layout
         return Button {
+            // The layout already showing: back to its own sizes.
+            model.resetSizes()
             model.layout = layout
             closeMenu()
         } label: {
@@ -367,11 +403,12 @@ struct LiveTVMultiviewView: View {
     // MARK: Moving a picture
 
     private var currentFrames: [Slot: CGRect] {
-        Self.frames(for: slots, main: model.mainID.map(Slot.tile), layout: effectiveLayout, trayOpen: trayTarget != nil)
+        Self.frames(for: slots, main: model.mainID.map(Slot.tile), layout: effectiveLayout, trayOpen: trayTarget != nil,
+                    sizing: model.hasCustomSizes ? model.sizing : nil)
     }
 
     private func startMoving(_ tile: LiveTVMultiviewTile) {
-        guard model.tiles.count > 1, trayTarget == nil, menuTileID == nil else { return }
+        guard model.tiles.count > 1, trayTarget == nil, menuTileID == nil, resizingID == nil else { return }
         menuTileID = nil
         movingID = tile.id
         model.select(tile.id)
@@ -439,6 +476,84 @@ struct LiveTVMultiviewView: View {
         .frame(width: 1920, height: 1080)
         .allowsHitTesting(false)
         .zIndex(5)
+    }
+
+    // MARK: Resizing a picture
+
+    private func startResizing(_ tile: LiveTVMultiviewTile) {
+        guard model.tiles.count > 1 else { return }
+        menuTileID = nil
+        schedule = nil
+        resizingID = tile.id
+        model.select(tile.id)
+        // The picture takes the arrows from here on; keep focus on it.
+        Task { @MainActor in
+            await Task.yield()
+            focus = .tile(tile.id)
+        }
+    }
+
+    private func endResizing() {
+        resizingID = nil
+        focusSelected()
+    }
+
+    private func resize(_ tile: LiveTVMultiviewTile, _ direction: MoveCommandDirection) {
+        switch direction {
+        case .right, .up: model.resize(tile.id, bigger: true)
+        case .left, .down: model.resize(tile.id, bigger: false)
+        @unknown default: break
+        }
+    }
+
+    /// Every picture's size while one is being changed; the one changing has
+    /// − and +, dimmed when it can't go further.
+    private func resizeOverlay(_ id: UUID, frames: [Slot: CGRect]) -> some View {
+        ZStack {
+            resizeHints
+                .padding(.bottom, 26)
+                .frame(width: 1920, height: 1080, alignment: .bottom)
+            ForEach(model.tiles) { tile in
+                let changing = tile.id == id
+                let frame = frames[.tile(tile.id)] ?? .zero
+                HStack(spacing: 22) {
+                    if changing {
+                        Image(systemName: "minus").opacity(model.canResize(id, bigger: false) ? 1 : 0.3)
+                    }
+                    Text(verbatim: "\(model.percent(tile.id))%")
+                        .font(.liveTV(changing ? 46 : 24, .bold).monospacedDigit())
+                        .contentTransition(.numericText())
+                    if changing {
+                        Image(systemName: "plus").opacity(model.canResize(id, bigger: true) ? 1 : 0.3)
+                    }
+                }
+                .font(.system(size: 28, weight: .bold))
+                .padding(.horizontal, changing ? 34 : 20)
+                .frame(height: changing ? 92 : 52)
+                .background(Capsule().fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.86)))
+                .overlay(Capsule().strokeBorder(LiveTVTokens.Color.white(changing ? 0.3 : 0.12), lineWidth: 1))
+                .position(x: frame.midX, y: frame.midY)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: "\(tile.channel.name), \(model.percent(tile.id))%"))
+            }
+        }
+        .frame(width: 1920, height: 1080)
+        .allowsHitTesting(false)
+        .transition(.opacity)
+        .zIndex(4)
+    }
+
+    private var resizeHints: some View {
+        HStack(spacing: 34) {
+            hint(LiveTVText.string("livetv.mv.hintRight", "Right"), LiveTVText.string("livetv.mv.hintBigger", "10% bigger"))
+            hint(LiveTVText.string("livetv.mv.hintLeft", "Left"), LiveTVText.string("livetv.mv.hintSmaller", "10% smaller"))
+            hint(LiveTVText.string("livetv.mv.hintClick", "Click"), LiveTVText.string("livetv.mv.hintDone", "done"))
+        }
+        .font(.liveTV(20, .medium))
+        .padding(.horizontal, 34)
+        .frame(height: 58)
+        .background(Capsule().fill(Color(red: 16 / 255, green: 19 / 255, blue: 24 / 255).opacity(0.88)))
+        .overlay(Capsule().strokeBorder(LiveTVTokens.Color.white(0.12), lineWidth: 1))
     }
 
     // MARK: Saved sets

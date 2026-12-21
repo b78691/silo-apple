@@ -34,6 +34,9 @@ struct LiveTVMultiviewSet: Codable, Equatable, Identifiable, Sendable {
     var layout: String
     var mainIndex: Int?
     var soundIndex: Int?
+    /// Each channel's size in per cent, when the sizes were changed (nil in
+    /// sets saved before they could be, and with the layout's own sizes).
+    var sizes: [Int]? = nil
 }
 
 /// One picture in Multiview: a channel, its own engine, and what it plays.
@@ -99,7 +102,11 @@ final class LiveTVMultiviewModel {
     private(set) var tiles: [LiveTVMultiviewTile] = []
     /// The picture with the white outline: its sound plays.
     private(set) var selectedID: UUID?
-    var layout: Layout = .grid
+    /// Another layout starts from its own sizes.
+    var layout: Layout = .grid { didSet { if layout != oldValue { resetSizes() } } }
+    /// The sizes the viewer gave the pictures, as a share of their size in
+    /// the layout (see `LiveTVMultiviewSizing`). Empty: the layout's own.
+    private(set) var sizes: [UUID: Double] = [:]
     /// The big picture in the focus layout.
     private(set) var mainID: UUID?
     /// Connections each account allows (`user_info.max_connections`).
@@ -183,9 +190,13 @@ final class LiveTVMultiviewModel {
         guard refusal(for: channel) == nil, let engine = try? AetherEngine() else { return nil }
         LiveTVGuidePreview.stopActive()
         let tile = LiveTVMultiviewTile(channel: channel, engine: engine)
+        // Among pictures of chosen sizes a new one starts as small as the
+        // smallest, and they make room for it.
+        let smallest = sizes.values.min()
         tiles.append(tile)
         if selectedID == nil { select(tile.id) }
         if mainID == nil { mainID = tile.id }
+        if let smallest { sizes[tile.id] = smallest; refit() }
         watch(tile)
         start(tile)
         return tile
@@ -209,22 +220,76 @@ final class LiveTVMultiviewModel {
         close(tile)
         tile.watchers.removeAll()
         tiles.removeAll { $0.id == tile.id }
-        if mainID == tile.id { mainID = tiles.first?.id }
+        sizes[tile.id] = nil
+        if mainID == tile.id {
+            mainID = tiles.first?.id
+            // Another picture is the big one now: its size meant something else.
+            if layout == .focus { resetSizes() }
+        }
+        if tiles.count < 2 { resetSizes() } else { refit() }
         if selectedID == tile.id { select(tiles.first?.id) }
     }
 
     func makeMain(_ tile: LiveTVMultiviewTile) {
+        if mainID != tile.id { resetSizes() }
         mainID = tile.id
         layout = .focus
     }
 
+    // MARK: Sizes
+
+    var hasCustomSizes: Bool { !sizes.isEmpty }
+
+    /// The pictures' sizes as they stand, for working out where they go.
+    var sizing: LiveTVMultiviewSizing {
+        LiveTVMultiviewSizing(
+            scales: tiles.map { sizes[$0.id] ?? 1 },
+            mainIndex: layout == .focus && tiles.count >= 2 ? tiles.firstIndex { $0.id == mainID } : nil,
+            hasEmpty: !isFull
+        )
+    }
+
+    /// The picture's size in per cent of its size in the layout.
+    func percent(_ id: UUID) -> Int { Int(((sizes[id] ?? 1) * 100).rounded()) }
+
+    /// Makes a picture ten per cent bigger or smaller, the others giving or
+    /// taking the room. False: it is as big, or as small, as it goes.
+    @discardableResult
+    func resize(_ id: UUID, bigger: Bool) -> Bool {
+        guard let scales = resized(id, bigger: bigger) else { return false }
+        setSizes(scales)
+        return true
+    }
+
+    func canResize(_ id: UUID, bigger: Bool) -> Bool { resized(id, bigger: bigger) != nil }
+
+    /// Back to the layout's own sizes.
+    func resetSizes() {
+        if !sizes.isEmpty { sizes = [:] }
+    }
+
+    private func resized(_ id: UUID, bigger: Bool) -> [Double]? {
+        guard let index = tiles.firstIndex(where: { $0.id == id }) else { return nil }
+        return sizing.resized(index, by: bigger ? LiveTVMultiviewSizing.step : -LiveTVMultiviewSizing.step)
+    }
+
+    private func setSizes(_ scales: [Double]) {
+        sizes = Dictionary(uniqueKeysWithValues: zip(tiles.map(\.id), scales))
+    }
+
+    /// Brings chosen sizes down together if a change left no room for them.
+    private func refit() {
+        if hasCustomSizes { setSizes(sizing.fitted()) }
+    }
+
     /// Two pictures change places (holding a picture and pressing an arrow).
     /// In the focus layout the big place stays big: whichever moves into it
-    /// becomes the big picture.
+    /// becomes the big picture. Chosen sizes belong to the places, too.
     func swap(_ a: UUID, _ b: UUID) {
         guard let i = tiles.firstIndex(where: { $0.id == a }), let j = tiles.firstIndex(where: { $0.id == b }) else { return }
         tiles.swapAt(i, j)
         if mainID == a { mainID = b } else if mainID == b { mainID = a }
+        if hasCustomSizes { (sizes[a], sizes[b]) = (sizes[b], sizes[a]) }
     }
 
     // MARK: Saved sets
@@ -236,7 +301,8 @@ final class LiveTVMultiviewModel {
             channels: tiles.map { LiveTVMultiviewSet.Ref(accountID: $0.channel.accountID, streamID: $0.channel.streamID) },
             layout: layout.rawValue,
             mainIndex: tiles.firstIndex { $0.id == mainID },
-            soundIndex: tiles.firstIndex { $0.id == selectedID }
+            soundIndex: tiles.firstIndex { $0.id == selectedID },
+            sizes: hasCustomSizes ? tiles.map { percent($0.id) } : nil
         )
     }
 
@@ -253,7 +319,7 @@ final class LiveTVMultiviewModel {
     }
 
     /// Replaces the pictures with `set`'s channels, in its places, with its
-    /// layout and sound. Returns how many couldn't be opened.
+    /// layout, sizes and sound. Returns how many couldn't be opened.
     @discardableResult
     func open(_ set: LiveTVMultiviewSet, channels: [LiveTVChannel]) -> Int {
         tiles.forEach { remove($0) }
@@ -267,6 +333,11 @@ final class LiveTVMultiviewModel {
         }
         layout = Layout(rawValue: set.layout) ?? .grid
         if let main = set.mainIndex.flatMap({ opened[$0] }) { mainID = main }
+        // Its sizes only make sense with every picture there.
+        if missed == 0, tiles.count > 1, let saved = set.sizes, saved.count == tiles.count, saved.allSatisfy({ $0 > 0 }) {
+            setSizes(saved.map { Double($0) / 100 })
+            refit()
+        }
         if let sound = set.soundIndex.flatMap({ opened[$0] }) { select(sound) }
         return missed
     }
@@ -315,6 +386,7 @@ final class LiveTVMultiviewModel {
         tiles.removeAll()
         selectedID = nil
         mainID = nil
+        resetSizes()
         if !keepDisplayMode { LiveTVDisplayCriteria.release() }
         if isLogging {
             isLogging = false
@@ -350,7 +422,7 @@ final class LiveTVMultiviewModel {
             // The limit may not be read yet (the first picture starts before
             // the tray asks): read it now, so the budget uses the real one.
             var max = self.maxConnections[channel.accountID]
-            if max == nil, let known = (try? await LiveTVStore.shared.status(for: channel.accountID))?.maxConnections {
+            if max == nil, let known = await LiveTVAccountFacts.status(for: channel.accountID)?.maxConnections {
                 self.maxConnections[channel.accountID] = known
                 max = known
             }
@@ -377,9 +449,15 @@ final class LiveTVMultiviewModel {
             }
             guard !Task.isCancelled, tile.channel == channel else { return }
             tile.engine.volume = tile.id == self.selectedID ? 1 : 0
-            // The guide sync waits until this picture is up.
-            await LiveTVSyncService.shared.streamStarting()
-            defer { Task { await LiveTVSyncService.shared.streamStartFinished() } }
+            // The guide sync waits until this picture is up. It is told, not
+            // waited for: it can be in the middle of an import.
+            let syncPaused = Task { await LiveTVSyncService.shared.streamStarting() }
+            defer {
+                Task {
+                    await syncPaused.value
+                    await LiveTVSyncService.shared.streamStartFinished()
+                }
+            }
             do {
                 try await tile.engine.load(url: url, options: Self.options(userAgent: self.settings.userAgent))
                 let deadline = Date().addingTimeInterval(10)
@@ -414,7 +492,7 @@ final class LiveTVMultiviewModel {
         tile.isPlaying = false
         if let lease = tile.lease {
             tile.lease = nil
-            Task { await LiveTVConnectionBudget.shared.release(lease) }
+            Task { await LiveTVConnectionBudget.shared.release(lease, streamed: true) }
         }
     }
 

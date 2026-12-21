@@ -2575,6 +2575,17 @@
         }
       }
     },
+    "livetv.mv.hintBigger" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10% bigger"
+          }
+        }
+      }
+    },
     "livetv.mv.hintClick" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2593,6 +2604,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "options"
+          }
+        }
+      }
+    },
+    "livetv.mv.hintDone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "done"
           }
         }
       }
@@ -2630,6 +2652,17 @@
         }
       }
     },
+    "livetv.mv.hintLeft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left"
+          }
+        }
+      }
+    },
     "livetv.mv.hintMove" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2648,6 +2681,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "switch picture & sound"
+          }
+        }
+      }
+    },
+    "livetv.mv.hintRight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right"
+          }
+        }
+      }
+    },
+    "livetv.mv.hintSmaller" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10% smaller"
           }
         }
       }
@@ -2857,6 +2912,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saturday football"
+          }
+        }
+      }
+    },
+    "livetv.mv.size" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change size (%lld%%)"
+          }
+        }
+      }
+    },
+    "livetv.mv.sizeReset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset sizes"
           }
         }
       }
