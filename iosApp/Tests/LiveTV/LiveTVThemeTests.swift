@@ -132,6 +132,11 @@ final class LiveTVThemeTests: XCTestCase {
         XCTAssertEqual(LiveConnectionsMonitor.inUse(entry("a", active: 0, max: 5, here: 1)), 1)
         XCTAssertEqual(LiveConnectionsMonitor.inUse(entry("a", active: 3, max: 5, here: 1)), 3)
         XCTAssertEqual(LiveConnectionsMonitor.inUse(entry("a", active: nil, max: nil, here: 2)), 2)
+        // Of 5 counted with 1 open here, the 3 closed here lately are clearing.
+        XCTAssertEqual(LiveConnectionsMonitor.clearing(active: 5, here: 1, closed: 3), 3)
+        XCTAssertEqual(LiveConnectionsMonitor.clearing(active: 2, here: 1, closed: 3), 1, "two have gone already")
+        XCTAssertEqual(LiveConnectionsMonitor.clearing(active: 1, here: 1, closed: 3), 0)
+        XCTAssertEqual(LiveConnectionsMonitor.clearing(active: nil, here: 1, closed: 3), 0)
     }
 
     @MainActor

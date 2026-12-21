@@ -258,16 +258,27 @@ extension Shape {
                            radius: focused ? radius : 0, y: focused ? y : 0)
     }
 
-    /// `liveTVFocusFill` in the chosen selection (Settings › Guide colours):
-    /// focused it fills with the selection and lifts on its shadow (a soft
-    /// glow for a coloured one); unfocused it fills with `unfocused`.
+    /// A control's background in the chosen selection (Settings › Guide
+    /// colours): `unfocused`, and while focused the selection over it, lifted
+    /// on its shadow (a soft glow for a coloured one).
+    ///
+    /// The selection fades in and out as a layer of its own. As one fill that
+    /// changed colour, a gradient selection (most of them) couldn't blend from
+    /// the plain fill and snapped, and the shadow's blur was worked out again
+    /// on every frame as its radius grew. Nothing of it exists while the
+    /// control isn't focused.
     func liveTVSelectionFill(_ unfocused: Color, focused: Bool, shadowOpacity: Double, radius: CGFloat,
                              y: CGFloat) -> some View {
         let selection = LiveTVTheme.shared.selection
         let coloured = selection != .white
-        return liveTVFocusFill(focused ? selection.fill : AnyShapeStyle(unfocused), focused: focused,
-                               shadowOpacity: coloured ? 0.5 : shadowOpacity, radius: radius,
-                               y: coloured ? y * 0.5 : y, shadow: selection.shadow)
+        return fill(unfocused).overlay {
+            if focused {
+                fill(selection.fill)
+                    .shadow(color: selection.shadow.opacity(coloured ? 0.5 : shadowOpacity), radius: radius,
+                            y: coloured ? y * 0.5 : y)
+                    .transition(.opacity)
+            }
+        }
     }
 }
 

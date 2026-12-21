@@ -16,12 +16,21 @@ import SwiftUI
 /// engine can always reach the next cell). The track scrolls by layout as
 /// focus moves, keeping the focused cell in view.
 ///
+/// The ruler and each row's track are laid out in timeline coordinates (x = 0
+/// is `layout.origin`) and moved as one piece: a `geometryGroup` whose
+/// leading padding is the scroll. Placed relative to the scroll instead, every
+/// programme's text, fill and bar animated its own frame on each press, some
+/// hundreds of them at once, and a programme added mid-scroll appeared where
+/// it would end up while its neighbours were still moving.
+///
 /// Redraws are kept to what changed. The grid is `Equatable` on its inputs
 /// (the guide redraws on every focus move; the grid then only redraws for
 /// what it reads itself: the scroll, the day, the clock, the rows). Each row
 /// is its own `Equatable` view that reads only its own listings and hero
 /// flag, so a move up or down redraws the two rows whose highlight changes,
-/// and a batch of listings landing redraws just those rows. Clipping is a
+/// and a batch of listings landing redraws just those rows. Each programme is
+/// `Equatable` too (LiveTVGuideCell): a sideways scroll redraws only the ones
+/// cut by the track's edges. Clipping is a
 /// plain rectangle clip, not a mask (a mask is an offscreen pass per row on
 /// every frame, which over live video in the player's overlay is every
 /// frame of the video).
@@ -48,17 +57,8 @@ struct LiveTVEPGGrid: View, Equatable {
         a.model === b.model && a.isActive == b.isActive && a.width == b.width
     }
 
-    /// How far left of the visible track anything is drawn (cells kept off
-    /// screen for Left, a ruler time half off the edge).
-    ///
-    /// The ruler and each row are stacks placed against a line at the
-    /// track's left edge. A stack lines up by its leftmost child, so with
-    /// nothing pinning it, the furthest-left programme off screen decided
-    /// where the row started: rows drew up to an hour and a half to the
-    /// right of the ruler, and the programme with focus showed far right of
-    /// where the guide scrolled it (or off screen). Every stack now starts
-    /// with an invisible anchor exactly this far left, nothing is drawn
-    /// further left, and the stack is shifted back by the same amount.
+    /// How far left of the visible track a cell kept off screen (for Left)
+    /// may start.
     nonisolated static let offscreenLead: CGFloat = 1_600
     /// How far past each side of the visible track cells and ruler times are
     /// drawn, so a scroll slides them in rather than popping them in.
@@ -88,10 +88,14 @@ struct LiveTVEPGGrid: View, Equatable {
     var body: some View {
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 0) {
-                ruler
-                    .frame(height: G.rulerHeight)
-                    .padding(.leading, trackOffset)
-                    .zIndex(1)
+                // Another day: the times cross-fade (LiveTVGuideModel.trackJump).
+                ZStack(alignment: .topLeading) {
+                    ruler.id(model.trackJump).transition(.opacity)
+                }
+                .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: model.trackJump)
+                .frame(height: G.rulerHeight)
+                .padding(.leading, trackOffset)
+                .zIndex(1)
                 rows
             }
         }
@@ -104,10 +108,10 @@ struct LiveTVEPGGrid: View, Equatable {
         let layout = model.layout
         let scroll = model.scrollX
         return ZStack(alignment: .topLeading) {
-            // Pins the stack's left edge (see LiveTVEPGGrid.offscreenLead).
-            Color.clear.frame(width: 1, height: 1)
-                .alignmentGuide(.leading) { _ in LiveTVEPGGrid.offscreenLead }
-                .accessibilityHidden(true)
+            // Pins the stack's left edge to the timeline's start. A stack
+            // lines up by its leftmost child, so without it the first time
+            // drawn would decide where the ruler starts.
+            Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
             // Times either side of the visible ruler too, so as the track
             // scrolls they slide in and out under the clip with the cells
             // (only the visible ones popped in and faded out where they
@@ -123,11 +127,11 @@ struct LiveTVEPGGrid: View, Equatable {
                 // Fades as it slides off the left edge, rather than showing
                 // over the channel column in the clip's 40 pt margin.
                 .opacity(tick.x < scroll - 1 ? 0 : 1)
-                .alignmentGuide(.leading) { _ in -(tick.x - scroll) }
+                .alignmentGuide(.leading) { _ in -tick.x }
             }
             if model.dayOffset == 0 {
-                let x = layout.x(for: model.now) - scroll
-                if x >= 0 && x <= trackWidth {
+                let x = layout.x(for: model.now)
+                if x >= scroll && x <= scroll + trackWidth {
                     // The stem from the time down to the first row.
                     Rectangle()
                         .fill(LiveTVTokens.Color.live)
@@ -139,8 +143,8 @@ struct LiveTVEPGGrid: View, Equatable {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .frame(height: 32)
-                        .background(Capsule().fill(LiveTVTokens.Color.live))
-                        .shadow(color: .black.opacity(0.4), radius: 9, y: 6)
+                        .background(Capsule().fill(LiveTVTokens.Color.live)
+                            .shadow(color: .black.opacity(0.4), radius: 9, y: 6))
                         .fixedSize()
                         .alignmentGuide(.leading) { d in -(x - d.width / 2) }
                         .alignmentGuide(.top) { _ in -4 }
@@ -148,7 +152,11 @@ struct LiveTVEPGGrid: View, Equatable {
                 }
             }
         }
-        .padding(.leading, -Self.offscreenLead)
+        // The whole ruler slides as one piece (see LiveTVEPGGrid).
+        .geometryGroup()
+        .padding(.leading, -scroll)
+        // See the rows' track: the frame must line up the edge, not the times.
+        .alignmentGuide(.leading) { _ in 0 }
         .frame(width: trackWidth, height: G.rulerHeight, alignment: .topLeading)
         // A rectangle clip 40 pt wider and 14 pt taller than the ruler.
         .padding(.horizontal, 40).padding(.vertical, 14)
@@ -230,7 +238,11 @@ struct LiveTVGuideRow: View, Equatable {
     var body: some View {
         HStack(spacing: G.trackGap) {
             channelCell
-            track
+            // Another day: the programmes cross-fade (LiveTVGuideModel.trackJump).
+            ZStack(alignment: .topLeading) {
+                track.id(model.trackJump).transition(.opacity)
+            }
+            .animation(reduceMotion ? nil : LiveTVTokens.crossfade, value: model.trackJump)
         }
         .frame(height: G.rowHeight)
     }
@@ -290,35 +302,47 @@ struct LiveTVGuideRow: View, Equatable {
         let from = layout.date(atX: scroll - LiveTVEPGGrid.drawLead)
         let to = layout.date(atX: scroll + trackWidth + LiveTVEPGGrid.drawLead)
         let programmes = model.programmes(for: channel).filter { $0.stop > from && $0.start < to }
-        let nowX = layout.x(for: now) - scroll
+        let nowX = layout.x(for: now)
+        // Everything in the stack is placed in timeline coordinates (x = 0 is
+        // the layout's origin); the stack is then moved by the scroll.
         return ZStack(alignment: .topLeading) {
-            // Pins the stack's left edge (see LiveTVEPGGrid.offscreenLead).
-            Color.clear.frame(width: 1, height: 1)
-                .alignmentGuide(.leading) { _ in LiveTVEPGGrid.offscreenLead }
-                .accessibilityHidden(true)
+            // Pins the stack's left edge to the timeline's start. A stack
+            // lines up by its leftmost child: without this, the furthest-left
+            // programme drawn decided where the row started, and rows sat to
+            // the right of the ruler.
+            Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
             // This row's piece of the now-line, behind the cells; it also
             // spans the gap above the row, so the pieces join up.
-            if model.dayOffset == 0, nowX >= 0, nowX <= trackWidth {
+            if model.dayOffset == 0, nowX >= scroll, nowX <= scroll + trackWidth {
                 Rectangle()
                     .fill(LiveTVTokens.Color.live)
                     .frame(width: Self.nowLineWidth, height: G.rowHeight + G.rowGap)
+                    .frame(height: G.rowHeight, alignment: .bottom)
                     .alignmentGuide(.leading) { _ in -(nowX - Self.nowLineWidth / 2) }
-                    .alignmentGuide(.top) { _ in G.rowGap }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
             if programmes.isEmpty {
                 placeholderCell(layout: layout, loaded: loaded)
+                    .alignmentGuide(.leading) { _ in -scroll }
             }
             ForEach(programmes, id: \.start) { programme in
                 if let cell = layout.cell(start: programme.start, stop: programme.stop) {
                     let shown = LiveTVEPGGrid.onScreen(cell, scroll: scroll, trackWidth: trackWidth)
-                    programmeCell(programme, cell: cell, shown: shown, now: now, scroll: scroll)
-                        .alignmentGuide(.leading) { _ in -(shown.x - scroll) }
+                    programmeCell(programme, cell: cell, shown: shown, now: now)
+                        .equatable()
+                        .alignmentGuide(.leading) { _ in -shown.x }
                 }
             }
         }
-        .padding(.leading, -LiveTVEPGGrid.offscreenLead)
+        // The row's programmes slide as one piece (see LiveTVEPGGrid). Moved
+        // by layout, not `.offset`: tvOS resolves focus from layout frames.
+        .geometryGroup()
+        .padding(.leading, -scroll)
+        // The programmes' own alignment guides carry through to here, and the
+        // frame would line itself up with the timeline's start, undoing the
+        // scroll. It lines up with this view's edge instead.
+        .alignmentGuide(.leading) { _ in 0 }
         .frame(width: trackWidth, height: G.rowHeight, alignment: .topLeading)
         // Clip horizontally only, so a focused cell's lift isn't cut: a
         // rectangle clip 60 pt taller than the row (cheap; a mask isn't).
@@ -331,45 +355,22 @@ struct LiveTVGuideRow: View, Equatable {
     }
 
     private func programmeCell(_ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell, shown: (x: CGFloat, width: CGFloat),
-                               now: Date, scroll: CGFloat) -> some View {
-        // A programme that began left of the visible track starts at the
-        // track's edge with ‹ and "Started 06:00".
-        let continues = cell.startsBeforeWindow || shown.x > cell.x
+                               now: Date) -> LiveTVGuideCell {
         let status = LiveTVGuideLayout.status(start: p.start, stop: p.stop, now: now)
-        let id = LiveTVGuideCellID(streamID: channel.streamID, start: p.start)
-        let theme = LiveTVTheme.shared
-        return Button {
-            onPlay(channel, p)
-        } label: {
-            LiveTVProgrammeCellLabel(
-                title: p.displayTitle,
-                time: continues
-                    ? LiveTVText.started(LiveTVGuideFormat.clock(p.start)) + " – " + LiveTVGuideFormat.clock(p.stop)
-                    : LiveTVGuideFormat.range(p.start, p.stop),
-                continues: continues,
-                // Over the part drawn, so the bar ends at the now-line.
-                progress: status == .live
-                    ? LiveTVGuideLayout.progress(start: model.layout.date(atX: shown.x),
-                                                 stop: model.layout.date(atX: shown.x + shown.width), now: now)
-                    : nil,
-                isPast: false,
-                accent: theme.genreBar(p.genre),
-                reminded: status == .upcoming && LiveTVReminders.shared.isSet(
-                    accountID: channel.accountID, streamID: channel.streamID, start: p.start),
-                flags: p.flags
-            )
-            .frame(width: shown.width, height: G.rowHeight, alignment: .topLeading)
-        }
-        .buttonStyle(LiveTVCellStyle(status: status, anchor: continues ? .leading : .center,
-                                     genreFill: theme.genreFill(p.genre, status: status), width: shown.width,
-                                     leadingBleed: min(shown.x - cell.x, LiveTVEPGGrid.drawLead),
-                                     trailingBleed: min(cell.x + cell.width - (shown.x + shown.width),
-                                                        LiveTVEPGGrid.drawLead)))
-        // Press and hold Select: the guide opens the menu (LiveTVSelectHoldCatcher).
-        .focused(focus, equals: .cell(id))
-        .accessibilityLabel(Text(verbatim: [channel.name, p.displayTitle, LiveTVProgrammeBadges.spoken(p.flags),
-                                            LiveTVGuideFormat.range(p.start, p.stop)]
-            .filter { !$0.isEmpty }.joined(separator: ", ")))
+        return LiveTVGuideCell(
+            channel: channel, programme: p, status: status, width: shown.width,
+            // A programme that began left of the visible track starts at the
+            // track's edge with ‹ and "Started 06:00".
+            continues: cell.startsBeforeWindow || shown.x > cell.x,
+            // Over the part drawn, so the bar ends at the now-line.
+            progress: status == .live
+                ? LiveTVGuideLayout.progress(start: model.layout.date(atX: shown.x),
+                                             stop: model.layout.date(atX: shown.x + shown.width), now: now)
+                : nil,
+            leadingBleed: min(shown.x - cell.x, LiveTVEPGGrid.drawLead),
+            trailingBleed: min(cell.x + cell.width - (shown.x + shown.width), LiveTVEPGGrid.drawLead),
+            focus: focus, onPlay: onPlay
+        )
     }
 
     /// A row with no listings in view still needs a focus target so Up/Down
@@ -388,6 +389,66 @@ struct LiveTVGuideRow: View, Equatable {
         }
         .buttonStyle(LiveTVCellStyle(status: .upcoming, width: max(trackWidth - 8, 200)))
         .focused(focus, equals: .cell(id))
+    }
+}
+
+/// One programme in a row. `Equatable` on what it draws, so a scroll redraws
+/// only the programmes cut by the track's edges: the rest keep their width and
+/// just move with the row. (The theme and reminders are read here, so a change
+/// to either still redraws it.)
+struct LiveTVGuideCell: View, Equatable {
+    let channel: LiveTVChannel
+    let programme: LiveTVProgramme
+    let status: LiveTVGuideLayout.Status
+    /// The drawn width (the part on screen, for one running off an edge).
+    let width: CGFloat
+    /// Began left of what is drawn: ‹ and "Started 06:00".
+    let continues: Bool
+    /// How far through the drawn part now is; nil unless it is on now.
+    let progress: Double?
+    let leadingBleed: CGFloat
+    let trailingBleed: CGFloat
+    var focus: FocusState<LiveTVGuideFocus?>.Binding
+    var onPlay: (LiveTVChannel, LiveTVProgramme?) -> Void
+
+    private typealias G = LiveTVTokens.Guide
+
+    /// The closure and the focus binding don't change what is drawn.
+    static func == (a: Self, b: Self) -> Bool {
+        a.width == b.width && a.status == b.status && a.continues == b.continues && a.progress == b.progress
+            && a.leadingBleed == b.leadingBleed && a.trailingBleed == b.trailingBleed
+            && a.programme == b.programme && a.channel == b.channel
+    }
+
+    var body: some View {
+        let p = programme
+        let theme = LiveTVTheme.shared
+        Button {
+            onPlay(channel, p)
+        } label: {
+            LiveTVProgrammeCellLabel(
+                title: p.displayTitle,
+                time: continues
+                    ? LiveTVText.started(LiveTVGuideFormat.clock(p.start)) + " – " + LiveTVGuideFormat.clock(p.stop)
+                    : LiveTVGuideFormat.range(p.start, p.stop),
+                continues: continues,
+                progress: progress,
+                isPast: false,
+                accent: theme.genreBar(p.genre),
+                reminded: status == .upcoming && LiveTVReminders.shared.isSet(
+                    accountID: channel.accountID, streamID: channel.streamID, start: p.start),
+                flags: p.flags
+            )
+            .frame(width: width, height: G.rowHeight, alignment: .topLeading)
+        }
+        .buttonStyle(LiveTVCellStyle(status: status, anchor: continues ? .leading : .center,
+                                     genreFill: theme.genreFill(p.genre, status: status), width: width,
+                                     leadingBleed: leadingBleed, trailingBleed: trailingBleed))
+        // Press and hold Select: the guide opens the menu (LiveTVSelectHoldCatcher).
+        .focused(focus, equals: .cell(LiveTVGuideCellID(streamID: channel.streamID, start: p.start)))
+        .accessibilityLabel(Text(verbatim: [channel.name, p.displayTitle, LiveTVProgrammeBadges.spoken(p.flags),
+                                            LiveTVGuideFormat.range(p.start, p.stop)]
+            .filter { !$0.isEmpty }.joined(separator: ", ")))
     }
 }
 

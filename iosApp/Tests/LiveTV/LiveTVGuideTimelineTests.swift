@@ -168,6 +168,79 @@ final class LiveTVGuideTimelineTests: XCTestCase {
         XCTAssertEqual(model.scrollPace, .normal)
     }
 
+    /// A single press describes the programme in the hero at once; while
+    /// presses come fast the hero waits until focus rests, and the
+    /// programme with focus (what the buttons act on) is never behind.
+    @MainActor
+    func testTheHeroWaitsForAQuickRunOfPresses() async throws {
+        var now = self.now
+        let source = ListSource(now: now)
+        let model = LiveTVGuideModel(source: source, clock: { now })
+        await model.load()
+        let (a, b, c) = (source.channels[0], source.channels[1], source.channels[2])
+        XCTAssertEqual(model.shownHero.channel, a)
+        func onNow(_ channel: LiveTVChannel) -> LiveTVGuideFocus {
+            .cell(LiveTVGuideCellID(streamID: channel.streamID, start: source.base.addingTimeInterval(-90 * 60)))
+        }
+        model.focusMoved(to: onNow(b))
+        XCTAssertEqual(model.shownHero.channel, b, "one press: at once")
+
+        now = now.addingTimeInterval(0.1)
+        model.focusMoved(to: onNow(c))
+        XCTAssertEqual(model.heroChannel, c)
+        XCTAssertEqual(model.shownHero.channel, b, "still moving")
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(model.shownHero.channel, c, "at rest")
+        XCTAssertEqual(model.shownHero.programme, model.heroProgramme)
+    }
+
+    /// Too far to slide (another day, back to now from yesterday): the track
+    /// cross-fades. A move that follows focus never does, whatever its
+    /// length: replacing the row would take the focused programme with it.
+    @MainActor
+    func testOnlyFarJumpsReplaceTheTrack() async {
+        let now = self.now
+        let source = ListSource(now: now)
+        let model = LiveTVGuideModel(source: source, clock: { now })
+        await model.load()
+        var jumps = model.trackJump
+        let b = source.channels[1]
+        for minutes in [-240.0, 30, -240] {
+            model.focusMoved(to: .cell(LiveTVGuideCellID(streamID: b.streamID,
+                                                         start: source.base.addingTimeInterval(minutes * 60))))
+        }
+        XCTAssertEqual(model.trackJump, jumps, "focus moves slide")
+
+        await model.shiftDay(by: -1)
+        XCTAssertGreaterThan(model.trackJump, jumps)
+        jumps = model.trackJump
+        await model.jumpToNow()
+        XCTAssertGreaterThan(model.trackJump, jumps)
+        jumps = model.trackJump
+        await model.setDay(1)
+        XCTAssertGreaterThan(model.trackJump, jumps)
+    }
+
+    /// A sideways scroll leaves a programme wholly on screen the same width
+    /// at the same place on the timeline, so its cell isn't redrawn.
+    func testAScrollLeavesProgrammesOnScreenAsTheyWere() {
+        let cell = LiveTVGuideLayout.Cell(x: 25_344.4, width: 387.2, startsBeforeWindow: false)
+        let before = LiveTVEPGGrid.onScreen(cell, scroll: 24_816, trackWidth: 1_518)
+        let after = LiveTVEPGGrid.onScreen(cell, scroll: 25_080, trackWidth: 1_518)
+        XCTAssertEqual(before.x, after.x)
+        XCTAssertEqual(before.width, after.width)
+    }
+
+    /// A preview stream left behind closes a moment after the guide stops;
+    /// the next one still waits the providers' gap after that.
+    @MainActor
+    func testTheNextPreviewWaitsForTheLastOneToClose() {
+        let account = UUID().uuidString
+        XCTAssertEqual(LiveTVGuidePreview.startDelay(accountID: account), LiveTVGuidePreview.restDelay)
+        XCTAssertGreaterThanOrEqual(LiveTVGuidePreview.startDelay(accountID: account, closing: true),
+                                    LiveTVGuidePreview.settle + LiveTVGuidePreview.reopenGap)
+    }
+
     @MainActor
     func testTodayOpensOnNowWithTwoDaysToTheLeft() async {
         let now = self.now

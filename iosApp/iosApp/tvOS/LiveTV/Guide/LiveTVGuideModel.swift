@@ -23,6 +23,12 @@ struct LiveTVGuideRowScroll: Equatable {
     var id: Int
 }
 
+/// The channel and programme the hero describes on screen.
+struct LiveTVGuideHeroContent: Equatable {
+    var channel: LiveTVChannel?
+    var programme: LiveTVProgramme?
+}
+
 struct LiveTVGuideCellID: Hashable {
     var streamID: Int
     var start: Date
@@ -120,6 +126,31 @@ final class LiveTVGuideModel {
         }
     }
     private(set) var heroProgramme: LiveTVProgramme?
+    /// What the hero draws: `heroChannel` and `heroProgramme`, at once for a
+    /// single press. While presses come fast it waits until focus has rested
+    /// for `heroRest`, as Silo's own Home does: laying out and cross-fading a
+    /// new title on every step of a held direction took time from the scroll,
+    /// for text nobody could read.
+    private(set) var shownHero = LiveTVGuideHeroContent()
+    @ObservationIgnored private var heroTask: Task<Void, Never>?
+    nonisolated static let heroRest: TimeInterval = 0.15
+
+    /// Brings `shownHero` up to date (see there); `quick`: once focus rests.
+    private func showHero(quick: Bool = false) {
+        heroTask?.cancel()
+        guard quick else { return applyHero() }
+        heroTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.heroRest * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.applyHero()
+        }
+    }
+
+    private func applyHero() {
+        let hero = LiveTVGuideHeroContent(channel: heroChannel, programme: heroProgramme)
+        if shownHero != hero { shownHero = hero }
+    }
+
     /// Days from today the guide shows (0 = today).
     private(set) var dayOffset = 0
     private(set) var now: Date
@@ -130,6 +161,10 @@ final class LiveTVGuideModel {
     /// selector, and with the sidebar's slide when the move also brings the
     /// grid in.
     private(set) var scrollPace: LiveTVTokens.ScrollPace = .normal
+    /// Bumped when the track goes somewhere too far to slide to (another day,
+    /// Jump to Now from days back): the rows and the ruler cross-fade to it.
+    /// Never for a move that follows focus, whose programme has to survive it.
+    private(set) var trackJump = 0
     /// The programme focus was last on, for telling a move along a row from
     /// a move from another row.
     @ObservationIgnored private var lastCellID: LiveTVGuideCellID?
@@ -425,7 +460,8 @@ final class LiveTVGuideModel {
         let base = LiveTVGuideLayout.origin(for: clock())
         anchor = base.addingTimeInterval(TimeInterval(next) * 86_400)
         layout = LiveTVGuideLayout(origin: next == 0 ? anchor.addingTimeInterval(-Self.pastSpan) : anchor)
-        moveTrack(to: homeScrollX)
+        trackJump += 1
+        scrollTrack(to: homeScrollX)
         listings = [:]
         requestedKeys = []
         loadOrder = []
@@ -476,6 +512,7 @@ final class LiveTVGuideModel {
         moveTrack(to: homeScrollX, pace: entersGrid ? .layout : .normal)
         heroChannel = row
         heroProgramme = liveProgramme(on: row)
+        showHero()
         rowScrollRequest = LiveTVGuideRowScroll(streamID: row.streamID, id: (rowScrollRequest?.id ?? 0) + 1)
         // The row has to be drawn before its cell can take focus.
         try? await Task.sleep(nanoseconds: 80_000_000)
@@ -516,6 +553,7 @@ final class LiveTVGuideModel {
             heroChannel = channel
             heroProgramme = programmes(for: channel).first { $0.start == id.start }
                 ?? programmes(for: channel).first { $0.start <= id.start && id.start < $0.stop }
+            showHero(quick: quick)
             scrollToShow(heroProgramme, keepIfVisible: !sameRow,
                          pace: Self.scrollPace(entersGrid: entersGrid, quick: quick))
             fillMissingListings(for: channel)
@@ -554,11 +592,13 @@ final class LiveTVGuideModel {
             sidebarHeldUntil = nil
             setMode(.sidebar)
             // Browsing categories previews them in the guide behind (local
-            // reads only), after a short pause so fast scrolling stays light.
+            // reads only), once focus rests: a pause shorter than the time
+            // between presses rebuilt the whole grid on every step down the
+            // list.
             if id != selectedCategoryID, let category = categories.first(where: { $0.id == id }), !category.isLocked {
                 pendingSelection?.cancel()
                 pendingSelection = Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 150_000_000)
+                    try? await Task.sleep(nanoseconds: 300_000_000)
                     guard !Task.isCancelled, let self, self.selectedCategoryID != category.id else { return }
                     await self.select(category)
                 }
@@ -571,6 +611,7 @@ final class LiveTVGuideModel {
     private func updateHeroToFirstLive() {
         heroChannel = channels.first
         heroProgramme = channels.first.flatMap { liveProgramme(on: $0) ?? programmes(for: $0).first }
+        showHero()
     }
 
     /// After a reload: the same channel and programme with fresh data, or
@@ -588,6 +629,7 @@ final class LiveTVGuideModel {
         } else {
             heroProgramme = liveProgramme(on: channel) ?? list.first
         }
+        showHero()
     }
 
     /// Keeps the focused cell inside the visible part of the track.
@@ -598,7 +640,7 @@ final class LiveTVGuideModel {
         guard let programme, let cell = layout.cell(start: programme.start, stop: programme.stop) else { return }
         let target = Self.trackScroll(toShow: cell.x, width: cell.width, scroll: scrollX,
                                       visible: viewport - LiveTVTokens.Guide.rightFadeWidth, fromAnotherRow: keepIfVisible)
-        if abs(target - scrollX) > 0.5 { moveTrack(to: target, pace: pace) }
+        if abs(target - scrollX) > 0.5 { scrollTrack(to: target, pace: pace) }
     }
 
     /// The pace of a scroll that follows focus onto a programme: with the
@@ -608,11 +650,18 @@ final class LiveTVGuideModel {
         entersGrid ? .layout : quick ? .quick : .normal
     }
 
-    /// Moves the track, setting how that move animates in the same update.
+    /// Moves the track somewhere focus didn't take it: slides there when the
+    /// programmes on the way are drawn, else cross-fades (`trackJump`).
+    private func moveTrack(to x: CGFloat, pace: LiveTVTokens.ScrollPace = .normal) {
+        if abs(x - scrollX) > LiveTVEPGGrid.drawLead { trackJump += 1 }
+        scrollTrack(to: x, pace: pace)
+    }
+
+    /// Scrolls the track, setting how that move animates in the same update.
     /// Every scroll goes through here, so none inherits the pace of an
     /// earlier one (a toolbar day change after entering the grid panned on
     /// the sidebar's slide).
-    private func moveTrack(to x: CGFloat, pace: LiveTVTokens.ScrollPace = .normal) {
+    private func scrollTrack(to x: CGFloat, pace: LiveTVTokens.ScrollPace = .normal) {
         if scrollPace != pace { scrollPace = pace }
         scrollX = x
     }
@@ -806,6 +855,7 @@ final class LiveTVGuideModel {
             await self.loadRows([channel])
             if self.heroChannel?.streamID == channel.streamID {
                 self.heroProgramme = self.liveProgramme(on: channel)
+                self.showHero()
                 self.requestFocus(.cell(self.entryCell(on: channel)))
             }
         }

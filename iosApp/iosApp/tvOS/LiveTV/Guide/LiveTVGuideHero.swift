@@ -4,6 +4,10 @@ import SwiftUI
 
 /// The guide's top half: the focused programme (status, title, times,
 /// format badges, description, actions) and the preview tile on the right.
+///
+/// It describes `model.shownHero`, which waits for focus to settle while
+/// presses come fast; the action buttons always act on the programme with
+/// focus now.
 struct LiveTVGuideHero: View {
     @Bindable var model: LiveTVGuideModel
     var focus: FocusState<LiveTVGuideFocus?>.Binding
@@ -30,19 +34,20 @@ struct LiveTVGuideHero: View {
 
     /// Changes whenever the hero describes another programme.
     private var heroKey: String {
-        "\(model.heroChannel?.streamID ?? -1)#\(model.heroProgramme?.start.timeIntervalSince1970 ?? 0)"
+        let hero = model.shownHero
+        return "\(hero.channel?.streamID ?? -1)#\(hero.programme?.start.timeIntervalSince1970 ?? 0)"
     }
 
     // MARK: Left column
 
     private var status: LiveTVGuideLayout.Status? {
-        model.heroProgramme.map { model.status(of: $0) }
+        model.shownHero.programme.map { model.status(of: $0) }
     }
 
     @ViewBuilder
     private var details: some View {
-        let channel = model.heroChannel
-        let programme = model.heroProgramme
+        let channel = model.shownHero.channel
+        let programme = model.shownHero.programme
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
                 if let status {
@@ -129,7 +134,7 @@ struct LiveTVGuideHero: View {
 
     @ViewBuilder
     func actions(channel: LiveTVChannel?, programme: LiveTVProgramme?, onMore: @escaping () -> Void) -> some View {
-        let status = self.status ?? .live
+        let status = programme.map { model.status(of: $0) } ?? .live
         let catchUp = channel.map {
             LiveTVPlaybackRequest.catchUpAvailable(channel: $0, programme: programme, now: model.now)
         } ?? false
@@ -206,7 +211,7 @@ struct LiveTVGuideHero: View {
 
     @ViewBuilder
     private var preview: some View {
-        let channel = model.heroChannel
+        let channel = model.shownHero.channel
         let now = channel.flatMap { model.liveProgramme(on: $0) }
         ZStack(alignment: .topLeading) {
             LinearGradient(

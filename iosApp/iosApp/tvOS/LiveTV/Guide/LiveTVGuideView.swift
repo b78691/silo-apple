@@ -743,7 +743,7 @@ struct LiveTVGuideView: View {
             .focused($focus, equals: .toolbar("prevDay"))
             .accessibilityLabel(LiveTVText.previousDay)
 
-            dayLabel.padding(.horizontal, 8)
+            LiveTVGuideDayLabel(model: model).padding(.horizontal, 8)
 
             Button { Task { await model.shiftDay(by: 1) } } label: {
                 Image(systemName: "chevron.right").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40)
@@ -755,30 +755,6 @@ struct LiveTVGuideView: View {
         .padding(.horizontal, 6)
         .frame(height: G.toolbarHeight)
         .background(Capsule().fill(LiveTVTokens.Color.white(0.07)))
-    }
-
-    /// The day under the visible part of the track: scrolling back on Today
-    /// reads Yesterday, then the weekday.
-    private var dayLabel: some View {
-        let date = model.dayOffset == 0 ? model.visibleDate : model.anchor
-        let calendar = Calendar.current
-        let name: String
-        if calendar.isDate(date, inSameDayAs: model.now) {
-            name = LiveTVText.today
-        } else if calendar.isDateInTomorrow(date) {
-            name = LiveTVText.tomorrow
-        } else if calendar.isDateInYesterday(date) {
-            name = LiveTVText.yesterday
-        } else {
-            name = date.formatted(.dateTime.weekday(.wide).locale(AppLanguage.formattingLocale))
-        }
-        // "14 Dec": the name already says the day of the week.
-        let dayText = date.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.formattingLocale))
-        return (Text(name).fontWeight(.semibold)
-            + Text(verbatim: " · \(dayText)").fontWeight(.regular).foregroundColor(LiveTVTokens.Color.white(0.6)))
-            .font(.liveTV(19))
-            .foregroundStyle(.white)
-            .lineLimit(1)
     }
 
     // MARK: Sidebar
@@ -1011,6 +987,35 @@ struct LiveTVGuideView: View {
             .zIndex(10)
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// The day under the visible part of the track: scrolling back on Today
+/// reads Yesterday, then the weekday. A view of its own, so a scroll redraws
+/// this and not the whole guide around it.
+struct LiveTVGuideDayLabel: View {
+    let model: LiveTVGuideModel
+
+    var body: some View {
+        let date = model.dayOffset == 0 ? model.visibleDate : model.anchor
+        let calendar = Calendar.current
+        let name: String
+        if calendar.isDate(date, inSameDayAs: model.now) {
+            name = LiveTVText.today
+        } else if calendar.isDateInTomorrow(date) {
+            name = LiveTVText.tomorrow
+        } else if calendar.isDateInYesterday(date) {
+            name = LiveTVText.yesterday
+        } else {
+            name = date.formatted(.dateTime.weekday(.wide).locale(AppLanguage.formattingLocale))
+        }
+        // "14 Dec": the name already says the day of the week.
+        let dayText = date.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.formattingLocale))
+        return (Text(name).fontWeight(.semibold)
+            + Text(verbatim: " · \(dayText)").fontWeight(.regular).foregroundColor(LiveTVTokens.Color.white(0.6)))
+            .font(.liveTV(19))
+            .foregroundStyle(.white)
+            .lineLimit(1)
     }
 }
 #endif

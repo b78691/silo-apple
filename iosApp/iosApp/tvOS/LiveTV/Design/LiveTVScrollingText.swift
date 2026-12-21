@@ -7,7 +7,9 @@ import SwiftUI
 /// Unfocused, too short to need it, with "Scroll long channel names" off
 /// or with Reduce Motion on, it is the usual truncated line.
 ///
-/// Only the focused control scrolls, so at most one animates at a time.
+/// Only the focused control scrolls, so at most one animates at a time, and
+/// nothing ticks until it has rested there for `pause`: running through rows
+/// with long names used to start a new per-frame animation on each one.
 struct LiveTVScrollingText: View {
     var text: String
     var font: Font
@@ -21,6 +23,8 @@ struct LiveTVScrollingText: View {
     @State private var fullWidth: CGFloat = 0
     @State private var boxWidth: CGFloat = 0
     @State private var startedAt = Date()
+    /// The rest at the start is over and the text is moving.
+    @State private var isRunning = false
 
     /// Points per second.
     static let speed: CGFloat = 45
@@ -36,7 +40,8 @@ struct LiveTVScrollingText: View {
     }
 
     var body: some View {
-        let scrolls = scrolls
+        let wanted = scrolls
+        let scrolls = wanted && isRunning
         Text(verbatim: text)
             .font(font)
             .lineLimit(1)
@@ -71,7 +76,15 @@ struct LiveTVScrollingText: View {
                     .accessibilityHidden(true)
                 }
             }
-            .onChange(of: scrolls) { _, on in if on { startedAt = Date() } }
+            .task(id: wanted) {
+                isRunning = false
+                guard wanted else { return }
+                try? await Task.sleep(nanoseconds: UInt64(Self.pause * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                // The first pass has had its rest: it starts moving at once.
+                startedAt = Date().addingTimeInterval(-Self.pause)
+                isRunning = true
+            }
     }
 
     /// Where the text sits `elapsed` seconds into scrolling: at rest for
