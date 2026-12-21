@@ -184,11 +184,11 @@ jobs:
       # The number is Live TV's own: it moves only when Live TV changed since
       # the last release (a commit the release notes would list), and then by
       # a minor (2.6.1 -> 2.7.0). A night that only brings in Silo's changes
-      # keeps it, as the next Silo update of that version:
+      # keeps it, and the title says so in the same words, with Silo's build
+      # moving on by itself. Only the tag, which has to be unique, counts them:
       #   tag    livetv-M.m.p-silo.N
-      #   title  Live TV M.m.p · Silo X.Y.Z (B) · Silo update N
       # (Every night used to take a new minor, so 2.9.0 and 2.10.0 came out
-      # with "No Live TV changes"; they are now 2.8.0's Silo updates 1 and 2.)
+      # with "No Live TV changes"; they are now 2.8.0, tagged silo.1 and silo.2.)
       # A manual run with bump=patch takes the next patch for a very small update
       # (2.6.0 -> 2.6.1), and bump=major starts the next major (3.4.2 -> 4.0.0)
       # for a big feature. The older two-part tags (livetv-2.5, livetv-2.6)
@@ -335,7 +335,6 @@ jobs:
 
           base=$(silo_base "$UPSTREAM")
           title="Live TV $n · Silo $base"
-          if [ -n "$SILO_UPDATE" ]; then title="$title · Silo update $SILO_UPDATE"; fi
           if [ -n "$HIGHLIGHTS" ]; then title="$title — $HIGHLIGHTS"; fi
 
           previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName -q '.[0].tagName' || true)
