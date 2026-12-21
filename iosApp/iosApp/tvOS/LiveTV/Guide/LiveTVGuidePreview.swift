@@ -17,8 +17,9 @@ import os
 ///
 /// A channel plays once focus has rested on it for `restDelay`, so scrolling
 /// opens no streams, and at most one preview stream is open at a time, under
-/// the account's connection budget. The full-screen player stops it before
-/// opening its own stream (`stopActive()`), so an account allowed a single
+/// the account's connection budget. The full-screen player takes its stream
+/// over when it is the channel chosen (`handOver`), and otherwise stops it
+/// before opening its own (`stopActive()`), so an account allowed a single
 /// connection never has two open.
 @MainActor
 @Observable
@@ -40,7 +41,10 @@ final class LiveTVGuidePreview {
 
     /// The wait before previewing a channel on `accountID`: the rest delay,
     /// or longer while the last preview's connection is still settling.
-    static func startDelay(accountID: String, now: Date = Date()) -> TimeInterval {
+    /// `closing`: that stream is still about to close (see `closeOnceSettled`).
+    static func startDelay(accountID: String, closing: Bool = false, now: Date = Date()) -> TimeInterval {
+        // It closes within `settle` of this move, then the gap starts.
+        if closing { return reopenGap + settle }
         let sinceClose = lastClosed[accountID].map { now.timeIntervalSince($0) } ?? .infinity
         return max(restDelay, reopenGap - sinceClose)
     }
@@ -54,6 +58,14 @@ final class LiveTVGuidePreview {
     @ObservationIgnored private var streaming = false
     @ObservationIgnored private var target: LiveTVChannel?
     @ObservationIgnored private var startTask: Task<Void, Never>?
+    /// Closes the stream left behind once the guide has stopped moving, and
+    /// when it was left (see `closeOnceSettled`).
+    @ObservationIgnored private var closeTask: Task<Void, Never>?
+    @ObservationIgnored private var leftAt: Date?
+    /// How long the guide is still before a stream left behind closes, and
+    /// the longest it is kept open while presses keep coming.
+    static let settle: TimeInterval = 0.5
+    static let maxSettle: TimeInterval = 1.5
     @ObservationIgnored private var lease: LiveTVConnectionBudget.Lease?
     @ObservationIgnored private var phaseWatch: AnyCancellable?
     @ObservationIgnored private let settings: LiveTVSettings
@@ -64,15 +76,19 @@ final class LiveTVGuidePreview {
     }
 
     /// The guide now rests on `channel` (nil: nothing to preview). The old
-    /// picture stops at once; the new one starts after `restDelay`.
+    /// picture fades at once and its stream closes when the guide is still;
+    /// the new one starts after `restDelay`.
     func show(_ channel: LiveTVChannel?) {
         // Nothing to preview: the guide is covered or hidden.
         guard let channel else { return stop(releasingEngine: true) }
         guard channel.accountID != target?.accountID || channel.streamID != target?.streamID else { return }
-        stop()
-        guard settings.livePreview else { return }
+        guard settings.livePreview else { return stop() }
+        // Only a picture that is playing is worth easing out (see
+        // `closeOnceSettled`); a stream still opening closes now.
+        let closing = streaming && (playingStreamID != nil || closeTask != nil)
+        if closing { closeOnceSettled() } else { stop() }
         target = channel
-        let delay = Self.startDelay(accountID: channel.accountID)
+        let delay = Self.startDelay(accountID: channel.accountID, closing: closing)
         startTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { return }
@@ -80,16 +96,50 @@ final class LiveTVGuidePreview {
         }
     }
 
+    /// Focus moved on from a channel whose picture was playing: the picture
+    /// fades now, and its stream closes once the guide has been still for
+    /// `settle`. Closing one takes the player apart on the main thread, and
+    /// done on the press itself it held up the guide's move (and cut the
+    /// picture to black under its own fade). Anything that needs the
+    /// connection meanwhile (the full-screen player, `stopActive`) still
+    /// closes it at once.
+    private func closeOnceSettled() {
+        letGo()
+        let left = leftAt ?? Date()
+        leftAt = left
+        let wait = min(Self.settle, max(Self.maxSettle - Date().timeIntervalSince(left), 0))
+        closeTask?.cancel()
+        closeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.closeStream()
+        }
+    }
+
     /// Stops the picture and closes its connection (the guide is covered,
     /// left, or a channel is about to play full screen).
     func stop(releasingEngine: Bool = false) {
+        letGo()
+        closeStream()
+        if releasingEngine, engine != nil { engine = nil }
+    }
+
+    /// Nothing is previewed any more: the picture hides, and a stream still
+    /// waiting to open or opening is told not to.
+    private func letGo() {
         startTask?.cancel()
         startTask = nil
-        // A stream still opening is told to stop opening, too.
         currentLoad?.task.cancel()
         target = nil
         if playingStreamID != nil { playingStreamID = nil }
         phaseWatch = nil
+    }
+
+    private func closeStream() {
+        closeTask?.cancel()
+        closeTask = nil
+        leftAt = nil
+        let streamed = streaming
         if streaming {
             LiveTVCrashRecorder.note("preview stop")
             streaming = false
@@ -97,13 +147,12 @@ final class LiveTVGuidePreview {
             engine?.stop(resetDisplayCriteria: false)
             LiveTVPlaybackLog.shared.endCapture("preview")
         }
-        releaseLease()
-        if releasingEngine, engine != nil { engine = nil }
+        releaseLease(streamed: streamed)
     }
 
     private func start(_ channel: LiveTVChannel) async {
         guard let url = LiveTVLiveStream.url(for: channel, settings: settings) else { return }
-        let maxConnections = (try? await LiveTVStore.shared.status(for: channel.accountID))?.maxConnections
+        let maxConnections = await LiveTVAccountFacts.status(for: channel.accountID)?.maxConnections
         guard isTarget(channel), !Task.isCancelled else { return }
         // One load at a time on the engine: a stream stopped while it was
         // still opening (`stop` cancels it) gets up to two seconds to unwind
@@ -115,6 +164,7 @@ final class LiveTVGuidePreview {
             guard isTarget(channel), !Task.isCancelled else { return }
             waited += 1
         }
+        guard await waitForRoom(channel, maxConnections: maxConnections) else { return }
         let lease = await LiveTVConnectionBudget.shared.acquire(
             accountID: channel.accountID, streamID: channel.streamID, maxConnections: maxConnections
         ) { [weak self] lease in await self?.evicted(lease) }
@@ -146,7 +196,9 @@ final class LiveTVGuidePreview {
                 default: break
                 }
             }
-        let options = Self.options(userAgent: settings.userAgent)
+        // The player's own options, muted and without a display switch, so
+        // the player can take the stream over as it is (`handOver`).
+        let options = LiveTVOpenStream.quiet(LivePlayerModel.liveOptions(for: channel, settings: settings))
         let token = UUID()
         let load = Task { @MainActor [weak self] in
             do {
@@ -164,6 +216,35 @@ final class LiveTVGuidePreview {
         await withTaskCancellationHandler { await load.value } onCancel: { load.cancel() }
     }
 
+    /// Waits until another preview fits in the account's connections: closed
+    /// streams the provider still counts take up room (see
+    /// `LiveTVConnectionBudget.previewFits`). They stop counting after a
+    /// minute, or sooner when the provider says they have gone: it is asked
+    /// only here, only while focus stays on the channel, and a few times at
+    /// most. Until then the tile keeps its artwork. False: focus moved on.
+    private func waitForRoom(_ channel: LiveTVChannel, maxConnections: Int?) async -> Bool {
+        let budget = LiveTVConnectionBudget.shared, account = channel.accountID
+        var asked = 0
+        while await !budget.previewFits(accountID: account, maxConnections: maxConnections) {
+            guard isTarget(channel), !Task.isCancelled else { return false }
+            if asked < Self.maxRoomChecks {
+                asked += 1
+                let closed = await budget.recentlyClosed(accountID: account)
+                let active = await LiveConnectionsMonitor.providerActive(accountID: account)
+                LiveTVPlaybackLog.shared.log("preview", "waiting for a connection: provider counts "
+                    + "\(active.map(String.init) ?? "?") of \(maxConnections.map(String.init) ?? "?"), \(closed) closed here lately")
+                // Asking tells the budget what has gone.
+                if active != nil, await budget.previewFits(accountID: account, maxConnections: maxConnections) { break }
+            }
+            guard isTarget(channel), !Task.isCancelled else { return false }
+            try? await Task.sleep(nanoseconds: UInt64(Self.roomCheckInterval * 1_000_000_000))
+        }
+        return isTarget(channel) && !Task.isCancelled
+    }
+
+    static let roomCheckInterval: TimeInterval = 10
+    static let maxRoomChecks = 5
+
     /// The engine's load in progress, if any (see `start`).
     private struct PendingLoad {
         let token: UUID
@@ -171,24 +252,6 @@ final class LiveTVGuidePreview {
         let task: Task<Void, Never>
     }
     @ObservationIgnored private var currentLoad: PendingLoad?
-
-    /// Live, muted, and never a display switch: the app owns the criteria
-    /// and writes none, Match Content reads off (HDR is tone-mapped), and
-    /// no HDR master is tried (a refusal would be remembered for the full
-    /// player too).
-    nonisolated static func options(userAgent: String) -> LoadOptions {
-        var options = LoadOptions(
-            httpHeaders: ["User-Agent": userAgent, "Accept": "*/*"],
-            matchContentEnabled: false,
-            panelIsInHDRMode: false,
-            attemptsHDRMasterOnUnprovenPanel: false,
-            isLive: true,
-            liveJoinProfile: .fastZap,
-            autoplay: true
-        )
-        options.displayCriteriaOwner = .host
-        return options
-    }
 
     /// Another stream on the account needed this one's connection: the
     /// picture stops (the budget has already let go of the lease).
@@ -219,13 +282,38 @@ final class LiveTVGuidePreview {
     /// Stops whichever preview holds a stream: the full-screen player calls
     /// it before opening its own.
     static func stopActive() {
+        LiveTVOpenStream.dropWaiting()
         active?.stop(releasingEngine: true)
     }
 
-    private func releaseLease() {
+    /// `channel` is about to play full screen. When its preview is already
+    /// playing, the player takes that stream over: no second start, and one
+    /// connection fewer. Called on the press, before the guide is covered
+    /// (which closes the preview).
+    static func handOver(_ channel: LiveTVChannel) {
+        guard let stream = active?.detach(channel) else { return }
+        LiveTVPlaybackLog.shared.log("preview", "handed to the player: #\(channel.number) \(channel.name)")
+        LiveTVOpenStream.handOver(stream)
+    }
+
+    /// Lets go of `channel`'s stream without closing it, if it is playing
+    /// and the player can go on with it.
+    private func detach(_ channel: LiveTVChannel) -> LiveTVOpenStream? {
+        guard isTarget(channel), playingStreamID == channel.streamID, streaming, currentLoad == nil,
+              let engine, let lease, LiveTVOpenStream.canTakeOver(engine, settings: settings)
+        else { return nil }
+        self.engine = nil
+        self.lease = nil
+        streaming = false
+        LiveTVPlaybackLog.shared.endCapture("preview")
+        letGo()
+        return LiveTVOpenStream(channel: channel, engine: engine, lease: lease)
+    }
+
+    private func releaseLease(streamed: Bool = false) {
         guard let lease else { return }
         self.lease = nil
-        Task { await LiveTVConnectionBudget.shared.release(lease) }
+        Task { await LiveTVConnectionBudget.shared.release(lease, streamed: streamed) }
     }
 }
 #endif

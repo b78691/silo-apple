@@ -41,7 +41,12 @@ struct LivePlayerScreen: View {
             if request.startsInMultiview {
                 startMultiview(with: request.channel, adding: request.multiviewExtras)
             } else {
-                model = LivePlayerModel(request: request, engine: try? AetherEngine(), guide: guideModel.source)
+                // The guide's preview of this channel, when it was already
+                // playing (`LiveTVGuidePreview.handOver`).
+                var open: LiveTVOpenStream?
+                if case .live = request.mode { open = LiveTVOpenStream.claim(request.channel) }
+                model = LivePlayerModel(request: request, engine: open?.engine ?? (try? AetherEngine()), handedOver: open,
+                                        guide: guideModel.source)
             }
         }
         .onDisappear {

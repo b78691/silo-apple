@@ -222,6 +222,21 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         XCTAssertTrue(prewarmDouble)
     }
 
+    /// The guide's preview becomes the player's: a stream that later needs
+    /// the slot closes it the player's way, and a slot already gone can't
+    /// be handed on.
+    func testAStreamHandedOverIsClosedByItsNewOwner() async {
+        let budget = LiveTVConnectionBudget()
+        let closed = ClosedRecorder()
+        let preview = await budget.acquire(accountID: "a", streamID: 1, maxConnections: 1) { closed.append($0.streamID) }
+        let kept = await budget.keep(preview) { closed.append($0.streamID * 100) }
+        XCTAssertTrue(kept)
+        _ = await budget.acquire(accountID: "a", streamID: 2, maxConnections: 1) { closed.append($0.streamID) }
+        XCTAssertEqual(closed.values, [100])
+        let gone = await budget.keep(preview) { _ in }
+        XCTAssertFalse(gone)
+    }
+
     /// A lease taken by a newer stream reads closed, so a caller that stores
     /// it late doesn't open over the account's limit.
     func testATakenLeaseReadsClosed() async {
@@ -237,6 +252,56 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         await budget.release(second)
         let afterRelease = await budget.isOpen(second)
         XCTAssertFalse(afterRelease)
+    }
+
+    /// Browsing can't fill an account: closed previews still count for a
+    /// while, two at most, until a minute has passed or the provider says
+    /// they have gone.
+    func testPreviewsWaitForClosedStreamsToClear() async {
+        let budget = LiveTVConnectionBudget()
+        let start = Date()
+        func preview(_ id: Int) async {
+            let lease = await budget.acquire(accountID: "a", streamID: id, maxConnections: 5) { _ in }
+            await budget.release(lease, streamed: true, now: start)
+        }
+        func fits(after seconds: TimeInterval = 1) async -> Bool {
+            await budget.previewFits(accountID: "a", maxConnections: 5, now: start.addingTimeInterval(seconds))
+        }
+        var fit = await fits()
+        XCTAssertTrue(fit)
+        await preview(1)
+        fit = await fits()
+        XCTAssertTrue(fit)
+        await preview(2)
+        fit = await fits()
+        XCTAssertFalse(fit, "two closed and still counted")
+
+        await budget.providerCounts(4, accountID: "a")
+        fit = await fits()
+        XCTAssertFalse(fit, "the provider still counts them")
+        await budget.providerCounts(1, accountID: "a")
+        fit = await fits()
+        XCTAssertTrue(fit, "one has gone")
+
+        await preview(3)
+        fit = await fits()
+        XCTAssertFalse(fit)
+        fit = await fits(after: LiveTVConnectionBudget.lingerWindow + 1)
+        XCTAssertTrue(fit, "a silent provider: they stop counting after a minute")
+    }
+
+    /// A slot handed back without a stream on it leaves nothing behind.
+    func testAnUnusedSlotDoesNotLinger() async {
+        let budget = LiveTVConnectionBudget()
+        let lease = await budget.acquire(accountID: "a", streamID: 1, maxConnections: 1) { _ in }
+        await budget.release(lease)
+        await budget.release(lease, streamed: true)
+        let closed = await budget.recentlyClosed(accountID: "a")
+        XCTAssertEqual(closed, 0)
+    }
+
+    func testPreviewsLeaveAConnectionForThePlayer() {
+        XCTAssertEqual([nil, 1, 2, 3, 5, 10].map(LiveTVConnectionBudget.previewAllowance(maxConnections:)), [1, 1, 1, 2, 2, 2])
     }
 
     func testRemovingAnAccountClearsItsSecrets() throws {

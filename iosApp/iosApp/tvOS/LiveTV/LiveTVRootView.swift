@@ -118,8 +118,10 @@ struct LiveTVRootView: View {
                     settingsModel.loadAccounts()
                 },
                 onWatch: { channel, programme, fromStart in
-                    playback = LiveTVPlaybackRequest.make(channel: channel, programme: programme,
-                                                          fromStart: fromStart, lineup: model.channels)
+                    let request = LiveTVPlaybackRequest.make(channel: channel, programme: programme,
+                                                             fromStart: fromStart, lineup: model.channels)
+                    if case .live = request.mode { LiveTVGuidePreview.handOver(channel) }
+                    playback = request
                 },
                 isCovered: playback != nil,
                 onMultiview: { channel in
@@ -301,6 +303,7 @@ struct LiveTVRootView: View {
             guard activeID == id, models[id] == nil else { continue }
             models[id] = guide
             noteUsed(id)
+            LiveTVAccountFacts.warmUp(id)
             startSync(accountID: id)
             if startup == .lastChannel { await openLastChannel(accountID: id, guide: guide) }
         }

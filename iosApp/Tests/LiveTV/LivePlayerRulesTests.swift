@@ -135,12 +135,40 @@ final class LivePlayerRulesTests: XCTestCase {
     /// The guide preview never asks the TV for another frame rate or
     /// dynamic range (the full-screen player still does).
     func testTheGuidePreviewNeverSwitchesTheTV() {
-        let options = LiveTVGuidePreview.options(userAgent: "Silo")
+        let players = LoadOptions(httpHeaders: ["User-Agent": "Silo"], matchContentEnabled: true, panelIsInHDRMode: true,
+                                  isLive: true, dvrWindowSeconds: 1800)
+        let options = LiveTVOpenStream.quiet(players)
         XCTAssertEqual(options.displayCriteriaOwner, .host)
         XCTAssertFalse(options.matchContentEnabled)
+        XCTAssertFalse(options.panelIsInHDRMode)
         XCTAssertFalse(options.attemptsHDRMasterOnUnprovenPanel)
+        // The rest stays the player's, which may take the stream over.
         XCTAssertTrue(options.isLive)
+        XCTAssertEqual(options.dvrWindowSeconds, 1800)
         XCTAssertEqual(options.httpHeaders["User-Agent"], "Silo")
+    }
+
+    /// A stream opened quietly is taken over unless the TV would show it
+    /// better from a start of its own (HDR), or its rate isn't known yet.
+    func testWhichStreamsThePlayerTakesOver() {
+        func can(_ source: VideoFormat, _ rate: Double?, matches: Bool = true, hdr: Bool = true) -> Bool {
+            LiveTVOpenStream.canTakeOver(source: source, rate: rate, matchesRate: matches, hdrAllowed: hdr)
+        }
+        XCTAssertTrue(can(.sdr, 50))
+        XCTAssertFalse(can(.hdr10, 50))
+        XCTAssertFalse(can(.dolbyVision, 25))
+        XCTAssertTrue(can(.hdr10, 50, hdr: false), "HDR off in Silo: it plays tone-mapped either way")
+        XCTAssertFalse(can(.sdr, nil), "the TV has to be asked for its rate")
+        XCTAssertTrue(can(.sdr, nil, matches: false))
+    }
+
+    /// Pressing Up again and again doesn't open every channel passed over;
+    /// a single change opens at once.
+    func testOnlyARunOfZapsWaits() {
+        XCTAssertEqual(LivePlayerModel.openDelay(sinceLastLoad: nil, isReconnect: false), 0)
+        XCTAssertEqual(LivePlayerModel.openDelay(sinceLastLoad: 5, isReconnect: false), 0)
+        XCTAssertGreaterThan(LivePlayerModel.openDelay(sinceLastLoad: 0.3, isReconnect: false), 0)
+        XCTAssertEqual(LivePlayerModel.openDelay(sinceLastLoad: 0.3, isReconnect: true), 0)
     }
 }
 #endif

@@ -130,7 +130,10 @@ final class LivePlayerModel {
     private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Player")
 
     /// `engine == nil` is demo mode (screenshots): state is set directly.
-    init(request: LiveTVPlaybackRequest, engine: AetherEngine?, guide: LiveTVGuideSource?,
+    /// `handedOver`: the channel, already playing on `engine` (the guide's
+    /// preview of it), for `start` to go on with.
+    init(request: LiveTVPlaybackRequest, engine: AetherEngine?, handedOver: LiveTVOpenStream? = nil,
+         guide: LiveTVGuideSource?,
          settings: LiveTVSettings = .shared, clock: @escaping () -> Date = { Date() }) {
         channel = request.channel
         lineup = request.lineup
@@ -142,6 +145,7 @@ final class LivePlayerModel {
         now = clock()
         startedAt = clock()
         statsVisible = settings.showStatsHUD
+        self.handedOver = handedOver
         bindEngine()
         refreshFavourite()
     }
@@ -227,6 +231,7 @@ final class LivePlayerModel {
         loadTask?.cancel()
         reconnectTask?.cancel()
         watchdogTask?.cancel()
+        dropHandedOver()
         engine?.stop(resetDisplayCriteria: !keepDisplayMode)
         if !keepDisplayMode { LiveTVDisplayCriteria.release() }
         releaseLease()
@@ -449,12 +454,30 @@ final class LivePlayerModel {
     }
 
     private func loadOptions() -> LoadOptions {
-        var headers = ["User-Agent": settings.userAgent]
-        headers["Accept"] = "*/*"
-        let isLive: Bool
-        if case .live = mode { isLive = true } else { isLive = false }
+        var options = Self.options(for: channel, isLive: !isCatchUp, settings: settings)
+        if case .catchUp(let p) = mode {
+            // An Xtream archive is a forward-only origin: its byte ranges
+            // can't be trusted, so the engine reads it front to back with the
+            // length the guide gives, and a seek outside what it holds asks
+            // for the archive again at the new start (`skip`). HLS archives
+            // seek by playlist.
+            options.declaredDurationSeconds = max(p.stop.timeIntervalSince(catchUpURLStart(p)), 60)
+            options.sequentialOrigin = catchUpFormat == .mpegTS
+        }
+        return options
+    }
+
+    /// How the player opens `channel` live. The guide's preview opens its
+    /// stream with the same options, muted (`LiveTVOpenStream.quiet`), so the
+    /// player can take it over.
+    static func liveOptions(for channel: LiveTVChannel, settings: LiveTVSettings) -> LoadOptions {
+        options(for: channel, isLive: true, settings: settings)
+    }
+
+    private static func options(for channel: LiveTVChannel, isLive: Bool, settings: LiveTVSettings) -> LoadOptions {
+        let bufferSize = settings.bufferSize
         var options = LoadOptions(
-            httpHeaders: headers,
+            httpHeaders: ["User-Agent": settings.userAgent, "Accept": "*/*"],
             // Silo's own HDR / Dolby Vision settings, read the way the VOD
             // player reads them (off: Profile 7 / 8.x play their HDR10 base).
             dolbyVisionHandling: AetherLoadSpec.dolbyVisionHandling(
@@ -472,8 +495,8 @@ final class LivePlayerModel {
             // Zero buffer never adds a cushion, whatever Network buffer says.
             liveEdgeCushionSeconds: isLive && bufferSize != .zero && settings.networkBufferSeconds > 0
                 ? Double(settings.networkBufferSeconds) : nil,
-            liveRebufferResumeSeconds: Self.rebufferResumeSeconds(isLive: isLive, buffer: bufferSize),
-            preferredAudioLanguages: audioLanguagePreference(),
+            liveRebufferResumeSeconds: rebufferResumeSeconds(isLive: isLive, buffer: bufferSize),
+            preferredAudioLanguages: audioLanguagePreference(channel, settings: settings),
             autoplay: true,
             deinterlaceMode: settings.deinterlacing == .software ? .software : AetherLoadSpec.defaultDeinterlaceMode,
             deinterlaceFieldRate: AetherLoadSpec.defaultDeinterlaceFieldRate
@@ -491,22 +514,13 @@ final class LivePlayerModel {
             options.liveStartupSingleSegmentMinimumSeconds = 0.5
             options.liveJoinStartsImmediately = true
         }
-        if case .catchUp(let p) = mode {
-            // An Xtream archive is a forward-only origin: its byte ranges
-            // can't be trusted, so the engine reads it front to back with the
-            // length the guide gives, and a seek outside what it holds asks
-            // for the archive again at the new start (`skip`). HLS archives
-            // seek by playlist.
-            options.declaredDurationSeconds = max(p.stop.timeIntervalSince(catchUpURLStart(p)), 60)
-            options.sequentialOrigin = catchUpFormat == .mpegTS
-        }
         return options
     }
 
-    /// Opens the current channel. A reconnect keeps its retry count, so the
-    /// 2 s, 8 s, 30 s backoff still ends; anything else starts afresh.
-    private func loadCurrent(isReconnect: Bool = false) {
-        guard let engine, !isStopped else { return }
+    /// A clean slate for a new load, whichever way it starts; returns the
+    /// load's token. A reconnect keeps its retry count, so the 2 s, 8 s, 30 s
+    /// backoff still ends; anything else starts afresh.
+    private func beginLoad(isReconnect: Bool) -> UUID {
         streamClosed = false
         pausedSince = nil
         bufferingSince = nil
@@ -531,6 +545,20 @@ final class LivePlayerModel {
         plog("load \(token.uuidString.prefix(8)): \(channelLabel) \(modeLabel) format=\(isCatchUp ? catchUpFormat.rawValue : currentFormat.rawValue) "
              + "reconnect=\(isReconnect) attempt=\(reconnectAttempt) stuckReloads=\(stuckReloads) buffer=\(bufferSize.rawValue)")
         if !isReconnect { reconnectAttempt = 0 }
+        return token
+    }
+
+    /// Opens the current channel, or goes on with it when the guide's preview
+    /// of it is already playing.
+    private func loadCurrent(isReconnect: Bool = false) {
+        guard let engine, !isStopped else { return }
+        if let open = claimHandedOver() { return takeOver(open) }
+        // Channel after channel in quick succession: each start waits a
+        // moment, so the ones passed over never open a connection.
+        let openDelay = Self.openDelay(sinceLastLoad: loadStartedAt.map { Date().timeIntervalSince($0) },
+                                       isReconnect: isReconnect)
+        let token = beginLoad(isReconnect: isReconnect)
+        playerOwnsDisplay = false
         let channel = self.channel
         // One stream per connection slot: close the old one now, before
         // anything is awaited (and the guide's preview, which may hold the
@@ -546,9 +574,10 @@ final class LivePlayerModel {
         loadTask = Task { [weak self] in
             // Handed back before the new slot is asked for, so the budget
             // never counts the closed stream against the new one.
-            if let previousLease { await LiveTVConnectionBudget.shared.release(previousLease) }
-            guard let self else { return }
-            let status = try? await LiveTVStore.shared.status(for: channel.accountID)
+            if let previousLease { await LiveTVConnectionBudget.shared.release(previousLease, streamed: true) }
+            if openDelay > 0 { try? await Task.sleep(nanoseconds: UInt64(openDelay * 1_000_000_000)) }
+            guard let self, !Task.isCancelled else { return }
+            let status = await LiveTVAccountFacts.status(for: channel.accountID)
             // Replaced meanwhile (a fast zap): the newer load owns the engine.
             guard !Task.isCancelled else { return }
             if let status {
@@ -578,9 +607,17 @@ final class LivePlayerModel {
             }
             guard !Task.isCancelled else { return }
             self.plog("connection slot granted after \(self.msSinceLoad()) ms")
-            await LiveTVSyncService.shared.streamStarting()
-            defer { Task { await LiveTVSyncService.shared.streamStartFinished() } }
-            guard !Task.isCancelled else { return }
+            // The guide sync is told, not waited for: it can be in the middle
+            // of an import, and the stream doesn't need its answer. The end
+            // is reported only after the start, or the sync would stay
+            // paused for good.
+            let syncPaused = Task { await LiveTVSyncService.shared.streamStarting() }
+            defer {
+                Task {
+                    await syncPaused.value
+                    await LiveTVSyncService.shared.streamStartFinished()
+                }
+            }
             self.startWatchdog(token: token)
             do {
                 let options = self.loadOptions()
@@ -592,8 +629,7 @@ final class LivePlayerModel {
                 self.startedAt = Date()
                 self.samples = []
                 if case .live = self.mode {
-                    self.settings.setLastChannel(channel.streamID, accountID: channel.accountID)
-                    LiveTVAccountStore.shared.noteWatched(channel.streamID, accountID: channel.accountID)
+                    self.noteWatched(channel)
                     await self.loadPreviousChannel()
                 }
                 // The guide sync stays paused until the picture is up: a 4K
@@ -609,6 +645,86 @@ final class LivePlayerModel {
                 self.plog("engine.load threw after \(self.msSinceLoad()) ms: \(String(describing: error)) errorInfo=\(self.errorSnapshot())")
                 self.handleFailure(token: token, engineMessage: String(describing: error))
             }
+        }
+    }
+
+    /// The wait before a channel opens. None normally; a short one when the
+    /// last start was only just asked for (Up pressed again and again).
+    /// Reading the account's status used to take about that long by
+    /// accident; with no wait at all, every channel passed over would open a
+    /// stream the provider goes on counting.
+    nonisolated static func openDelay(sinceLastLoad: TimeInterval?, isReconnect: Bool) -> TimeInterval {
+        guard !isReconnect, let sinceLastLoad, sinceLastLoad < 0.8 else { return 0 }
+        return 0.25
+    }
+
+    /// The channel now plays: it leads Recent, and "Last channel" opens it.
+    private func noteWatched(_ channel: LiveTVChannel) {
+        settings.setLastChannel(channel.streamID, accountID: channel.accountID)
+        LiveTVAccountStore.shared.noteWatched(channel.streamID, accountID: channel.accountID)
+    }
+
+    // MARK: Taking over a stream that is already playing
+
+    /// The guide's preview of the channel this player opened with, until
+    /// `start` goes on with it.
+    @ObservationIgnored private var handedOver: LiveTVOpenStream?
+    /// The playing stream was taken over: its engine leaves the TV alone, so
+    /// the player asks for its frame rate.
+    @ObservationIgnored private var playerOwnsDisplay = false
+    /// A stream taken over further behind live than this goes to the edge.
+    static let takeOverMaxBehind: TimeInterval = 4
+
+    /// The preview's stream, once, if it is still playing the channel wanted.
+    private func claimHandedOver() -> LiveTVOpenStream? {
+        guard let open = handedOver else { return nil }
+        handedOver = nil
+        if case .live = mode, formatOverride == nil,
+           open.channel.accountID == channel.accountID, open.channel.streamID == channel.streamID,
+           open.isReady(settings: settings) { return open }
+        // It dropped out on the way: this engine opens the channel afresh,
+        // and must not stay muted for it.
+        open.close()
+        open.engine.volume = 1
+        return nil
+    }
+
+    private func dropHandedOver() {
+        handedOver?.close()
+        handedOver = nil
+    }
+
+    /// Goes on with a stream that is already playing on this player's engine,
+    /// in place of opening one: its sound comes up, and the TV is asked for
+    /// its rate.
+    private func takeOver(_ open: LiveTVOpenStream) {
+        let token = beginLoad(isReconnect: false)
+        plog("already playing: taken over from the guide's preview")
+        LiveTVGuidePreview.stopActive()
+        playerOwnsDisplay = true
+        lease = open.lease
+        open.engine.volume = 1
+        ignoresEnginePhases = false
+        // Bound again to hear where the stream already is: playing.
+        bindEngine()
+        startWatchdog(token: token)
+        startedAt = Date()
+        samples = []
+        noteWatched(channel)
+        let limit = LiveTVAccountFacts.maxConnections(channel.accountID) ?? 1
+        Task { [weak self] in
+            if let lease = open.lease {
+                let held = await LiveTVConnectionBudget.shared.keep(lease) { [weak self] lease in
+                    await self?.evicted(lease, max: limit)
+                }
+                // A player closed or zapped on meanwhile has let go of it.
+                if !held { self?.evicted(lease, max: limit) }
+            }
+            await self?.loadPreviousChannel()
+        }
+        // It hiccuped while it was a preview: back to the live edge.
+        if open.engine.clock.behindLiveSeconds > Self.takeOverMaxBehind {
+            Task { await open.engine.seekToLiveEdge() }
         }
     }
 
@@ -840,11 +956,13 @@ final class LivePlayerModel {
     private func releaseLease() {
         if let lease {
             self.lease = nil
-            Task { await LiveTVConnectionBudget.shared.release(lease) }
+            Task { await LiveTVConnectionBudget.shared.release(lease, streamed: true) }
         }
     }
 
     private func bindEngine() {
+        // Bound again when a stream is taken over (`takeOver`).
+        cancellables.removeAll()
         guard let engine else { return }
         engine.$playbackPhase
             .receive(on: DispatchQueue.main)
@@ -899,9 +1017,12 @@ final class LivePlayerModel {
     /// write its own, different criteria object on top the moment the
     /// picture appeared, and a TV that re-ran the mode switch for it froze
     /// the just-started channel under "Buffering…".
+    ///
+    /// And for a channel taken over from the guide's preview, whose engine
+    /// was told to leave the TV alone.
     private func matchFrameRate() {
         guard let engine, settings.frameRateMatching == .auto,
-              Self.playerWritesRate(format: playingFormat),
+              playerOwnsDisplay || Self.playerWritesRate(format: playingFormat),
               Self.playerMatchesRate(source: engine.sourceVideoFormat, hdrAllowed: Self.hdrAllowed),
               let rate = engine.sourceVideoFrameRate
         else { return }
@@ -921,7 +1042,7 @@ final class LivePlayerModel {
         format == .hls
     }
 
-    private static var hdrAllowed: Bool {
+    static var hdrAllowed: Bool {
         PlayerSettings.shared.hdrEnabled && AVPlayer.eligibleForHDRPlayback
     }
 
@@ -1331,9 +1452,10 @@ final class LivePlayerModel {
     }
 
     /// The channel's remembered audio language first, then the setting's.
-    private func audioLanguagePreference() -> [String] {
+    private static func audioLanguagePreference(_ channel: LiveTVChannel, settings: LiveTVSettings) -> [String] {
+        let prefs = LiveTVChannelPrefs.shared.entry(accountID: channel.accountID, streamID: channel.streamID)
         var languages: [String] = []
-        if let remembered = channelPrefs.audioLanguage { languages.append(remembered) }
+        if let remembered = prefs.audioLanguage { languages.append(remembered) }
         if let preferred = settings.preferredAudioLanguage, !languages.contains(preferred) { languages.append(preferred) }
         return languages
     }

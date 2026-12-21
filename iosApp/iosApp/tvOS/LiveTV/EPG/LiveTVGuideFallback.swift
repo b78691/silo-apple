@@ -127,8 +127,46 @@ actor LiveTVConnectionBudget {
     /// How each open lease's stream is closed when a newer one needs its slot.
     private var closers: [Lease: Closer] = [:]
     private(set) var opened = 0
+    /// When this Apple TV's streams on each account closed, newest last.
+    private var closedAt: [String: [Date]] = [:]
 
     func activeCount(accountID: String) -> Int { open[accountID]?.count ?? 0 }
+
+    // MARK: Streams the provider may still be counting
+
+    /// How long a closed stream is taken to still count at the provider,
+    /// unless it says otherwise. The connection itself closes at once; the
+    /// provider's `active_cons` drops when its server notices.
+    static let lingerWindow: TimeInterval = 60
+
+    /// How many of an account's connections guide previews may tie up, open
+    /// or closed and still counted: two at most, always leaving one for the
+    /// player (an account with a single connection has only that one).
+    nonisolated static func previewAllowance(maxConnections: Int?) -> Int {
+        min(2, max((maxConnections ?? 1) - 1, 1))
+    }
+
+    func recentlyClosed(accountID: String, now: Date = Date()) -> Int {
+        closedAt[accountID]?.removeAll { now.timeIntervalSince($0) >= Self.lingerWindow }
+        return closedAt[accountID]?.count ?? 0
+    }
+
+    /// Whether another preview fits (see `previewAllowance`). Without this, a
+    /// few seconds' rest on one channel after another opened streams faster
+    /// than the provider let go of them, and browsing alone read 5 of 5.
+    func previewFits(accountID: String, maxConnections: Int?, now: Date = Date()) -> Bool {
+        let used = activeCount(accountID: accountID) + recentlyClosed(accountID: accountID, now: now)
+        return used < Self.previewAllowance(maxConnections: maxConnections)
+    }
+
+    /// The provider says `active` connections are in use: closed streams
+    /// beyond that have gone.
+    func providerCounts(_ active: Int, accountID: String) {
+        let lingering = max(active - activeCount(accountID: accountID), 0)
+        if let closed = closedAt[accountID], closed.count > lingering {
+            closedAt[accountID] = Array(closed.suffix(lingering))
+        }
+    }
 
     /// Reserves a connection. `close` is how this lease's own stream is
     /// stopped if a later lease needs its slot: when the account is at its
@@ -143,6 +181,7 @@ actor LiveTVConnectionBudget {
             open[accountID]?.removeFirst()
             let closer = closers.removeValue(forKey: oldest)
             await closer?(oldest)
+            closedAt[accountID, default: []].append(Date())
         }
         let lease = Lease(accountID: accountID, streamID: streamID)
         open[accountID, default: []].append(lease)
@@ -151,9 +190,13 @@ actor LiveTVConnectionBudget {
         return lease
     }
 
-    func release(_ lease: Lease) {
+    /// Hands a slot back. `streamed`: a stream was opened on it, which the
+    /// provider may go on counting for a while.
+    func release(_ lease: Lease, streamed: Bool = false, now: Date = Date()) {
+        let held = isOpen(lease)
         open[lease.accountID]?.removeAll { $0 == lease }
         closers[lease] = nil
+        if held, streamed { closedAt[lease.accountID, default: []].append(now) }
     }
 
     /// Whether `lease` still holds its slot. A caller checks it once it has
@@ -170,6 +213,15 @@ actor LiveTVConnectionBudget {
     func canPrewarm(accountID: String, maxConnections: Int?) -> Bool {
         guard let max = maxConnections, max > 1 else { return false }
         return activeCount(accountID: accountID) < max
+    }
+
+    /// An open stream changes hands (the guide's preview becomes the
+    /// player's): `close` is now how it is stopped. False when its slot has
+    /// gone meanwhile.
+    func keep(_ lease: Lease, close: @escaping Closer) -> Bool {
+        guard isOpen(lease) else { return false }
+        closers[lease] = close
+        return true
     }
 }
 #endif

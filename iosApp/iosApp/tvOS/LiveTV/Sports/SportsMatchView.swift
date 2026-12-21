@@ -469,7 +469,11 @@ struct SportsMatchView: View {
                 }
             }
             ForEach(groups) { group in
-                Button { onWatch(group.primary.channel, center.lineup(for: fixture)) } label: { row(group) }
+                Button {
+                    // Before this page goes, which stops the preview.
+                    LiveTVGuidePreview.handOver(group.primary.channel)
+                    onWatch(group.primary.channel, center.lineup(for: fixture))
+                } label: { row(group) }
                     .buttonStyle(LiveTVFocusStyle(foreground: .white, cornerRadius: LiveTVTokens.Guide.cellRadius))
                     .focused($focus, equals: .row(group.id))
             }
