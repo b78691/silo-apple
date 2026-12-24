@@ -67,6 +67,7 @@ struct MobilePlayerControls: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.locale) private var locale
 
     /// Tabletop keeps the lower control deck permanently visible below the
@@ -126,6 +127,13 @@ struct MobilePlayerControls: View {
                     let paneTop = tabletopControlsTop(in: proxy)
                     let pane = CGSize(width: proxy.size.width, height: proxy.size.height - paneTop)
                     let statusColumn = StatusColumnLayout(safeArea: proxy.safeAreaInsets)
+                    // Set while the Duo stands as a tent: its camera is at the
+                    // bottom of this side and nothing is above it.
+                    let bottomCameraColumn = verticalSizeClass == .compact
+                        && statusColumn?.hasCameraAtBottom(in: layoutDirection) == true ? statusColumn : nil
+                    // The open display has no camera, and the player hides the
+                    // clock, so its status column is empty as well.
+                    let topCornerIsFree = horizontalSizeClass == .regular || bottomCameraColumn != nil
                     let isTabletop = tabletopLayout != nil
                     let shortDeck = isTabletop && pane.height < 280
                     ZStack {
@@ -163,6 +171,9 @@ struct MobilePlayerControls: View {
                         VStack(spacing: 0) {
                             topStrip(compact: pane.width < 360)
                                 .padding(.horizontal)
+                                .ignoresSafeArea(
+                                    .container, edges: topCornerIsFree ? statusColumn?.edgeSet ?? [] : []
+                                )
                                 .opacity(recedingOpacity)
                                 .onGeometryChange(for: CGFloat.self) { proxy in
                                     proxy.frame(in: .named(Self.coordinateSpace)).maxY
@@ -171,7 +182,9 @@ struct MobilePlayerControls: View {
                             MobilePlayerTimeline(
                                 viewModel: viewModel,
                                 showsRemainingTime: $showsRemainingTime,
-                                open: { activeSheet = $0 }
+                                cameraColumn: bottomCameraColumn,
+                                open: { activeSheet = $0 },
+                                openRooms: roomsAction
                             )
                             // The Duo's status indicators occupy the top of one
                             // side. The timeline and its buttons can use the
@@ -208,6 +221,14 @@ struct MobilePlayerControls: View {
                     .transition(.opacity)
             }
             if usesTrailingInspectorDrawer, let sheet = activeSheet {
+                // Fades in place. Sliding with the drawer would sweep its
+                // straight edge across the picture.
+                Color.black.opacity(0.18)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { activeSheet = nil }
+                    .transition(.opacity)
+                    .zIndex(19)
                 trailingInspectorDrawer(for: sheet)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                     .zIndex(20)
@@ -303,28 +324,22 @@ struct MobilePlayerControls: View {
     }
 
     private func trailingInspectorDrawer(for sheet: PlayerSheet) -> some View {
-        ZStack(alignment: .trailing) {
-            Color.black.opacity(0.18)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture { activeSheet = nil }
-
-            menuContent(for: sheet)
-                .scrollContentBackground(.hidden)
-                .preferredColorScheme(.dark)
-                .frame(width: MobilePlayerInspectorLayout.drawerWidth)
-                .frame(maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .siloPlayerGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous), tint: .black.opacity(0.38))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                        .allowsHitTesting(false)
-                )
-                .shadow(color: .black.opacity(0.45), radius: 26, x: -8, y: 0)
-                .padding(.trailing, MobilePlayerInspectorLayout.drawerInset)
-                .padding(.vertical, 12)
-        }
+        menuContent(for: sheet)
+            .scrollContentBackground(.hidden)
+            .preferredColorScheme(.dark)
+            .frame(width: MobilePlayerInspectorLayout.drawerWidth)
+            .frame(maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .siloPlayerGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous), tint: .black.opacity(0.38))
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            )
+            .shadow(color: .black.opacity(0.45), radius: 26, x: -8, y: 0)
+            .padding(.trailing, MobilePlayerInspectorLayout.drawerInset)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     /// Top strip, center cluster and action row fade out of the way while
@@ -352,6 +367,15 @@ struct MobilePlayerControls: View {
                     externalPlaybackControls
                 }
             }
+        }
+    }
+
+    /// Opens the rooms picker, for playback that other rooms can join.
+    private var roomsAction: (() -> Void)? {
+        guard viewModel.remoteSessionReady, SiloRemoteDevices.shared.isAvailable else { return nil }
+        return {
+            viewModel.pinControlsVisible()
+            SiloRemotePickerPresenter.present(session: viewModel.currentRemoteSessionId) { viewModel.resumeAutoHide() }
         }
     }
 
@@ -663,7 +687,11 @@ struct MobilePlayerControls: View {
 private struct MobilePlayerTimeline: View {
     let viewModel: PlayerViewModel
     @Binding var showsRemainingTime: Bool
+    /// The side column with the camera beside the buttons, which stay out of
+    /// it. The track runs above the camera, across the column.
+    let cameraColumn: StatusColumnLayout?
     let open: (PlayerSheet) -> Void
+    var openRooms: (() -> Void)?
     /// Set only while a finger drags the scrub bar. Skip buttons and
     /// hold-seek also set `isScrubbing`, but they shouldn't play chapter ticks
     /// or change scrub speed.
@@ -703,6 +731,7 @@ private struct MobilePlayerTimeline: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .mediaLayoutDirection()
+            .padding(cameraColumn?.edgeSet ?? [], cameraColumn?.width)
             .opacity(viewModel.showsScrubPreview ? 0.12 : 1)
         }
         .onAppear {
@@ -763,6 +792,21 @@ private struct MobilePlayerTimeline: View {
 
     private func actions(labeled: Bool, symbols: Bool = true) -> some View {
         HStack(spacing: 8) {
+            if let openRooms {
+                // It keeps its name when the others have only their symbols.
+                Button(action: openRooms) {
+                    HStack(spacing: 6) {
+                        if symbols {
+                            Image(systemName: SiloRemoteRoomsButton.symbol).font(.system(size: 15, weight: .medium))
+                        }
+                        Text(.remoteDevicesTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                }
+                .buttonStyle(MobilePlayerGlassButtonStyle(size: 48))
+                .accessibilityIdentifier("player.remote-devices")
+            }
             if viewModel.audioTracks.count > 1 {
                 pill(.audio, title: .playerTracksAudio, icon: "speaker.wave.2", labeled: labeled, symbols: symbols)
             }

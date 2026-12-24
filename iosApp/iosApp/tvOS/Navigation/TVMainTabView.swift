@@ -449,6 +449,7 @@ struct TVMainTabView: View {
                 posterURLHint: payload.posterURL,
                 backdropURLHint: payload.backdropURL,
                 watchPartyContext: payload.watchPartyContext,
+                remoteStart: payload.remoteStart,
                 shuffle: payload.shuffle,
                 onPlaybackStarted: {
                     guard let returnToContentId = payload.returnToContentId,
