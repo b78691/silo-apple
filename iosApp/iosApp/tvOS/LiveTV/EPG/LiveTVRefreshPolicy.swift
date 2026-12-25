@@ -49,10 +49,15 @@ struct LiveTVRefreshPolicy: Equatable, Sendable {
         return next > now ? next : nil
     }
 
+    /// How long an account with no channels yet stays quiet after a failure.
+    /// An empty guide is worth another try much sooner than a cached one.
+    var emptyAccountBackoff: TimeInterval = 15 * 60
+
     /// After a failed sync, how long the account stays quiet: the rest of
-    /// its refresh interval.
-    func backoffAfterFailure(now: Date) -> Date {
-        now.addingTimeInterval(min(channelInterval, epgInterval))
+    /// its refresh interval, or `emptyAccountBackoff` while it has no
+    /// channels to show.
+    func backoffAfterFailure(now: Date, hasChannels: Bool = true) -> Date {
+        now.addingTimeInterval(hasChannels ? min(channelInterval, epgInterval) : emptyAccountBackoff)
     }
 
     /// Per-channel fallback listings are reused for the guide interval.

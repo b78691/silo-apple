@@ -97,6 +97,9 @@ actor LiveTVGuideFallback {
             )
             return !listings.isEmpty
         } catch {
+            // Focus moved on: nothing was learnt about this channel, so keep
+            // what is stored and let the next rest on it ask again.
+            if (error as? XtreamError) == .cancelled || Task.isCancelled { return false }
             // Remember the attempt so a failing channel isn't asked again
             // until the interval passes.
             try? await store.replaceFallbackListings(

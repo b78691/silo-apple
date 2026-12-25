@@ -138,14 +138,10 @@ struct LiveTVRetryPolicy: Sendable {
         status == 429 || (500...599).contains(status)
     }
 
+    /// Only timeouts (AGENTS.md 1.4). An offline Apple TV, a bad host or a
+    /// refused connection fails at once instead of retrying for 40 s.
     func isRetryable(error: Error) -> Bool {
-        guard let url = error as? URLError else { return false }
-        switch url.code {
-        case .timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet:
-            return true
-        default:
-            return false
-        }
+        (error as? URLError)?.code == .timedOut
     }
 
     /// The wait before retry number `attempt` (0-based), or nil to stop.

@@ -34,8 +34,15 @@ final class XMLTVStreamParser {
     var maxDescriptionLength = 600
     /// An element larger than this is treated as malformed and skipped.
     var maxElementBytes = 4 * 1024 * 1024
+    /// Asked with each programme's channel id and times, before its title,
+    /// description and categories are decoded: false skips it for a few
+    /// attribute reads. Provider guides list far more channels and days than
+    /// a lineup and window keep, and decoding those was most of an import.
+    var keepProgramme: ((_ channelID: String, _ start: Date, _ stop: Date) -> Bool)?
 
     private(set) var malformedElements = 0
+    /// Programmes `keepProgramme` turned down.
+    private(set) var skippedProgrammes = 0
     private var buffer: [UInt8] = []
     private var cursor = 0
     private var checkedPrologue = false
@@ -146,10 +153,10 @@ final class XMLTVStreamParser {
                 end = close + tag.close.count
             }
             if isProgramme {
-                if let record = programme(openTag: (lt + 1)..<gt, body: (gt + 1)..<bodyEnd) {
-                    try handler(.programme(record))
-                } else {
-                    malformedElements += 1
+                switch programme(openTag: (lt + 1)..<gt, body: (gt + 1)..<bodyEnd) {
+                case .record(let record): try handler(.programme(record))
+                case .skipped: skippedProgrammes += 1
+                case .malformed: malformedElements += 1
                 }
             } else if let id = attribute(Self.idKey, in: (lt + 1)..<gt) {
                 let name = childText(Self.displayNameTag, in: (gt + 1)..<bodyEnd, limit: 200)
@@ -220,14 +227,22 @@ final class XMLTVStreamParser {
 
     // MARK: - Elements
 
-    private func programme(openTag: Range<Int>, body: Range<Int>) -> XMLTVProgrammeRecord? {
+    private enum ProgrammeResult {
+        case record(XMLTVProgrammeRecord)
+        case skipped
+        case malformed
+    }
+
+    private func programme(openTag: Range<Int>, body: Range<Int>) -> ProgrammeResult {
         guard let channel = attribute(Self.channelKey, in: openTag),
               let startRange = attributeRange(Self.startKey, in: openTag),
               let stopRange = attributeRange(Self.stopKey, in: openTag),
               let start = XMLTVTime.parse(bytes: buffer[startRange]),
               let stop = XMLTVTime.parse(bytes: buffer[stopRange]),
               stop > start
-        else { return nil }
+        else { return .malformed }
+        // Everything below costs string work: only for programmes kept.
+        if let keepProgramme, !keepProgramme(channel, start, stop) { return .skipped }
         let title = childText(Self.titleTag, in: body, limit: 300) ?? ""
         let subtitle = childText(Self.subtitleTag, in: body, limit: 300)
         var flags = LiveTVProgrammeFlags.from(title: title)
@@ -247,7 +262,7 @@ final class XMLTVStreamParser {
             default: break
             }
         }
-        return XMLTVProgrammeRecord(
+        return .record(XMLTVProgrammeRecord(
             channelID: channel,
             start: start,
             stop: stop,
@@ -256,7 +271,7 @@ final class XMLTVStreamParser {
             description: childText(Self.descTag, in: body, limit: maxDescriptionLength),
             category: category,
             flags: flags
-        )
+        ))
     }
 
     /// Whether `<tag …>` or `<tag/>` appears directly in `range` (flags such
@@ -366,7 +381,7 @@ final class XMLTVStreamParser {
                 if b == 60, matches(Self.cdataOpen, at: i) {
                     let start = i + Self.cdataOpen.count
                     let end = indexOf(Self.cdataClose, from: start, to: range.upperBound) ?? range.upperBound
-                    out.append(contentsOf: buffer[start..<end])
+                    appendText(buffer[start..<end], to: &out)
                     i = end + Self.cdataClose.count
                 } else if b == 38, let (scalar, length) = entity(at: i, limit: range.upperBound) {
                     out.append(contentsOf: Array(String(scalar).utf8))
@@ -375,11 +390,13 @@ final class XMLTVStreamParser {
                     // A nested tag (rare in text): skip it.
                     i = (tagEnd(from: i + 1, to: range.upperBound) ?? range.upperBound - 1) + 1
                 } else {
-                    out.append(b)
+                    appendByte(b, to: &out)
                     i += 1
                 }
             }
-            text = isLatin1 ? latin1ToString(out) : String(decoding: out, as: UTF8.self)
+            // Raw bytes were converted as they were copied, so `out` is all
+            // UTF-8, whatever the file's encoding.
+            text = String(decoding: out, as: UTF8.self)
         }
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // UTF-8 length is O(1); characters are counted only for long text.
@@ -389,9 +406,25 @@ final class XMLTVStreamParser {
         return text
     }
 
-    /// Latin-1 text: entity output was appended as UTF-8, so try UTF-8 first.
-    private func latin1ToString(_ bytes: [UInt8]) -> String {
-        String(bytes: bytes, encoding: .utf8) ?? String(bytes: bytes, encoding: .isoLatin1) ?? ""
+    /// Copies raw document bytes into UTF-8 `out`. Latin-1 bytes are
+    /// converted one by one (each is the code point of the same value), so
+    /// they sit safely next to entity output, which is always UTF-8.
+    private func appendText(_ bytes: ArraySlice<UInt8>, to out: inout [UInt8]) {
+        guard isLatin1 else {
+            out.append(contentsOf: bytes)
+            return
+        }
+        for b in bytes { appendByte(b, to: &out) }
+    }
+
+    @inline(__always)
+    private func appendByte(_ b: UInt8, to out: inout [UInt8]) {
+        if b < 0x80 || !isLatin1 {
+            out.append(b)
+        } else {
+            out.append(0xC0 | (b >> 6))
+            out.append(0x80 | (b & 0x3F))
+        }
     }
 
     private func entity(at index: Int, limit: Int) -> (Character, Int)? {

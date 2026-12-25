@@ -69,5 +69,17 @@ final class XtreamDecodingTests: XCTestCase {
         XCTAssertTrue(epg.listings[0].hasArchive)
         XCTAssertEqual(epg.listings[0].stop.timeIntervalSince(epg.listings[0].start), 3.5 * 3600)
     }
+
+    /// `{}` from get_live_streams is a panel glitch, never "no channels":
+    /// taking it as empty would delete the whole lineup.
+    func testObjectInsteadOfStreamArrayIsInvalid() throws {
+        for body in ["{}", #"{"user_info":{"auth":0}}"#, "null", ""] {
+            XCTAssertThrowsError(
+                try XtreamClient.decodeArray(Data(body.utf8), objectMeansEmpty: false) as [XtreamLiveStream]
+            ) { XCTAssertEqual($0 as? XtreamError, .invalidResponse, body) }
+        }
+        let categories: [XtreamCategory] = try XtreamClient.decodeArray(Data("{}".utf8), objectMeansEmpty: true)
+        XCTAssertTrue(categories.isEmpty)
+    }
 }
 #endif

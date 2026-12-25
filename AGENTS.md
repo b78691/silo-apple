@@ -71,7 +71,9 @@ with upstream, not at build time, and not at runtime. When in doubt, leave VOD a
 - No refactors, renames, formatting changes or "while I'm here" fixes in upstream files. Report an
   upstream bug to the owner; don't fix it.
 - A Live TV feature that needs a change on the VOD side is not built until the owner approves that change
-  (the owner has already declined VOD changes such as Dolby Vision FEL: "Don't touch VOD").
+  (the owner first declined VOD changes such as Dolby Vision FEL: "Don't touch VOD"; on 2026-12-17 the
+  owner asked for the `DolbyVisionFelCurves` AetherEngine trait, a build switch with no Silo code change,
+  and that is the only VOD-side exception approved).
 
 ### 1.2 Upstream must merge without conflicts
 - All new code lives in new paths only: `iosApp/iosApp/tvOS/LiveTV/**`, `iosApp/Tests/LiveTV/**`,
@@ -81,7 +83,7 @@ with upstream, not at build time, and not at runtime. When in doubt, leave VOD a
   keys to `Localizable.xcstrings` or Silo's asset catalogs.
 - Edits to existing upstream files are allowed only as small hooks, and every new hook needs the owner's
   approval first. Approved hooks: the Live TV tab in `tvOS/Navigation/TVTopMenuBar.swift` and
-  `TVMainTabView.swift`, the `traits: [TrueHDObjectAudio, DTSXObjectAudio]` line in `iosApp/project.yml`, and this section
+  `TVMainTabView.swift`, the `traits: [TrueHDObjectAudio, DTSXObjectAudio, DolbyVisionFelCurves]` line in `iosApp/project.yml`, and this section
   of `AGENTS.md`.
 - Every hook: as few lines as possible, each an **added** line (never a modified upstream line), tagged
   `LIVETV-HOOK`, and listed in `LiveTV-Design/UPSTREAM_TOUCHPOINTS.md` with how to re-apply it.

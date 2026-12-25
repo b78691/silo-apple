@@ -205,6 +205,72 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         XCTAssertEqual(world.server.requests.count, 1)
     }
 
+    /// The parser drops other channels' and out-of-window programmes before
+    /// decoding them, yet still keeps a channel matched by name in the same
+    /// chunk as its programmes.
+    func testImportFiltersEarlyAndKeepsNameMatches() async throws {
+        let account = try world.addAccount()
+        let from = world.now.addingTimeInterval(-3600)
+        var xml = #"<?xml version="1.0" encoding="UTF-8"?><tv>"#
+        xml += #"<channel id="wanted.uk"><display-name>Wanted</display-name></channel>"#
+        xml += #"<channel id="other.uk"><display-name>Bare One HD</display-name></channel>"#
+        xml += #"<channel id="nobody.uk"><display-name>Nobody</display-name></channel>"#
+        for (channel, offset) in [("wanted.uk", 0.0), ("other.uk", 0), ("nobody.uk", 0), ("wanted.uk", 30 * 86_400)] {
+            let start = from.addingTimeInterval(offset)
+            let stop = start.addingTimeInterval(3600)
+            xml += #"<programme start="\#(LiveTVFixtures.xmltvStamp(start))" stop="\#(LiveTVFixtures.xmltvStamp(stop))" "#
+                + #"channel="\#(channel)"><title>Show</title><desc>About it</desc></programme>"#
+        }
+        xml += "</tv>"
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("filter-\(UUID().uuidString).xml")
+        try Data(xml.utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let importer = XMLTVImporter(
+            store: world.store, accountID: account.id,
+            wantedKeys: ["wanted.uk"], namesWithoutGuideID: ["bareone": ["stream:777"]],
+            window: DateInterval(start: from.addingTimeInterval(-86_400), end: from.addingTimeInterval(7 * 86_400)),
+            timeOffset: 0
+        )
+        let result = try await importer.run(file: file)
+        XCTAssertEqual(result.programmesWritten, 2) // wanted.uk now, and other.uk by name
+        XCTAssertEqual(result.programmesSkipped, 2) // nobody.uk, and wanted.uk a month out
+        XCTAssertEqual(result.channelsMatchedByName, 1)
+    }
+
+    /// Moving focus while the request is in flight learns nothing, so it must
+    /// not record an empty fetch that blocks the channel for the interval.
+    func testCancelledFallbackIsNotRemembered() async throws {
+        let account = try world.addAccount()
+        world.serveProvider(channels: 3)
+        await world.sync.syncIfNeeded(accountID: account.id)
+        world.server.reset()
+
+        let fallback = LiveTVGuideFallback(store: world.store, accounts: world.accounts, settings: world.settings,
+                                           clients: world.clients, debounce: 0.01, now: { [box = world.clockBox] in box.now })
+        let title = Data("Fallback show".utf8).base64EncodedString()
+        let start = Int(world.now.timeIntervalSince1970) - 600
+        let body = Data("""
+        {"epg_listings":[{"title":"\(title)","start_timestamp":"\(start)","stop_timestamp":"\(start + 3600)"}]}
+        """.utf8)
+        world.server.set("get_short_epg", .init(body: body, delay: 5))
+        let bare = LiveTVChannel(accountID: account.id, streamID: 777, number: 999, name: "Bare", iconURL: nil,
+                                 epgChannelID: nil, categoryID: "1", hasArchive: false, archiveDays: 0, isAdult: false)
+
+        async let inFlight = fallback.channelFocused(bare)
+        while world.server.requests.isEmpty { try await Task.sleep(nanoseconds: 5_000_000) }
+        await fallback.cancel()
+        let cancelled = await inFlight
+        XCTAssertFalse(cancelled)
+        let remembered = try await world.store.lastFallbackFetch(accountID: account.id, streamID: 777)
+        XCTAssertNil(remembered)
+
+        // The next rest on the channel asks again and gets its listings.
+        world.server.set("get_short_epg", .init(body: body))
+        let fetched = await fallback.channelFocused(bare)
+        XCTAssertTrue(fetched)
+    }
+
     func testZapUsesOneConnectionAndClosesTheOldOne() async {
         let budget = LiveTVConnectionBudget()
         let closed = ClosedRecorder()

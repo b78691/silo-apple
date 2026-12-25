@@ -213,6 +213,10 @@ struct LiveTVAddAccountView: View {
                         // New server or login: the cached lineup belongs to the old one.
                         await LiveTVSyncService.shared.cancel(accountID: account.id)
                         try? await LiveTVStore.shared.removeAccount(account.id)
+                    } else {
+                        // Same login, maybe a renewed password: an old failure's
+                        // backoff must not hold back the first sync with it.
+                        await LiveTVSyncService.shared.credentialsChanged(accountID: account.id)
                     }
                     // The next request uses the new details.
                     await LiveTVClientRegistry.shared.remove(accountID: account.id)

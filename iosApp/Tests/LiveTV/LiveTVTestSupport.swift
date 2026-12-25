@@ -13,6 +13,8 @@ final class MockXtreamServer: LiveTVTransport, @unchecked Sendable {
         var headers: [String: String] = [:]
         /// Served by copying this file (large guides), instead of `body`.
         var file: URL?
+        /// Seconds before `data(for:)` answers; cancellation ends the wait.
+        var delay: TimeInterval = 0
     }
 
     private let lock = NSLock()
@@ -41,11 +43,6 @@ final class MockXtreamServer: LiveTVTransport, @unchecked Sendable {
         return c.path
     }
 
-    private func reply(for request: URLRequest) -> (Data, HTTPURLResponse) {
-        let (reply, response) = rawReply(for: request)
-        return (reply.body, response)
-    }
-
     private func rawReply(for request: URLRequest) -> (Reply, HTTPURLResponse) {
         lock.lock()
         _requests.append(request)
@@ -60,7 +57,9 @@ final class MockXtreamServer: LiveTVTransport, @unchecked Sendable {
     }
 
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        reply(for: request)
+        let (reply, response) = rawReply(for: request)
+        if reply.delay > 0 { try await Task.sleep(nanoseconds: UInt64(reply.delay * 1_000_000_000)) }
+        return (reply.body, response)
     }
 
     func download(for request: URLRequest) async throws -> (URL, HTTPURLResponse) {

@@ -10,6 +10,8 @@
 
 param(
     [string]$Branch = "livetv",
+    # gh must never fall back to its default repo, which can be upstream.
+    [string]$Repo = "b78691/silo-apple",
     [switch]$AllTests,
     [switch]$NoCI
 )
@@ -61,12 +63,12 @@ Invoke-Git push origin $Branch
 if (-not $NoCI) {
     Write-Host "== Running Live TV CI" -ForegroundColor Cyan
     $scope = if ($AllTests) { "all" } else { "livetv" }
-    gh workflow run livetv-ci.yml --ref $Branch -f tests=$scope
+    gh workflow run livetv-ci.yml -R $Repo --ref $Branch -f tests=$scope
     Start-Sleep -Seconds 10
-    $runId = gh run list --workflow livetv-ci.yml --branch $Branch --limit 1 --json databaseId --jq ".[0].databaseId"
-    gh run watch $runId --exit-status --interval 60
+    $runId = gh run list -R $Repo --workflow livetv-ci.yml --branch $Branch --limit 1 --json databaseId --jq ".[0].databaseId"
+    gh run watch $runId -R $Repo --exit-status --interval 60
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "CI failed: gh run view $runId --log-failed" -ForegroundColor Red
+        Write-Host "CI failed: gh run view $runId -R $Repo --log-failed" -ForegroundColor Red
     } else {
         Write-Host "CI passed." -ForegroundColor Green
     }
@@ -76,9 +78,10 @@ Write-Host "== What differs from upstream/main" -ForegroundColor Cyan
 git diff upstream/main --stat
 Write-Host ""
 Write-Host "Expected: only LiveTV-Design/, iosApp/iosApp/tvOS/LiveTV/, iosApp/Tests/LiveTV/,"
-Write-Host ".github/workflows/livetv-ci.yml, scripts/livetv-sync.ps1 and the hook files in UPSTREAM_TOUCHPOINTS.md."
+Write-Host ".github/workflows/livetv-ci.yml, .github/workflows/livetv-upstream-sync.yml, scripts/livetv-sync.ps1, AGENTS.md"
+Write-Host "and the hook files in UPSTREAM_TOUCHPOINTS.md."
 $unexpected = git diff upstream/main --name-only | Where-Object {
-    $_ -notmatch '^(LiveTV-Design/|iosApp/iosApp/tvOS/LiveTV/|iosApp/Tests/LiveTV/|\.github/workflows/livetv-ci\.yml$|scripts/livetv-sync\.ps1$|iosApp/iosApp/tvOS/Navigation/TVTopMenuBar\.swift$|iosApp/iosApp/tvOS/Navigation/TVMainTabView\.swift$|iosApp/project\.yml$)'
+    $_ -notmatch '^(LiveTV-Design/|iosApp/iosApp/tvOS/LiveTV/|iosApp/Tests/LiveTV/|\.github/workflows/livetv-ci\.yml$|scripts/livetv-sync\.ps1$|AGENTS\.md$|\.github/workflows/livetv-upstream-sync\.yml$|iosApp/iosApp/tvOS/Navigation/TVTopMenuBar\.swift$|iosApp/iosApp/tvOS/Navigation/TVMainTabView\.swift$|iosApp/project\.yml$)'
 }
 if ($unexpected) {
     Write-Host "Unexpected files differ from upstream:" -ForegroundColor Yellow

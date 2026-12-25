@@ -134,6 +134,21 @@ final class XMLTVParserTests: XCTestCase {
         XCTAssertEqual(p.title, "Café")
     }
 
+    /// Raw Latin-1 bytes next to an entity that decodes outside ASCII.
+    func testLatin1GuideWithEntities() {
+        var bytes = Array(#"<?xml version="1.0" encoding="ISO-8859-1"?><tv><programme start="20261208060000" stop="20261208070000" channel="a"><title>Caf"#.utf8)
+        bytes.append(0xE9) // é in Latin-1
+        bytes += Array("&#8217;s &amp; <![CDATA[Cr".utf8)
+        bytes.append(0xE8) // è in Latin-1, inside CDATA
+        bytes += Array("me]]></title></programme></tv>".utf8)
+        let parser = XMLTVStreamParser()
+        var events: [XMLTVStreamParser.Event] = []
+        bytes.withUnsafeBytes { parser.feed($0) { events.append($0) } }
+        parser.finish { events.append($0) }
+        guard case .programme(let p) = events.first else { return XCTFail() }
+        XCTAssertEqual(p.title, "Café\u{2019}s & Crème")
+    }
+
     func testGzipStreamsInChunks() throws {
         let xml = Data(LiveTVFixtures.xmltv(channels: 20, from: Date(timeIntervalSince1970: 1_796_716_800), hours: 24).utf8)
         let gz = LiveTVFixtures.gzip(xml)

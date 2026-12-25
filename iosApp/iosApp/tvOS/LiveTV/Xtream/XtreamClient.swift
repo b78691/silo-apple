@@ -68,12 +68,15 @@ actor XtreamClient {
     }
 
     func liveCategories() async throws -> [XtreamCategory] {
-        try await decodeArray(.liveCategories)
+        try await decodeArray(.liveCategories, objectMeansEmpty: true)
     }
 
-    /// Every live channel in one request.
+    /// Every live channel in one request. An object here never means "no
+    /// channels": overloaded or lapsing panels answer `{}` or
+    /// `{"user_info":{"auth":0}}`, and taking that as an empty lineup would
+    /// delete every channel.
     func liveStreams() async throws -> [XtreamLiveStream] {
-        try await decodeArray(.liveStreams(categoryID: nil))
+        try await decodeArray(.liveStreams(categoryID: nil), objectMeansEmpty: false)
     }
 
     func shortEPG(streamID: Int) async throws -> XtreamShortEPG {
@@ -156,15 +159,19 @@ actor XtreamClient {
         }
     }
 
-    /// Arrays where a misbehaving panel sometimes answers `{}` or `null` for
-    /// "nothing here".
-    private func decodeArray<T: Decodable>(_ endpoint: XtreamEndpoint) async throws -> [T] {
-        let data = try await fetch(endpoint)
+    /// Arrays. With `objectMeansEmpty`, a misbehaving panel's `{}` or `null`
+    /// counts as "nothing here"; without it, anything but an array is an
+    /// invalid response.
+    private func decodeArray<T: Decodable>(_ endpoint: XtreamEndpoint, objectMeansEmpty: Bool) async throws -> [T] {
+        try Self.decodeArray(try await fetch(endpoint), objectMeansEmpty: objectMeansEmpty)
+    }
+
+    static func decodeArray<T: Decodable>(_ data: Data, objectMeansEmpty: Bool) throws -> [T] {
         if let array = try? JSONDecoder().decode([XtreamLossyElement<T>].self, from: data) {
             return array.compactMap(\.value)
         }
         let trimmed = String(decoding: data.prefix(16), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("{") || trimmed == "null" || trimmed.isEmpty { return [] }
+        if objectMeansEmpty, trimmed.hasPrefix("{") || trimmed == "null" || trimmed.isEmpty { return [] }
         throw XtreamError.invalidResponse
     }
 

@@ -6,18 +6,20 @@ import SwiftUI
 /// while its controls are up: the provider's own count (`active_cons`, every
 /// device on the login) against its limit, and how many are this Apple TV's.
 ///
-/// Asks each provider only while the controls are up: when they show, then
-/// every `providerInterval` while they stay. This Apple TV's own count is
-/// read every `tick` (it costs nothing), and a change in it asks the
-/// provider again soon. Hidden controls ask nothing.
+/// Asks only the playing account's provider, and only when there is a
+/// reason to (no polling, AGENTS.md 1.4): once when the controls show, once
+/// `afterChange` after this Apple TV's own count changes, and while streams
+/// closed here are still counted, at most `clearingFollowUps` more times.
+/// This Apple TV's own count is read every `tick` (it costs nothing). Other
+/// accounts show their own count and any recent answer (the guide preview
+/// asks for them). Hidden controls ask nothing.
 ///
 /// A provider goes on counting a stream for a while after it has closed, so
 /// its figure can read high with nothing playing. Streams this Apple TV has
 /// just closed are counted apart ("3 clearing") rather than passed off as in
-/// use. The figure shown is never an old one: each provider is asked on its
-/// own, outside the queue its guide download waits in (one slow provider, or
-/// a guide refresh, used to freeze every line at its last figure), and a
-/// figure older than `staleAfter` isn't shown at all.
+/// use. The provider is asked on its own, outside the queue its guide
+/// download waits in (a guide refresh used to freeze the line at its last
+/// figure), and a figure older than `staleAfter` isn't shown at all.
 @MainActor @Observable
 final class LiveConnectionsMonitor {
     struct Entry: Identifiable, Equatable {
@@ -34,16 +36,23 @@ final class LiveConnectionsMonitor {
 
     /// This Apple TV's own count: read this often.
     static let tick: Duration = .seconds(1)
-    /// The provider's count: asked this often while the controls stay up.
+    /// Never ask one provider more often than this, however the controls
+    /// come and go.
     static let providerInterval: TimeInterval = 5
     /// A provider's count older than this is no longer shown.
-    static let staleAfter: TimeInterval = 15
+    static let staleAfter: TimeInterval = 90
     /// After this Apple TV's count changes, the provider is asked again this
     /// soon (it takes a moment to see a stream open or close).
     static let afterChange: TimeInterval = 2
+    /// While streams closed here are still counted, ask again after these
+    /// waits, then stop (`LiveTVConnectionBudget.lingerWindow` is 60 s).
+    static let clearingFollowUps: [TimeInterval] = [15, 45]
 
     private(set) var entries: [Entry] = []
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// When to ask the playing account's provider next (nil: no reason to).
+    @ObservationIgnored private var nextAsk: Date?
+    @ObservationIgnored private var followUpsLeft: [TimeInterval] = []
 
     /// What each provider last said, shared by every player, so showing and
     /// hiding the controls doesn't ask again each time.
@@ -56,6 +65,8 @@ final class LiveConnectionsMonitor {
     /// Starts asking; the playing account's entry comes first.
     func start(playingAccountID: String) {
         task?.cancel()
+        nextAsk = Date()
+        followUpsLeft = Self.clearingFollowUps
         task = Task { [weak self] in
             var lastHere: [String: Int] = [:]
             while !Task.isCancelled {
@@ -72,24 +83,35 @@ final class LiveConnectionsMonitor {
     }
 
     /// One pass: every account's own count, with what its provider last said
-    /// (asking again when that is due, without waiting for the answer).
-    /// Returns the own counts, to see changes on the next pass.
+    /// (asking the playing one when there is a reason, without waiting for
+    /// the answer). Returns the own counts, to see changes on the next pass.
     private func refresh(playingAccountID: String, lastHere: [String: Int]) async -> [String: Int] {
         var next: [Entry] = []
         var hereNow: [String: Int] = [:]
+        let now = Date()
         for account in LiveTVAccountStore.shared.accounts {
             let id = account.id
             let here = await LiveTVConnectionBudget.shared.activeCount(accountID: id)
             let closed = await LiveTVConnectionBudget.shared.recentlyClosed(accountID: id)
             hereNow[id] = here
-            if let last = lastHere[id], last != here, let asked = Self.lastAsked[id] {
-                // Ask again `afterChange` from now, not straight away.
-                Self.lastAsked[id] = min(asked, Date().addingTimeInterval(Self.afterChange - Self.providerInterval))
+            let answer = Self.answers[id].flatMap { now.timeIntervalSince($0.at) < Self.staleAfter ? $0 : nil }
+            let clearing = Self.clearing(active: answer?.active, here: here, closed: closed)
+            if id == playingAccountID {
+                if let last = lastHere[id], last != here {
+                    // A stream opened or closed here: ask once it has had a moment.
+                    nextAsk = now.addingTimeInterval(Self.afterChange)
+                    followUpsLeft = Self.clearingFollowUps
+                } else if nextAsk == nil, clearing > 0, !Self.asking.contains(id), !followUpsLeft.isEmpty {
+                    // Closed streams still counted: look again a few times, then stop.
+                    nextAsk = now.addingTimeInterval(followUpsLeft.removeFirst())
+                }
+                if let due = nextAsk, due <= now {
+                    // Asked too lately: keep the reason and try when allowed.
+                    nextAsk = Self.askIfDue(account)
+                }
             }
-            Self.askIfDue(account)
-            let answer = Self.answers[id].flatMap { Date().timeIntervalSince($0.at) < Self.staleAfter ? $0 : nil }
             next.append(Entry(id: id, name: account.name, active: answer?.active, max: Self.limits[id], here: here,
-                              clearing: Self.clearing(active: answer?.active, here: here, closed: closed)))
+                              clearing: clearing))
         }
         guard !Task.isCancelled else { return hereNow }
         let ordered = Self.ordered(next, playing: playingAccountID)
@@ -117,14 +139,19 @@ final class LiveConnectionsMonitor {
         return await ask(account)
     }
 
-    private static func askIfDue(_ account: LiveTVAccount) {
+    /// Asks unless the provider was asked within `providerInterval`. Returns
+    /// when it may be asked, if that is later; nil once asked (or asking).
+    private static func askIfDue(_ account: LiveTVAccount) -> Date? {
         let id = account.id
-        if let asked = lastAsked[id], Date().timeIntervalSince(asked) < providerInterval { return }
-        guard asking.insert(id).inserted else { return }
+        if let asked = lastAsked[id], Date().timeIntervalSince(asked) < providerInterval {
+            return asked.addingTimeInterval(providerInterval)
+        }
+        guard asking.insert(id).inserted else { return nil }
         Task {
             _ = await ask(account)
             asking.remove(id)
         }
+        return nil
     }
 
     /// One account request, tried once, by a client of its own: the shared

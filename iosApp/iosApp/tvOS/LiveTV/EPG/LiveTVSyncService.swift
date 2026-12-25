@@ -112,6 +112,16 @@ actor LiveTVSyncService {
         running[accountID]?.cancel()
     }
 
+    /// The user saved new login details: a failure from the old ones says
+    /// nothing about these, so the next sync runs at once.
+    func credentialsChanged(accountID: String) async {
+        try? await store.updateStatus(accountID) { s in
+            s.lastError = nil
+            s.lastErrorAt = nil
+            s.backoffUntil = nil
+        }
+    }
+
     // MARK: Playback gate
 
     /// The player calls this before opening a stream; syncs pause their next
@@ -219,6 +229,9 @@ actor LiveTVSyncService {
                 let categories = try await client.liveCategories()
                 await waitForQuietPlayback()
                 let streams = try await client.liveStreams()
+                // An empty answer never replaces a lineup we have: a panel
+                // glitch is far likelier than a provider with no channels.
+                if streams.isEmpty, channelCount > 0 { throw XtreamError.invalidResponse }
                 try await store.replaceLineup(accountID: accountID, categories: categories, streams: streams)
                 // The guide shows the channels now, without waiting for the
                 // TV guide download below.
@@ -248,10 +261,11 @@ actor LiveTVSyncService {
             if failure == .cancelled || Task.isCancelled { return .cancelled }
             Self.logger.error("Live TV sync failed: \(String(describing: failure), privacy: .public)")
             let failedAt = now()
+            let hasChannels = ((try? await store.channelCount(accountID: accountID)) ?? 0) > 0
             try? await store.updateStatus(accountID) { s in
                 s.lastError = Self.describe(failure)
                 s.lastErrorAt = failedAt
-                s.backoffUntil = policy.backoffAfterFailure(now: failedAt)
+                s.backoffUntil = policy.backoffAfterFailure(now: failedAt, hasChannels: hasChannels)
             }
             return .failed(failure)
         }

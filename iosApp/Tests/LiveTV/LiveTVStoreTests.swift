@@ -179,6 +179,12 @@ final class LiveTVRefreshPolicyTests: XCTestCase {
         XCTAssertNil(policy.manualRefreshAvailable(s, now: now))
     }
 
+    func testFailureBackoffIsShortWhileTheAccountHasNoChannels() {
+        let policy = LiveTVRefreshPolicy(channelHours: 12, epgHours: 6)
+        XCTAssertEqual(policy.backoffAfterFailure(now: now, hasChannels: true), now.addingTimeInterval(6 * 3600))
+        XCTAssertEqual(policy.backoffAfterFailure(now: now, hasChannels: false), now.addingTimeInterval(15 * 60))
+    }
+
     func testRetryDelays() {
         let retry = LiveTVRetryPolicy()
         XCTAssertEqual(retry.delay(beforeRetry: 0, retryAfter: nil, random: 0.5), 2)
@@ -192,6 +198,11 @@ final class LiveTVRefreshPolicyTests: XCTestCase {
         XCTAssertTrue(retry.isRetryable(status: 429))
         XCTAssertFalse(retry.isRetryable(status: 404))
         XCTAssertFalse(retry.isRetryable(status: 401))
+        // Transport errors: timeouts only (AGENTS.md 1.4).
+        XCTAssertTrue(retry.isRetryable(error: URLError(.timedOut)))
+        for code: URLError.Code in [.notConnectedToInternet, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost] {
+            XCTAssertFalse(retry.isRetryable(error: URLError(code)), "\(code)")
+        }
     }
 }
 #endif

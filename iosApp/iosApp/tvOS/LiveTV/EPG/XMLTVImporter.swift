@@ -63,7 +63,21 @@ struct XMLTVImporter {
         var result = Result()
         var batch: [LiveTVProgramme] = []
         batch.reserveCapacity(batchSize)
-        var nameMapped: [String: [String]] = [:]
+        // Filled as each <channel> is parsed, so the parser's filter sees a
+        // name match before that channel's first programme, even in the
+        // same chunk.
+        let names = NameMatches()
+        let wantedKeys = self.wantedKeys
+        let namesWithoutGuideID = self.namesWithoutGuideID
+        let window = self.window
+        let timeOffset = self.timeOffset
+        parser.keepProgramme = { channelID, start, stop in
+            guard stop.addingTimeInterval(timeOffset) > window.start,
+                  start.addingTimeInterval(timeOffset) < window.end
+            else { return false }
+            let key = channelID.lowercased()
+            return wantedKeys.contains(key) || names.mapped[key] != nil
+        }
         // A guide repeats a handful of category names: map each once.
         var genreCache: [String: LiveTVGenre] = [:]
         var gzip: GzipDecoder?
@@ -79,7 +93,18 @@ struct XMLTVImporter {
                     let data = try handle.read(upToCount: chunkSize) ?? Data()
                     result.bytesRead += Int64(data.count)
                     var events: [XMLTVStreamParser.Event] = []
-                    let collect: (XMLTVStreamParser.Event) -> Void = { events.append($0) }
+                    let collect: (XMLTVStreamParser.Event) -> Void = { event in
+                        guard case .channel(let id, let displayName) = event else {
+                            events.append(event)
+                            return
+                        }
+                        let key = id.lowercased()
+                        guard !wantedKeys.contains(key), let displayName,
+                              let keys = namesWithoutGuideID[Self.normalisedName(displayName)]
+                        else { return }
+                        names.mapped[key] = keys
+                        names.matchedChannels += keys.count
+                    }
                     if firstChunk {
                         firstChunk = false
                         if GzipDecoder.isGzip(data) { gzip = try GzipDecoder() }
@@ -99,18 +124,13 @@ struct XMLTVImporter {
 
                 for event in records {
                     switch event {
-                    case .channel(let id, let displayName):
-                        let key = id.lowercased()
-                        guard !wantedKeys.contains(key), let displayName,
-                              let keys = namesWithoutGuideID[Self.normalisedName(displayName)]
-                        else { continue }
-                        nameMapped[key] = keys
-                        result.channelsMatchedByName += keys.count
+                    case .channel:
+                        continue // handled as parsed, in `collect`
                     case .programme(let record):
                         let key = record.channelID.lowercased()
                         let targets: [String]
                         if wantedKeys.contains(key) { targets = [key] }
-                        else if let mapped = nameMapped[key] { targets = mapped }
+                        else if let mapped = names.mapped[key] { targets = mapped }
                         else {
                             result.programmesSkipped += 1
                             continue
@@ -152,6 +172,8 @@ struct XMLTVImporter {
                 try await store.insertProgrammes(batch, accountID: accountID, generation: generation)
                 result.programmesWritten += batch.count
             }
+            result.programmesSkipped += parser.skippedProgrammes
+            result.channelsMatchedByName = names.matchedChannels
             if Task.isCancelled { throw CancellationError() }
             guard result.programmesWritten > 0 else {
                 // Nothing usable (an error page served as 200, or no channel
@@ -165,6 +187,13 @@ struct XMLTVImporter {
             try? await store.abandonGuideImport(accountID: accountID, generation: generation)
             throw error
         }
+    }
+
+    /// XMLTV ids matched to channels by `<display-name>`, shared between the
+    /// parser's filter and the import loop (one import, one thread).
+    private final class NameMatches {
+        var mapped: [String: [String]] = [:]
+        var matchedChannels = 0
     }
 }
 #endif
