@@ -1,8 +1,11 @@
 name: Live TV nightly upstream sync
 
 # Fork-only. Every night just after midnight UK time: merge upstream's
-# `main` into `livetv`; if anything new came in, build and test the tvOS app
+# `main` with `livetv`; if anything new came in, build and test the tvOS app
 # (Live TV CI) and publish the unsigned IPA on the fork's Releases page.
+# The merge waits on `livetv-nightly` while it builds: `livetv` moves to it
+# only once the IPA has built (a failed test still releases the IPA, as
+# before), so a merge that doesn't compile never lands on `livetv`.
 # Nothing new upstream since the latest release: nothing is built or
 # released. Merged on an earlier night but never released (its build or
 # release failed): built and released the next night.
@@ -53,6 +56,7 @@ permissions:
 
 jobs:
   sync:
+    # The job name stays as it was so the run history reads the same.
     name: Merge upstream/main into livetv
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -165,13 +169,17 @@ jobs:
           hooks=$(git grep -c "LIVETV-HOOK" -- iosApp/iosApp/tvOS/Navigation | awk -F: '{s+=$2} END {print s}')
           [ "$hooks" -ge 9 ] || { echo "::error::Only $hooks tab hooks left in tvOS/Navigation (expected 9)"; exit 1; }
 
-          git push origin HEAD:livetv
+          # Not onto livetv yet: the merge waits on livetv-nightly (so the
+          # build can fetch it) and the release job moves livetv to it only
+          # once an IPA has built. A merge that doesn't build never reaches
+          # livetv, and the next night merges again from the old livetv.
+          git push --force origin HEAD:refs/heads/livetv-nightly
           sha=$(git rev-parse HEAD)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "changed=true" >> "$GITHUB_OUTPUT"
           {
             echo "## Upstream sync"
-            echo "Merged upstream/main \`${upstream:0:8}\` into livetv as \`${sha:0:8}\`:"
+            echo "Merged upstream/main \`${upstream:0:8}\` as \`${sha:0:8}\` (on livetv-nightly until the IPA builds):"
             echo '```'
             git log --oneline "$before..upstream/main"
             echo '```'
@@ -299,8 +307,20 @@ jobs:
           done
           [ -n "$ipa" ] || ipa=$(find ipa -name 'SiloTV-LiveTV-unsigned.ipa' -type f 2>/dev/null | head -1 || true)
           [ -z "$ipa" ] || echo "IPA: $ipa"
-          [ -n "$ipa" ] || { echo "::error::No runner produced an IPA, nothing to release"; ls -R ipa 2>/dev/null || true; exit 1; }
+          [ -n "$ipa" ] || { echo "::error::No runner produced an IPA, nothing to release. livetv is unchanged."; ls -R ipa 2>/dev/null || true; exit 1; }
           cp "$ipa" SiloTV-LiveTV-unsigned.ipa
+
+          # The merge built: only now does livetv move to it. A plain push,
+          # so it only fast-forwards; if livetv moved during the build
+          # (someone pushed), nothing is released and the next night merges
+          # again on top of it. Already on livetv (an earlier night's merge
+          # released now): nothing to move.
+          if [ "$(git ls-remote origin refs/heads/livetv | cut -f1)" != "$SHA" ]; then
+            git push origin "$SHA:refs/heads/livetv" || {
+              echo "::error::livetv moved while this merge was building, so it was not moved or released. The next night merges again."; exit 1; }
+            echo "livetv moved to ${SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          git push origin --delete livetv-nightly 2>/dev/null || true
 
           # The Live TV version was picked before the build (sync job, which
           # explains the scheme) and is stamped in the app. X.Y.Z (B) comes
@@ -399,8 +419,8 @@ jobs:
             if [ "${{ needs.release.result }}" = "success" ]; then
               echo "- The IPA **was released** anyway; only the parts marked failure above need a look."
             else
-              echo "- A failed merge pushed nothing: \`livetv\` is unchanged and the last release is still current."
-              echo "- If the merge was pushed but not released, the next night builds and releases it, or run this workflow by hand."
+              echo "- \`livetv\` is unchanged and the last release is still current: a merge moves \`livetv\` only once its IPA builds (until then it waits on \`livetv-nightly\`)."
+              echo "- The next night merges and builds again, or run this workflow by hand."
             fi
             echo "- Ask Claude to \"sync upstream\" in the Live TV project: it merges by hand following AGENTS.md (upstream wins on its own code, the hooks are re-applied) and builds."
           } >> "$GITHUB_STEP_SUMMARY"

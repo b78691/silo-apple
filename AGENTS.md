@@ -138,8 +138,10 @@ with upstream, not at build time, and not at runtime. When in doubt, leave VOD a
 - **Nightly upstream sync** (`livetv-upstream-sync.yml`). Every night just after midnight UK time it
   merges `upstream/main` into `livetv`; if upstream had anything new it builds and tests the tvOS app and
   publishes the unsigned IPA as the latest release on the fork's Releases page. It resolves only the
-  TrueHD hook next to the AetherEngine revision; any other conflict, failed check or failed test fails
-  the run, pushes nothing, and GitHub notifies the owner. The fork's default branch is `livetv`, because
+  TrueHD hook next to the AetherEngine revision; any other conflict or failed check fails the run and
+  GitHub notifies the owner. The merge waits on `livetv-nightly` while it builds, and `livetv` moves to it
+  only once the IPA has built: a merge that doesn't build never reaches `livetv`. A failed test fails the
+  run but still releases an IPA that built. The fork's default branch is `livetv`, because
   GitHub runs scheduled workflows only from the default branch. The Live TV version moves only when Live TV
   changed; a night with only Silo's changes is released as `livetv-M.m.p-silo.N`. When the owner asks to "sync upstream"
   after a failed night, merge by hand by the rules in section 2 and build.
