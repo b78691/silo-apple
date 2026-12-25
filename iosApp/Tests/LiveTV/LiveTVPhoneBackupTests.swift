@@ -158,6 +158,13 @@ final class LiveTVPhoneBackupTests: XCTestCase {
     func testThePhoneCanUploadABackup() async throws {
         let ready = expectation(description: "ready")
         let received = expectation(description: "received")
+        received.assertForOverFulfill = false
+        // A skip must not leave `received` unwaited (XCTest fails that).
+        func skip(_ reason: String) async -> XCTSkip {
+            received.fulfill()
+            await fulfillment(of: [received], timeout: 1)
+            return XCTSkip(reason)
+        }
         var address: URL?
         var noNetwork = false
         var upload: Data?
@@ -172,11 +179,20 @@ final class LiveTVPhoneBackupTests: XCTestCase {
         link.start()
         defer { link.stop() }
         await fulfillment(of: [ready], timeout: 10)
-        if noNetwork { throw XCTSkip("No local network address on this machine") }
+        if noNetwork { throw await skip("No local network address on this machine") }
         let url = try XCTUnwrap(address)
         XCTAssertTrue(url.path.hasSuffix(link.token))
 
-        let (page, pageResponse) = try await URLSession.shared.data(from: url)
+        // CI's Mac VMs can drop a connection to their own LAN address before
+        // any server code runs (-1005 every night on xcode-27). Only this
+        // first request may skip; a failure after it is a real one.
+        let page: Data, pageResponse: URLResponse
+        do {
+            (page, pageResponse) = try await URLSession.shared.data(from: url)
+        } catch let error as URLError
+            where [.networkConnectionLost, .cannotConnectToHost, .timedOut, .notConnectedToInternet].contains(error.code) {
+            throw await skip("This machine can't reach its own address \(url.host ?? "?") (\(error.code.rawValue))")
+        }
         XCTAssertEqual((pageResponse as? HTTPURLResponse)?.statusCode, 200)
         XCTAssertTrue(String(decoding: page, as: UTF8.self).contains("Restore Live TV"))
 

@@ -228,7 +228,11 @@ final class LiveTVPhoneLink: @unchecked Sendable {
         lines += extra.map { "\($0.key): \($0.value)" }
         var response = Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
         response.append(body)
-        connection.send(content: response, completion: .contentProcessed { error in
+        // The final message: the TCP close follows the response's last byte,
+        // so the phone reads all of it. Cancelling after a plain send could
+        // tear the connection down first ("network connection was lost").
+        connection.send(content: response, contentContext: .finalMessage, isComplete: true,
+                        completion: .contentProcessed { error in
             if error == nil { sent?() }
             connection.cancel()
         })
