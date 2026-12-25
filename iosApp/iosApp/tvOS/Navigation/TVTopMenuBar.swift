@@ -145,6 +145,7 @@ enum TVRootDestination: Hashable {
         case .recommendations: "recommendations"
         case .libraryType(let type): "library.\(type.rawValue)"
         case .calendar: "calendar"
+        case .liveTV: "livetv" // LIVETV-HOOK
         }
     }
 

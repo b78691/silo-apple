@@ -31,6 +31,8 @@ it. To find them all: `git grep -n "LIVETV-HOOK" -- iosApp AGENTS.md`.
 | 8 | same | `panelBody(for:isActive:)`, after `case .home, .calendar: EmptyView()` | No dropdown panel | Add `case .liveTV: EmptyView()`. |
 | 9 | same | `private var visibleRoots`, after the `TVRootDestination.visibleRoots(...)` call | Puts Live TV between the library tabs and For You | Append `.withLiveTV` to the expression the shell uses for its bar roots. |
 
+| 10a | `iosApp/iosApp/tvOS/Navigation/TVTopMenuBar.swift` | `var name`, after `case .calendar: "calendar"` (upstream added this switch on 2026-12-23, #1549) | Accessibility / `AgentState` name for the tab; without it the switch isn't exhaustive and the app doesn't build | Add `case .liveTV: "livetv"`. |
+
 Why 9 and not 2: Swift requires every `switch` over `TVRootDestination` to
 handle the new case, so each of those switches needs one line. Hook 9 sits on
 the shell's own property rather than in `TVRootDestination.visibleRoots`, so
