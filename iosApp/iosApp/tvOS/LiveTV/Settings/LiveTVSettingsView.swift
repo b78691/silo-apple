@@ -726,9 +726,19 @@ struct LiveTVSettingsView: View {
                     kind: .info(t("livetv.settings.liveOnly", "Live TV only"))),
                 Row(id: "autoSync", label: t("livetv.settings.syncOnLaunch", "Sync channels on launch"),
                     kind: .toggle(s.syncOnLaunch) { s.syncOnLaunch = $0 }),
-                Row(id: "ua", label: t("livetv.settings.userAgent", "User agent"),
-                    kind: .value(s.userAgent) { choice = .userAgent(s) }),
+                Row(id: "autoUpdate", label: t("livetv.settings.autoUpdateChannels", "Update channel lists automatically"),
+                    sub: t("livetv.settings.autoUpdateChannelsSub", "Fetches each account's channels again on a schedule while Live TV is open"),
+                    kind: .toggle(s.autoUpdateChannels) {
+                        s.autoUpdateChannels = $0
+                        Task { @MainActor in LiveTVAutoUpdate.shared.settingsChanged() }
+                    }),
             ]
+            if s.autoUpdateChannels {
+                rows.append(Row(id: "updateEvery", label: t("livetv.settings.updateEvery", "Update every"),
+                                kind: .value(Self.hoursLabel(s.channelRefreshHours)) { choice = .updateEvery(s) }))
+            }
+            rows.append(Row(id: "ua", label: t("livetv.settings.userAgent", "User agent"),
+                            kind: .value(s.userAgent) { choice = .userAgent(s) }))
             #if DEBUG
             let requests = model.summaries.map(\.requestsLast24h).reduce(0, +)
             rows.append(Row(id: "requests", label: t("livetv.settings.requests24h", "Requests in the last 24 h"),
@@ -949,6 +959,13 @@ struct LiveTVSettingsView: View {
         }
     }
 
+    /// "Every 12 hours", "Every 2 days".
+    static func hoursLabel(_ hours: Int) -> String {
+        hours >= 48 && hours % 24 == 0
+            ? LiveTVText.string("livetv.settings.everyDays", "Every \(hours / 24) days")
+            : LiveTVText.string("livetv.settings.everyHours", "Every \(hours) hours")
+    }
+
     static func secondsLabel(_ seconds: Int) -> String {
         seconds == 0 ? LiveTVText.string("livetv.settings.bufferOff", "0 seconds (off)")
             : LiveTVText.string("livetv.settings.seconds", "\(seconds) seconds")
@@ -1026,6 +1043,16 @@ struct LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.timeShift", "Time shift"), options: (-3...3).map { h in
             Option(label: h == 0 ? "+0 h" : String(format: "%+d h", h)) { s.epgTimeOffsetMinutes = h * 60 }
         })
+    }
+
+    static func updateEvery(_ s: LiveTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.updateEvery", "Update every"),
+                     options: LiveTVSettings.channelRefreshChoices.map { h in
+            Option(label: LiveTVSettingsView.hoursLabel(h)) {
+                s.channelRefreshHours = h
+                Task { @MainActor in LiveTVAutoUpdate.shared.settingsChanged() }
+            }
+        }, message: LiveTVText.string("livetv.settings.updateEveryNote", "How often each account's channel list is fetched again. Refresh Now still works at any time"))
     }
 
     static func refreshEvery(_ s: LiveTVSettings) -> LiveTVChoice {

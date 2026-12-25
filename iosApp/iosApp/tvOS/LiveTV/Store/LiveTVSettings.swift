@@ -22,6 +22,7 @@ final class LiveTVSettings: @unchecked Sendable {
 
     enum Key {
         static let channelRefreshHours = "livetv.channelRefreshHours"
+        static let autoUpdateChannels = "livetv.autoUpdateChannels"
         static let epgRefreshHours = "livetv.epgRefreshHours"
         static let epgPastDays = "livetv.epgPastDays"
         static let epgFutureDays = "livetv.epgFutureDays"
@@ -41,12 +42,22 @@ final class LiveTVSettings: @unchecked Sendable {
 
     static let minimumRefreshHours = 6
     static let epgRefreshChoices = [6, 12, 24]
+    /// Settings › Accounts › Update every.
+    static let channelRefreshChoices = [6, 12, 24, 48, 72]
     static let defaultUserAgent = "Silo/1.0"
 
-    /// Hours between channel-list refreshes. Never below 6.
+    /// Hours between channel-list refreshes (24 unless chosen). Never below 6.
     var channelRefreshHours: Int {
-        get { max(int(Key.channelRefreshHours, default: 12), Self.minimumRefreshHours) }
+        get { max(int(Key.channelRefreshHours, default: 24), Self.minimumRefreshHours) }
         set { defaults.set(max(newValue, Self.minimumRefreshHours), forKey: Key.channelRefreshHours) }
+    }
+
+    /// Channel lists are fetched again every `channelRefreshHours` while
+    /// Live TV is open. Off: only when an account has none yet, or by
+    /// Refresh Now. On unless turned off.
+    var autoUpdateChannels: Bool {
+        get { bool(Key.autoUpdateChannels, default: true) }
+        set { defaults.set(newValue, forKey: Key.autoUpdateChannels) }
     }
 
     /// Hours between guide refreshes: 6, 12 or 24.

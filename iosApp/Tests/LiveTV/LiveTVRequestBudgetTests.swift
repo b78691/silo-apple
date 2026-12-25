@@ -205,6 +205,42 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         XCTAssertEqual(world.server.requests.count, 1)
     }
 
+    /// Settings › Update channel lists automatically (on, every 24 h): a fresh
+    /// account fetches nothing and sets one wake-up for when it is due; once
+    /// due, its channel list is fetched again; turned off, nothing is set.
+    @MainActor
+    func testChannelListsUpdateAutomaticallyWhenDue() async throws {
+        let account = try world.addAccount()
+        world.serveProvider()
+        await world.sync.syncIfNeeded(accountID: account.id)
+        world.server.reset()
+        let world = self.world!
+        let auto = LiveTVAutoUpdate(
+            settings: world.settings, store: world.store, accounts: { [account.id] },
+            sync: { _ = await world.sync.syncIfNeeded(accountID: $0) },
+            now: { [box = world.clockBox] in box.now }, isInBackground: { false }
+        )
+        defer { auto.tabDisappeared() }
+
+        auto.tabAppeared()
+        for _ in 0..<300 where auto.nextCheck == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(world.server.requests.isEmpty, "nothing is due yet")
+        let status = try await world.store.status(for: account.id)
+        let synced = try XCTUnwrap(status.lastChannelSync)
+        XCTAssertEqual(try XCTUnwrap(auto.nextCheck).timeIntervalSince(synced), 24 * 3600, accuracy: 1)
+
+        world.advance(hours: 25)
+        auto.checkNow()
+        for _ in 0..<300 where !world.server.routesHit.contains("get_live_streams") {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(world.server.routesHit.contains("get_live_streams"), "the channel list was fetched again")
+
+        world.settings.autoUpdateChannels = false
+        auto.settingsChanged()
+        XCTAssertNil(auto.nextCheck)
+    }
+
     /// The parser drops other channels' and out-of-window programmes before
     /// decoding them, yet still keeps a channel matched by name in the same
     /// chunk as its programmes.

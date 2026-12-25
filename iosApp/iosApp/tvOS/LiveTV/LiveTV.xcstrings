@@ -4698,6 +4698,28 @@
         }
       }
     },
+    "livetv.settings.autoUpdateChannels" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update channel lists automatically"
+          }
+        }
+      }
+    },
+    "livetv.settings.autoUpdateChannelsSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fetches each account's channels again on a schedule while Live TV is open"
+          }
+        }
+      }
+    },
     "livetv.settings.backup" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6300,6 +6322,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "TV Guide"
+          }
+        }
+      }
+    },
+    "livetv.settings.updateEvery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update every"
+          }
+        }
+      }
+    },
+    "livetv.settings.updateEveryNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How often each account's channel list is fetched again. Refresh Now still works at any time"
           }
         }
       }

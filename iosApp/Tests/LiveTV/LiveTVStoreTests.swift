@@ -146,6 +146,30 @@ final class LiveTVRefreshPolicyTests: XCTestCase {
         XCTAssertEqual(settings.epgRefreshHours, 12)
     }
 
+    /// Channel lists update automatically every 24 h unless chosen otherwise;
+    /// turned off, only an account with no channels fetches them.
+    func testChannelListAutoUpdate() {
+        let settings = LiveTVSettings(defaults: UserDefaults(suiteName: "policy.\(UUID().uuidString)")!)
+        XCTAssertTrue(settings.autoUpdateChannels)
+        XCTAssertEqual(settings.channelRefreshHours, 24)
+
+        var status = LiveTVAccountStatus(accountID: "a")
+        status.lastChannelSync = now.addingTimeInterval(-25 * 3600)
+        let on = LiveTVRefreshPolicy(settings: settings)
+        XCTAssertTrue(on.needsChannelSync(status, hasChannels: true, now: now))
+        XCTAssertEqual(on.nextChannelSync(status), now.addingTimeInterval(-3600))
+
+        settings.channelRefreshHours = 48
+        XCTAssertFalse(LiveTVRefreshPolicy(settings: settings).needsChannelSync(status, hasChannels: true, now: now))
+
+        settings.autoUpdateChannels = false
+        let off = LiveTVRefreshPolicy(settings: settings)
+        status.lastChannelSync = now.addingTimeInterval(-30 * 86_400)
+        XCTAssertFalse(off.needsChannelSync(status, hasChannels: true, now: now))
+        XCTAssertNil(off.nextChannelSync(status))
+        XCTAssertTrue(off.needsChannelSync(status, hasChannels: false, now: now), "a first sync still runs")
+    }
+
     func testFreshCacheNeedsNothing() {
         let policy = LiveTVRefreshPolicy(channelHours: 12, epgHours: 12)
         var s = LiveTVAccountStatus(accountID: "a")

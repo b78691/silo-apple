@@ -13,13 +13,27 @@ struct LiveTVRefreshPolicy: Equatable, Sendable {
     /// …but never more often than this, whatever the guide covers.
     var minimumInterval: TimeInterval = TimeInterval(LiveTVSettings.minimumRefreshHours) * 3600
 
-    init(channelHours: Int, epgHours: Int) {
+    /// Off: a channel list is fetched only when the account has none yet
+    /// (and by Refresh Now), never again on a schedule.
+    var autoUpdateChannels: Bool
+
+    init(channelHours: Int, epgHours: Int, autoUpdateChannels: Bool = true) {
         channelInterval = TimeInterval(max(channelHours, LiveTVSettings.minimumRefreshHours)) * 3600
         epgInterval = TimeInterval(max(epgHours, LiveTVSettings.minimumRefreshHours)) * 3600
+        self.autoUpdateChannels = autoUpdateChannels
     }
 
     init(settings: LiveTVSettings) {
-        self.init(channelHours: settings.channelRefreshHours, epgHours: settings.epgRefreshHours)
+        self.init(channelHours: settings.channelRefreshHours, epgHours: settings.epgRefreshHours,
+                  autoUpdateChannels: settings.autoUpdateChannels)
+    }
+
+    /// When the channel list is next due on the schedule: nil when automatic
+    /// updates are off, or nothing has been fetched yet (that sync is due
+    /// at once, by `needsChannelSync`).
+    func nextChannelSync(_ status: LiveTVAccountStatus) -> Date? {
+        guard autoUpdateChannels, let last = status.lastChannelSync else { return nil }
+        return last.addingTimeInterval(channelInterval)
     }
 
     func isBackingOff(_ status: LiveTVAccountStatus, now: Date) -> Date? {
@@ -29,6 +43,7 @@ struct LiveTVRefreshPolicy: Equatable, Sendable {
 
     func needsChannelSync(_ status: LiveTVAccountStatus, hasChannels: Bool, now: Date) -> Bool {
         guard hasChannels, let last = status.lastChannelSync, last <= now else { return true }
+        guard autoUpdateChannels else { return false }
         return now.timeIntervalSince(last) >= channelInterval
     }
 

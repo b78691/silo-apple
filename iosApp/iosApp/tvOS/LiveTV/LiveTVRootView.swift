@@ -81,10 +81,14 @@ struct LiveTVRootView: View {
             // Crashes are written down only while Live TV is on screen
             // (the player and Multiview are covers over this view).
             LiveTVCrashRecorder.arm()
+            // Channel lists due for their automatic update are fetched now,
+            // and the next one is set (only while the tab is on screen).
+            LiveTVAutoUpdate.shared.tabAppeared()
         }
         .onDisappear {
             LiveTVActivity.shared.leave(.tab)
             LiveTVCrashRecorder.disarm()
+            LiveTVAutoUpdate.shared.tabDisappeared()
         }
         .onChange(of: activeID) { _, id in settingsModel.activeAccountID = id }
         .onChange(of: monitor.lineupRevision(activeID)) { _, _ in reloadGuide() }
