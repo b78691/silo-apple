@@ -129,9 +129,10 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         XCTAssertEqual(world.sleeps[2], 30, accuracy: 6.01)
         await printLog("failing provider")
 
-        // The account now stays quiet for the rest of its interval.
+        // With no channels yet, the account now stays quiet for 15 minutes
+        // (`emptyAccountBackoff`).
         world.server.reset()
-        world.advance(hours: 1)
+        world.advance(hours: 10.0 / 60)
         let later = await world.sync.syncIfNeeded(accountID: account.id)
         guard case .backingOff = later else { return XCTFail("expected backoff, got \(later)") }
         XCTAssertEqual(world.server.requests.count, 0)
