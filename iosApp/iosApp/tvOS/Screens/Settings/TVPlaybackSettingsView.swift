@@ -52,7 +52,7 @@ struct TVPlaybackSettingsPane: View {
 
         TVSettingsPickerRow(
             title: .settingsControlResolution,
-            value: .verbatim(viewModel.qualityResolutionLabel),
+            value: viewModel.qualityResolutionLabel,
             isCustom: !viewModel.usesProfileSetting(.resolution)
         ) { showPicker(.resolution) }
         .focused(detailFocus, equals: .top)
@@ -411,7 +411,7 @@ struct TVPlaybackSettingsPane: View {
         case .audioLanguage:
             TVSettingsPickerRequest(
                 title: .settingsControlAudioLanguage,
-                options: TVSettingsOptions.deviceAudioLanguage(
+                options: [TVSettingsOptions.useProfileSetting] + TVSettingsOptions.audioLanguage(
                     viewModel.audioLanguageOptions,
                     language: AppLanguage.language(of: locale)
                 ),
@@ -610,7 +610,7 @@ struct TVPlaybackAdvancedOverlay: View {
                 Text(verbatim: footerText)
                     .font(.system(size: 18))
                     .foregroundStyle(Color.siloSettingsTextSecondary)
-                    .lineLimit(2)
+                    .lineLimit(2, reservesSpace: true)
             }
             .padding(34)
             .frame(width: 960, height: 780, alignment: .top)
@@ -648,6 +648,7 @@ struct TVPlaybackAdvancedOverlay: View {
         }
     }
 
+    /// Describes the focused row. Empty for a row without a description.
     private var footerText: String {
         switch focusedRow {
         case .hdr, .dolbyVision:
@@ -657,8 +658,8 @@ struct TVPlaybackAdvancedOverlay: View {
         case .trueHDAtmos:
             return AppLanguage.string(.settingsPlaybackAtmosFooter, locale: locale)
                 + " " + AppLanguage.string(.settingsPlaybackAtmosReceiverFooter, locale: locale)
-        default:
-            return SettingsViewModel.hdrFooterText
+        case .bufferAhead, .deinterlacing, .fieldRate, .done, nil:
+            return ""
         }
     }
 }
