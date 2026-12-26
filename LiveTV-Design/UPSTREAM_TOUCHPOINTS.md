@@ -1,3 +1,26 @@
+| 1 | `iosApp/iosApp/tvOS/Navigation/TVTopMenuBar.swift` | `enum TVRootDestination`, after upstream's `case liveTV` | The tab's root case `case iptv` (`.liveTV` is Silo's own Live tab since #1602) | Add the case to whatever enum lists the tvOS bar's roots. |
+| 2 | same | `var panel`, after `case .home, .calendar, .liveTV: return nil` | Live TV has no dropdown panel | Add `case .iptv: return nil`. |
+| 3 | same | `var title`, after `case .liveTV` | Tab label from the `LiveTV` string table | Add `case .iptv: return LiveTVText.tabResource` to the title switch. |
+| 4 | same | `var name`, after `case .liveTV: "liveTV"` | Accessibility / `AgentState` name for the tab | Add `case .iptv: "iptv"`. |
+| 5 | same | `rootButton(_:index:count:compact:)`, after `Text(root.title)` | Red live dot before "Live TV" | Add `.modifier(LiveTVTabDot(root: root))` directly after the tab label `Text`. |
+| 6 | same | `rootPanelHint(for:)`, after `case .home, .calendar, .liveTV: return ""` | No panel, so no hint | Add `case .iptv: return ""`. |
+| 7 | `iosApp/iosApp/tvOS/Navigation/TVMainTabView.swift` | `TVRootPage.body`, after the `.root(.libraryType)` case | The page the tab shows | Add `case .root(.iptv): LiveTVRootView(focusRequest:isTopMenuFocused:onTopMenuFocusRequest:)` with the same arguments the other pages get. |
+| 8 | same | `panelBody(for:isActive:)`, after `case .home, .calendar, .liveTV: EmptyView()` | No dropdown panel | Add `case .iptv: EmptyView()`. |
+| 9 | same | `private var visibleRoots`, after the `TVRootDestination.visibleRoots(...)` call | Puts Live TV between the library tabs and For You | Append `.withLiveTV` to the expression the shell uses for its bar roots. |
+
+### Silo's own Live TV (upstream #1602, merged 2026-12-26)
+
+Silo now has its own Live TV for channels its server offers: the "Live" tab
+(root `.liveTV`, after Calendar, shown only when the server has it on), code in
+`iosApp/iosApp/LiveTV/`, `Screens/LiveTV/` and `tvOS/Screens/LiveTV/`, types
+named `LiveTV*`. It is VOD-side code under the contract: never edited here,
+and it shares nothing with this fork's tab. The fork's types and files that
+had the same names are now `IPTV*` (`IPTVStore`, `IPTVChannel`,
+`IPTVSettings`, `IPTVGuideView`, `IPTVGuideHero`, `IPTVGuideRow`,
+`IPTVGuideCell`, `IPTVOnAir`, and `IPTVFixtures` / `IPTVStoreTests` in the
+tests). If upstream adds another clash, rename the fork's side the same way,
+file name included (Swift refuses two files with one name in a module). Name
+new fork types `IPTV*`.
 # Live TV: upstream touchpoints
 
 Everything Live TV adds lives in new paths:

@@ -177,7 +177,8 @@ These practices keep `git merge upstream/main` clean. Follow them for every chan
    the touchpoints table. Never hand-merge upstream logic.
 7. **Leave generated and shared files alone.** No `Silo.xcodeproj`, no committed `Package.resolved`, no
    `Localizable.xcstrings`, no shared asset catalog, no new `.gitattributes` or root config files.
-8. **Prefix and namespace everything.** Types start with `LiveTV` (or `Live…`), keys with `livetv.`,
+8. **Prefix and namespace everything.** New types start with `IPTV` (Silo's own Live TV uses `LiveTV…` and
+   `Live…` since #1602; older fork types keep those names until one clashes), keys with `livetv.`,
    Keychain services with `org.silo.livetv.`, logger categories with `LiveTV.`, so a new upstream type
    or key can never collide.
 9. **Depend on as little upstream API as possible**, and only on stable, read-only pieces
