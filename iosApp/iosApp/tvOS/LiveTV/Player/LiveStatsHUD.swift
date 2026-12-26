@@ -315,7 +315,7 @@ struct LiveStatsSnapshot {
         if let index = engine.activeAudioTrackIndex, let track = engine.audioTracks.first(where: { $0.id == index }) {
             let isTrueHD = track.codec.lowercased() == "truehd"
             let objectAudio = (isTrueHD || track.isDTSX) && AetherObjectAudioPolicy.isAvailable
-                && LiveTVSettings.shared.trueHDAtmos
+                && IPTVSettings.shared.trueHDAtmos
             audioCodec = objectAudio ? (isTrueHD ? "TrueHD Atmos" : "DTS:X") : LivePlayerModel.codecName(track.codec)
             audioChannels = track.channelLayout ?? (track.channels > 0 ? "\(track.channels) ch" : "–")
             if track.sampleRate > 0 { sampleRate = "\(track.sampleRate / 1000) kHz" }

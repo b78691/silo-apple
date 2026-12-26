@@ -27,7 +27,7 @@ struct LiveTVRootView: View {
     @State private var isOpening = false
     @State private var playback: LiveTVPlaybackRequest?
     /// The channel the guide's player closed on, for the guide's selector.
-    @State private var closedOn: LiveTVChannel?
+    @State private var closedOn: IPTVChannel?
     @State private var screen: Screen = .guide
     @State private var settingsModel = LiveTVSettingsModel()
     /// Bumped to hand focus back into the guide after leaving Settings.
@@ -108,7 +108,7 @@ struct LiveTVRootView: View {
     @ViewBuilder
     private var guide: some View {
         if let model {
-            LiveTVGuideView(
+            IPTVGuideView(
                 model: model,
                 focusRequest: focusRequest + guideFocus,
                 isTopMenuFocused: isTopMenuFocused,
@@ -201,7 +201,7 @@ struct LiveTVRootView: View {
         reminders.dismissDue()
         if reminder.accountID != activeID { switchAccount(to: reminder.accountID) }
         Task {
-            guard let channel = (try? await LiveTVStore.shared.channels(
+            guard let channel = (try? await IPTVStore.shared.channels(
                 accountID: reminder.accountID, streamIDs: [reminder.streamID]))?.first else { return }
             let current = model?.channels ?? []
             let lineup = current.contains { $0.streamID == channel.streamID } ? current : [channel]
@@ -299,7 +299,7 @@ struct LiveTVRootView: View {
         isOpening = true
         defer { isOpening = false }
         while let id = activeID, models[id] == nil, accounts.contains(where: { $0.id == id }) {
-            let startup: LiveTVSettings.Startup? = LiveTVSession.startupApplied ? nil : LiveTVSettings.shared.startup
+            let startup: IPTVSettings.Startup? = LiveTVSession.startupApplied ? nil : IPTVSettings.shared.startup
             LiveTVSession.startupApplied = true
             let guide = LiveTVGuideModel(source: LiveTVStoreGuideSource(accountID: id))
             await guide.load(preferredCategoryID: startup == .favourites ? "★favourites" : nil)
@@ -315,8 +315,8 @@ struct LiveTVRootView: View {
 
     /// "When Live TV opens: Last channel": plays it, once per app launch.
     private func openLastChannel(accountID: String, guide: LiveTVGuideModel) async {
-        guard let streamID = LiveTVSettings.shared.lastChannel(accountID: accountID),
-              let channel = (try? await LiveTVStore.shared.channels(accountID: accountID, streamIDs: [streamID]))?.first,
+        guard let streamID = IPTVSettings.shared.lastChannel(accountID: accountID),
+              let channel = (try? await IPTVStore.shared.channels(accountID: accountID, streamIDs: [streamID]))?.first,
               playback == nil, screen == .guide
         else { return }
         let lineup = guide.channels.contains { $0.streamID == streamID } ? guide.channels : [channel]
@@ -327,8 +327,8 @@ struct LiveTVRootView: View {
     /// the cache is fresh). The guide updates through the sync monitor.
     private func startSync(accountID: String) {
         Task(priority: .utility) {
-            let cached = (try? await LiveTVStore.shared.channelCount(accountID: accountID)) ?? 0
-            guard LiveTVSettings.shared.syncOnLaunch || cached == 0 else { return }
+            let cached = (try? await IPTVStore.shared.channelCount(accountID: accountID)) ?? 0
+            guard IPTVSettings.shared.syncOnLaunch || cached == 0 else { return }
             await LiveTVSyncService.shared.syncIfNeeded(accountID: accountID)
         }
     }

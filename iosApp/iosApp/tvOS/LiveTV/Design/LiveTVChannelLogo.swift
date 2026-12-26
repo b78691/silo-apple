@@ -44,12 +44,12 @@ enum LiveTVImages {
 /// A rounded channel tile: the logo when the provider has one, otherwise the
 /// channel's short name on a tint, as in the designs.
 struct LiveTVChannelLogo: View {
-    var channel: LiveTVChannel
+    var channel: IPTVChannel
     var side: CGFloat = LiveTVTokens.Guide.logoTile
     var cornerRadius: CGFloat = 12
     var monoSize: CGFloat = 15
     /// "Show channel logos"; off draws the short name on the tint.
-    var showsLogo: Bool = LiveTVSettings.shared.showChannelLogos
+    var showsLogo: Bool = IPTVSettings.shared.showChannelLogos
     /// The player's logo: loaded as soon as the tile exists and kept, even
     /// while the controls are faded out, with one retry. Guide rows use the
     /// lazy loader, which stops for rows scrolled away.
@@ -159,17 +159,17 @@ enum LiveTVChannelStyle {
         Int(UInt(bitPattern: streamID) % UInt(palette.count))
     }
 
-    static func tintHex(for channel: LiveTVChannel) -> String {
+    static func tintHex(for channel: IPTVChannel) -> String {
         overrides[channel.streamID] ?? palette[paletteIndex(channel.streamID)]
     }
 
-    static func tint(for channel: LiveTVChannel) -> Color {
+    static func tint(for channel: IPTVChannel) -> Color {
         if let hex = overrides[channel.streamID] { return Color(liveTVHex: hex) }
         return paletteColors[paletteIndex(channel.streamID)]
     }
 
     /// "BBC One HD" → "BBC", "Channel 4" → "C4".
-    static func mono(for channel: LiveTVChannel) -> String {
+    static func mono(for channel: IPTVChannel) -> String {
         if let mono = monoOverrides[channel.streamID] { return mono }
         return names.entry(for: channel.name).mono
     }

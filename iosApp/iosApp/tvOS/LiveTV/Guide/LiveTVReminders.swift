@@ -41,7 +41,7 @@ final class LiveTVReminders {
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private let now: () -> Date
 
-    init(settings: LiveTVSettings = .shared, now: @escaping () -> Date = { Date() }) {
+    init(settings: IPTVSettings = .shared, now: @escaping () -> Date = { Date() }) {
         defaults = settings.defaults
         self.now = now
         if let data = defaults.data(forKey: key),
@@ -67,7 +67,7 @@ final class LiveTVReminders {
     }
 
     /// Sets or clears the reminder for an upcoming programme.
-    func toggle(channel: LiveTVChannel, programme: LiveTVProgramme) {
+    func toggle(channel: IPTVChannel, programme: LiveTVProgramme) {
         let id = LiveTVReminder.id(accountID: channel.accountID, streamID: channel.streamID, start: programme.start)
         if reminders.contains(where: { $0.id == id }) {
             reminders.removeAll { $0.id == id }

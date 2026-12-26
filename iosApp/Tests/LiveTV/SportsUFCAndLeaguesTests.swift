@@ -109,8 +109,8 @@ final class SportsUFCAndLeaguesTests: XCTestCase {
 
     // MARK: Hidden leagues
 
-    private func settings() -> LiveTVSettings {
-        LiveTVSettings(defaults: UserDefaults(suiteName: "leagues.\(UUID().uuidString)")!)
+    private func settings() -> IPTVSettings {
+        IPTVSettings(defaults: UserDefaults(suiteName: "leagues.\(UUID().uuidString)")!)
     }
 
     func testHiddenLeaguesAreKept() {

@@ -13,9 +13,9 @@ struct LiveTVChannelEditorRequest: Identifiable {
     var accountID: String
     var context: Context
     /// The channel held; nil picks one first (a group's Reorder Channels).
-    var channel: LiveTVChannel?
+    var channel: IPTVChannel?
     /// The category's rows, in the guide's order (for Reorder).
-    var channels: [LiveTVChannel]
+    var channels: [IPTVChannel]
 
     var category: LiveTVGuideCategory? {
         if case .guide(let category) = context { return category }
@@ -40,7 +40,7 @@ struct LiveTVChannelCard: View {
     let request: LiveTVChannelEditorRequest
     var isFavourite: Bool
     var canMultiview: Bool
-    var onAction: (LiveTVChannelEditAction, LiveTVChannel) -> Void
+    var onAction: (LiveTVChannelEditAction, IPTVChannel) -> Void
     /// `true` when something changed (the screen re-reads its rows).
     var onClose: (Bool) -> Void
 
@@ -50,8 +50,8 @@ struct LiveTVChannelCard: View {
     }
 
     @State private var stage: Stage = .menu
-    @State private var order: [LiveTVChannel] = []
-    @State private var channel: LiveTVChannel?
+    @State private var order: [IPTVChannel] = []
+    @State private var channel: IPTVChannel?
     @State private var digits = ""
     @State private var providerNumbers: [Int: Int] = [:]
     @State private var names: [Int: String] = [:]
@@ -126,7 +126,7 @@ struct LiveTVChannelCard: View {
     }
 
     @ViewBuilder
-    private func row(_ c: LiveTVChannel) -> some View {
+    private func row(_ c: IPTVChannel) -> some View {
         if stage == .pick {
             Button { pick(c) } label: { rowLabel(c, held: false, lifted: false) }
                 .buttonStyle(LiveTVSettingsRowStyle(radius: 16, scale: 1.03, selected: false))
@@ -138,7 +138,7 @@ struct LiveTVChannelCard: View {
         }
     }
 
-    private func rowLabel(_ c: LiveTVChannel, held: Bool, lifted: Bool) -> some View {
+    private func rowLabel(_ c: IPTVChannel, held: Bool, lifted: Bool) -> some View {
         HStack(spacing: 14) {
             if lifted, let index {
                 Text(verbatim: "\(index + 1)")
@@ -213,7 +213,7 @@ struct LiveTVChannelCard: View {
         }
     }
 
-    private func menuSubtitle(_ channel: LiveTVChannel) -> String {
+    private func menuSubtitle(_ channel: IPTVChannel) -> String {
         var parts = ["\(channel.number)"]
         if let category = request.category {
             if category.kind == .recent {
@@ -236,7 +236,7 @@ struct LiveTVChannelCard: View {
         static let divider = Option(id: "divider")
     }
 
-    private func menuOptions(_ channel: LiveTVChannel) -> [Option] {
+    private func menuOptions(_ channel: IPTVChannel) -> [Option] {
         let favourite = Option(id: "favourite",
                                title: isFavourite ? t("livetv.more.unfavourite", "Remove from Favourites")
                                    : t("livetv.more.favourite", "Add to Favourites"),
@@ -448,7 +448,7 @@ struct LiveTVChannelCard: View {
         onAction(action, channel)
     }
 
-    private func pick(_ c: LiveTVChannel) {
+    private func pick(_ c: IPTVChannel) {
         channel = c
         show(.reorder)
     }
@@ -519,7 +519,7 @@ struct LiveTVChannelCard: View {
         order = request.channels
         channel = request.channel
         show(request.channel == nil ? .pick : .menu)
-        let all = (try? await LiveTVStore.shared.allChannels(accountID: request.accountID)) ?? []
+        let all = (try? await IPTVStore.shared.allChannels(accountID: request.accountID)) ?? []
         providerNumbers = Dictionary(all.map { ($0.streamID, $0.number) }, uniquingKeysWith: { first, _ in first })
         let renamed = accounts.channelNames(request.accountID)
         names = Dictionary(all.map { ($0.streamID, renamed[$0.streamID] ?? $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -534,12 +534,12 @@ struct LiveTVChannelCard: View {
 /// action chosen runs once the card has gone (one cover at a time).
 struct LiveTVChannelEditing: ViewModifier {
     @Binding var request: LiveTVChannelEditorRequest?
-    var isFavourite: (LiveTVChannel) -> Bool
+    var isFavourite: (IPTVChannel) -> Bool
     var canMultiview: Bool
-    var onAction: (LiveTVChannelEditAction, LiveTVChannel) -> Void
+    var onAction: (LiveTVChannelEditAction, IPTVChannel) -> Void
     var onClosed: (_ changed: Bool) -> Void
 
-    @State private var pending: (LiveTVChannelEditAction, LiveTVChannel)?
+    @State private var pending: (LiveTVChannelEditAction, IPTVChannel)?
     @State private var changed = false
 
     func body(content: Content) -> some View {

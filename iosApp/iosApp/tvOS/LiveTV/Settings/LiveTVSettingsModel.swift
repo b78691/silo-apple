@@ -38,16 +38,16 @@ final class LiveTVSettingsModel {
     private(set) var refreshMessages: [String: String] = [:]
     /// Accounts whose Refresh Now is waiting for an answer.
     private(set) var refreshing: Set<String> = []
-    /// Bumped when a setting changes so rows re-read `LiveTVSettings`.
+    /// Bumped when a setting changes so rows re-read `IPTVSettings`.
     private(set) var revision = 0
 
-    let settings: LiveTVSettings
+    let settings: IPTVSettings
     private let accounts: LiveTVAccountStore
-    private let store: LiveTVStore
+    private let store: IPTVStore
     private let demo: Bool
     @ObservationIgnored private var messageClears: [String: Task<Void, Never>] = [:]
 
-    init(settings: LiveTVSettings = .shared, accounts: LiveTVAccountStore = .shared, store: LiveTVStore = .shared,
+    init(settings: IPTVSettings = .shared, accounts: LiveTVAccountStore = .shared, store: IPTVStore = .shared,
          demo: Bool = false) {
         self.settings = settings
         self.accounts = accounts

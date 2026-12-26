@@ -100,11 +100,11 @@ final class LiveTVGuideFocusTests: XCTestCase {
     private final class EmptySource: LiveTVGuideSource, @unchecked Sendable {
         let accountID = "a"
         func categories() async -> [LiveTVGuideCategory] { [] }
-        func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel] { [] }
-        func programmes(for channels: [LiveTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] { [:] }
-        func isFavourite(_ channel: LiveTVChannel) -> Bool { false }
-        func setFavourite(_ channel: LiveTVChannel, _ value: Bool) {}
-        func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?) { (nil, nil) }
+        func channels(in category: LiveTVGuideCategory) async -> [IPTVChannel] { [] }
+        func programmes(for channels: [IPTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] { [:] }
+        func isFavourite(_ channel: IPTVChannel) -> Bool { false }
+        func setFavourite(_ channel: IPTVChannel, _ value: Bool) {}
+        func lastFormat(of channel: IPTVChannel) -> (video: String?, audio: String?) { (nil, nil) }
     }
 
     @MainActor

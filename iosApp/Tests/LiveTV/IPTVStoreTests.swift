@@ -2,18 +2,18 @@
 import XCTest
 @testable import Silo
 
-final class LiveTVStoreTests: XCTestCase {
+final class IPTVStoreTests: XCTestCase {
     private var world: LiveTVTestWorld!
 
     override func setUp() { world = LiveTVTestWorld() }
     override func tearDown() async throws { await world.tearDown() }
 
     private func streams() throws -> [XtreamLiveStream] {
-        try JSONDecoder().decode([XtreamLiveStream].self, from: LiveTVFixtures.streams(9, categories: 3))
+        try JSONDecoder().decode([XtreamLiveStream].self, from: IPTVFixtures.streams(9, categories: 3))
     }
 
     private func categories() throws -> [XtreamCategory] {
-        try JSONDecoder().decode([XtreamCategory].self, from: LiveTVFixtures.categories(3))
+        try JSONDecoder().decode([XtreamCategory].self, from: IPTVFixtures.categories(3))
     }
 
     func testLineupReplaceAndCounts() async throws {
@@ -125,7 +125,7 @@ final class LiveTVStoreTests: XCTestCase {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("corrupt-\(UUID().uuidString).sqlite").path
         defer { for s in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + s) } }
         try Data(repeating: 0xAB, count: 8192).write(to: URL(fileURLWithPath: path))
-        let store = LiveTVStore(path: path)
+        let store = IPTVStore(path: path)
         try await store.replaceLineup(accountID: "a", categories: categories(), streams: streams())
         let count = try await store.channelCount(accountID: "a")
         XCTAssertEqual(count, 9)
@@ -139,7 +139,7 @@ final class LiveTVRefreshPolicyTests: XCTestCase {
         let policy = LiveTVRefreshPolicy(channelHours: 1, epgHours: 2)
         XCTAssertEqual(policy.channelInterval, 6 * 3600)
         XCTAssertEqual(policy.epgInterval, 6 * 3600)
-        let settings = LiveTVSettings(defaults: UserDefaults(suiteName: "policy.\(UUID().uuidString)")!)
+        let settings = IPTVSettings(defaults: UserDefaults(suiteName: "policy.\(UUID().uuidString)")!)
         settings.channelRefreshHours = 2
         settings.epgRefreshHours = 3
         XCTAssertEqual(settings.channelRefreshHours, 6)
@@ -149,7 +149,7 @@ final class LiveTVRefreshPolicyTests: XCTestCase {
     /// Channel lists update automatically every 24 h unless chosen otherwise;
     /// turned off, only an account with no channels fetches them.
     func testChannelListAutoUpdate() {
-        let settings = LiveTVSettings(defaults: UserDefaults(suiteName: "policy.\(UUID().uuidString)")!)
+        let settings = IPTVSettings(defaults: UserDefaults(suiteName: "policy.\(UUID().uuidString)")!)
         XCTAssertTrue(settings.autoUpdateChannels)
         XCTAssertEqual(settings.channelRefreshHours, 24)
 

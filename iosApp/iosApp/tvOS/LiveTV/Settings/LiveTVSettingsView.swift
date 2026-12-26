@@ -285,7 +285,7 @@ struct LiveTVSettingsView: View {
         }
     }
 
-    private func matchStatsRows(_ s: LiveTVSettings) -> [Row] {
+    private func matchStatsRows(_ s: IPTVSettings) -> [Row] {
         let t = { (key: StaticString, value: String.LocalizationValue) in LiveTVText.string(key, value) }
         let key = LiveTVKeychain.shared.apiSportsKey
         var rows = [
@@ -979,7 +979,7 @@ struct LiveTVSettingsView: View {
         }
     }
 
-    static func startupLabel(_ value: LiveTVSettings.Startup) -> String {
+    static func startupLabel(_ value: IPTVSettings.Startup) -> String {
         switch value {
         case .guide: return LiveTVText.string("livetv.startup.guide", "Guide")
         case .favourites: return LiveTVText.string("livetv.startup.favourites", "Favourites")
@@ -987,7 +987,7 @@ struct LiveTVSettingsView: View {
         }
     }
 
-    static func leftRightLabel(_ value: LiveTVSettings.PlayerLeftRight) -> String {
+    static func leftRightLabel(_ value: IPTVSettings.PlayerLeftRight) -> String {
         switch value {
         case .previousAndGuide: return LiveTVText.string("livetv.settings.leftRightPreviousGuide", "Previous channel · Mini guide")
         case .guideAndPrevious: return LiveTVText.string("livetv.settings.leftRightGuidePrevious", "Mini guide · Previous channel")
@@ -996,14 +996,14 @@ struct LiveTVSettingsView: View {
         }
     }
 
-    static func frameRateLabel(_ value: LiveTVSettings.FrameRateMatching) -> String {
+    static func frameRateLabel(_ value: IPTVSettings.FrameRateMatching) -> String {
         switch value {
         case .auto: return LiveTVText.string("livetv.settings.auto", "Auto")
         case .off: return LiveTVText.string("livetv.settings.frameRateOff", "Off")
         }
     }
 
-    static func orderLabel(_ o: LiveTVSettings.ChannelOrder) -> String {
+    static func orderLabel(_ o: IPTVSettings.ChannelOrder) -> String {
         switch o {
         case .provider: return LiveTVText.string("livetv.settings.provider", "Provider")
         case .name: return LiveTVText.string("livetv.settings.byName", "Name")
@@ -1027,27 +1027,27 @@ struct LiveTVChoice {
     /// What the choice means in practice, shown above the options.
     var message: String? = nil
 
-    static func userAgent(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func userAgent(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.userAgent", "User agent"), options: [
             "Silo/1.0", "VLC/3.0.20 LibVLC/3.0.20", "IPTVSmartersPlayer", "Mozilla/5.0",
         ].map { ua in Option(label: ua) { s.userAgent = ua } })
     }
 
-    static func sportsCountry(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func sportsCountry(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.sportsCountry", "Your country"),
                      options: SportsCountry.allCases.map { c in Option(label: c.name) { s.sportsCountry = c } },
                      message: LiveTVText.string("livetv.settings.sportsCountrySub", "Its channels are listed first for every match"))
     }
 
-    static func timeShift(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func timeShift(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.timeShift", "Time shift"), options: (-3...3).map { h in
             Option(label: h == 0 ? "+0 h" : String(format: "%+d h", h)) { s.epgTimeOffsetMinutes = h * 60 }
         })
     }
 
-    static func updateEvery(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func updateEvery(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.updateEvery", "Update every"),
-                     options: LiveTVSettings.channelRefreshChoices.map { h in
+                     options: IPTVSettings.channelRefreshChoices.map { h in
             Option(label: LiveTVSettingsView.hoursLabel(h)) {
                 s.channelRefreshHours = h
                 Task { @MainActor in LiveTVAutoUpdate.shared.settingsChanged() }
@@ -1055,33 +1055,33 @@ struct LiveTVChoice {
         }, message: LiveTVText.string("livetv.settings.updateEveryNote", "How often each account's channel list is fetched again. Refresh Now still works at any time"))
     }
 
-    static func refreshEvery(_ s: LiveTVSettings) -> LiveTVChoice {
-        LiveTVChoice(title: LiveTVText.string("livetv.settings.refreshGuide", "Refresh guide"), options: LiveTVSettings.epgRefreshChoices.map { h in
+    static func refreshEvery(_ s: IPTVSettings) -> LiveTVChoice {
+        LiveTVChoice(title: LiveTVText.string("livetv.settings.refreshGuide", "Refresh guide"), options: IPTVSettings.epgRefreshChoices.map { h in
             Option(label: LiveTVText.string("livetv.settings.everyHours", "Every \(h) hours")) { s.epgRefreshHours = h }
         })
     }
 
-    static func days(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func days(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.daysToLoad", "Days to load"), options: [1, 2, 3, 5, 7].map { d in
             Option(label: LiveTVText.string("livetv.settings.days", "\(d) days")) { s.epgFutureDays = d }
         })
     }
 
-    static func order(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func order(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.channelOrder", "Channel order"),
-               options: LiveTVSettings.ChannelOrder.allCases.map { o in
+               options: IPTVSettings.ChannelOrder.allCases.map { o in
                    Option(label: LiveTVSettingsView.orderLabel(o)) { s.channelOrder = o }
                })
     }
 
-    static func numbering(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func numbering(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.channelNumbers", "Channel numbers"), options: [
             Option(label: LiveTVText.string("livetv.settings.provider", "Provider")) { s.channelNumbering = .provider },
             Option(label: LiveTVText.string("livetv.settings.sequential", "Sequential")) { s.channelNumbering = .sequential },
         ])
     }
 
-    static func format(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func format(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.streamFormat", "Stream format"), options: [
             Option(label: "HLS (.m3u8)") { s.streamFormat = .hls },
             Option(label: "MPEG-TS (.ts)") { s.streamFormat = .mpegTS },
@@ -1104,9 +1104,9 @@ struct LiveTVChoice {
         """))
     }
 
-    static func apiSportsInterval(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func apiSportsInterval(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.apiSportsInterval", "Update every"),
-                     options: LiveTVSettings.apiSportsIntervalChoices.map { seconds in
+                     options: IPTVSettings.apiSportsIntervalChoices.map { seconds in
                          Option(label: LiveTVSettingsView.intervalLabel(seconds)) { s.apiSportsIntervalSeconds = seconds }
                      },
                      message: LiveTVText.string("livetv.settings.apiSportsIntervalInfo", """
@@ -1116,9 +1116,9 @@ struct LiveTVChoice {
                      """))
     }
 
-    static func networkBuffer(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func networkBuffer(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.networkBuffer", "Network buffer"),
-                     options: LiveTVSettings.networkBufferChoices.map { seconds in
+                     options: IPTVSettings.networkBufferChoices.map { seconds in
                          Option(label: LiveTVSettingsView.secondsLabel(seconds)) { s.networkBufferSeconds = seconds }
                      },
                      message: LiveTVText.string("livetv.settings.networkBufferInfo", """
@@ -1131,7 +1131,7 @@ struct LiveTVChoice {
                      """))
     }
 
-    static func buffer(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func buffer(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.buffer", "Buffer size"), options: [
             Option(label: LiveTVText.string("livetv.settings.zeroLong", "Zero: no buffer, closest to live")) {
                 s.bufferSize = .zero
@@ -1160,7 +1160,7 @@ struct LiveTVChoice {
         """))
     }
 
-    static func startup(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func startup(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.startup", "When Live TV opens"), options: [
             Option(label: LiveTVText.string("livetv.startup.guideLong", "The guide, at the group shown last")) {
                 s.startup = .guide
@@ -1174,7 +1174,7 @@ struct LiveTVChoice {
         ])
     }
 
-    static func leftRight(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func leftRight(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.leftRight", "Left and Right"), options: [
             Option(label: LiveTVText.string("livetv.settings.leftRightPreviousGuideLong",
                                             "Left: previous channel. Right: mini guide")) { s.playerLeftRight = .previousAndGuide },
@@ -1187,7 +1187,7 @@ struct LiveTVChoice {
         ])
     }
 
-    static func frameRateMatching(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func frameRateMatching(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.frameRate", "Match frame rate"), options: [
             Option(label: LiveTVText.string("livetv.settings.frameRateAuto",
                                             "Auto: switch the TV to each channel's frame rate")) {
@@ -1200,14 +1200,14 @@ struct LiveTVChoice {
         ])
     }
 
-    static func deinterlacing(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func deinterlacing(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.deinterlacing", "Deinterlacing"), options: [
             Option(label: LiveTVText.string("livetv.settings.auto", "Auto")) { s.deinterlacing = .auto },
             Option(label: LiveTVText.string("livetv.settings.software", "Software")) { s.deinterlacing = .software },
         ])
     }
 
-    static func audioLanguage(_ s: LiveTVSettings) -> LiveTVChoice {
+    static func audioLanguage(_ s: IPTVSettings) -> LiveTVChoice {
         LiveTVChoice(title: LiveTVText.string("livetv.settings.preferredAudio", "Preferred audio"),
                options: [Option(label: LiveTVSettingsView.languageName(nil)) { s.preferredAudioLanguage = nil }]
                    + ["en", "de", "fr", "es", "it", "nl", "pt", "tr", "ar", "pl"].map { code in

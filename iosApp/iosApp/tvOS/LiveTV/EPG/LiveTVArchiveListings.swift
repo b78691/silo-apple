@@ -12,8 +12,8 @@ actor LiveTVArchiveListings {
     /// The provider's answer per channel ("account#stream") for this run.
     private var fetched: [String: [LiveTVProgramme]] = [:]
 
-    func listings(for channel: LiveTVChannel, now: Date, store: LiveTVStore, accounts: LiveTVAccountStore,
-                  settings: LiveTVSettings) async -> [LiveTVProgramme] {
+    func listings(for channel: IPTVChannel, now: Date, store: IPTVStore, accounts: LiveTVAccountStore,
+                  settings: IPTVSettings) async -> [LiveTVProgramme] {
         let days = max(channel.archiveDays, 0)
         guard channel.hasArchive, days > 0 else { return [] }
         let oldest = now.addingTimeInterval(-TimeInterval(days) * 86_400)
@@ -35,8 +35,8 @@ actor LiveTVArchiveListings {
         return LiveTVProgramme.normalised(replayable)
     }
 
-    private func providerArchive(_ channel: LiveTVChannel, store: LiveTVStore, accounts: LiveTVAccountStore,
-                                 settings: LiveTVSettings) async -> [LiveTVProgramme] {
+    private func providerArchive(_ channel: IPTVChannel, store: IPTVStore, accounts: LiveTVAccountStore,
+                                 settings: IPTVSettings) async -> [LiveTVProgramme] {
         let id = "\(channel.accountID)#\(channel.streamID)"
         if let known = fetched[id] { return known }
         guard let account = accounts.accounts.first(where: { $0.id == channel.accountID }),

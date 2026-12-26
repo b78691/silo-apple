@@ -219,7 +219,7 @@ struct LiveTVSportsDemoData {
         func on(_ fixture: SportsFixture, _ names: [(String, SportsCountry?)]) -> [SportsBroadcast] {
             names.map { name, country in
                 stream += 1
-                let channel = LiveTVChannel(accountID: "demo", streamID: stream, number: stream - 8000, name: name,
+                let channel = IPTVChannel(accountID: "demo", streamID: stream, number: stream - 8000, name: name,
                                             iconURL: nil, epgChannelID: nil, categoryID: "sports",
                                             hasArchive: false, archiveDays: 0, isAdult: false)
                 let programme = LiveTVProgramme(channelKey: channel.guideKey,

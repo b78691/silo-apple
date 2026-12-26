@@ -7,13 +7,13 @@ import XCTest
 /// the switch is on.
 @MainActor
 final class LiveMatchStatsTests: XCTestCase {
-    private func makeSettings() -> LiveTVSettings {
+    private func makeSettings() -> IPTVSettings {
         let name = "org.silo.livetv.test.\(UUID().uuidString)"
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
         // What earlier tests learned from API-Sports doesn't carry over.
         LiveMatchStatsMemory.shared.keyChanged()
         LiveMatchStatsMemory.shared.fixtureIDs = [:]
-        return LiveTVSettings(defaults: UserDefaults(suiteName: name)!)
+        return IPTVSettings(defaults: UserDefaults(suiteName: name)!)
     }
 
     private let now = ISO8601DateFormatter().date(from: "2026-12-12T18:40:00Z")!
@@ -191,8 +191,8 @@ final class LiveMatchStatsTests: XCTestCase {
 
     // MARK: Requests
 
-    private func channel() -> LiveTVChannel {
-        LiveTVChannel(accountID: "a", streamID: 9, number: 9, name: "Sports 9", iconURL: nil, epgChannelID: nil,
+    private func channel() -> IPTVChannel {
+        IPTVChannel(accountID: "a", streamID: 9, number: 9, name: "Sports 9", iconURL: nil, epgChannelID: nil,
                       categoryID: nil, hasArchive: false, archiveDays: 0, isAdult: false)
     }
 

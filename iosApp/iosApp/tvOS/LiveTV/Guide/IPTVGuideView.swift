@@ -9,7 +9,7 @@ import SwiftUI
 /// opacity, and a "‹ {category} · {n} channels" pill takes the sidebar
 /// header's place. Left from the first column, or Menu/Back, brings the
 /// sidebar back.
-struct LiveTVGuideView: View {
+struct IPTVGuideView: View {
     @Bindable var model: LiveTVGuideModel
     /// The shell's content hand-down token: focus the sidebar when it changes.
     var focusRequest: Int = 0
@@ -26,28 +26,28 @@ struct LiveTVGuideView: View {
     var onSwitchAccount: ((String) -> Void)?
     /// An account was renamed or made default (the switcher's hold card).
     var onAccountsChanged: (() -> Void)? = nil
-    var onWatch: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void = { _, _, _ in }
+    var onWatch: (IPTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void = { _, _, _ in }
     /// Something covers the guide (the full-screen player): the preview stops.
     var isCovered: Bool = false
     /// "Add to Multiview" (nil: not offered, as in the player's overlay).
-    var onMultiview: ((LiveTVChannel) -> Void)? = nil
+    var onMultiview: ((IPTVChannel) -> Void)? = nil
 
     @FocusState private var focus: LiveTVGuideFocus?
     @State private var showMore = false
     /// The background glow's channel: follows the hero once focus rests, so
     /// scrolling doesn't redraw a full-screen gradient on every step.
-    @State private var glowChannel: LiveTVChannel?
+    @State private var glowChannel: IPTVChannel?
     @State private var glowTask: Task<Void, Never>?
     @State private var showAccounts = false
     @State private var showFilter = false
     @State private var showSearch = false
     /// Played once the cover that chose it (Search, Catch-up) has closed:
     /// presenting the player while another cover is still going away fails.
-    @State private var pendingWatch: (channel: LiveTVChannel, programme: LiveTVProgramme?, fromStart: Bool)?
-    @State private var catchUpChannel: LiveTVChannel?
-    @State private var renameChannel: LiveTVChannel?
-    @State private var groupChannel: LiveTVChannel?
-    @State private var newGroupChannel: LiveTVChannel?
+    @State private var pendingWatch: (channel: IPTVChannel, programme: LiveTVProgramme?, fromStart: Bool)?
+    @State private var catchUpChannel: IPTVChannel?
+    @State private var renameChannel: IPTVChannel?
+    @State private var groupChannel: IPTVChannel?
+    @State private var newGroupChannel: IPTVChannel?
     /// A locked group waiting for the parental PIN.
     @State private var pinCategory: LiveTVGuideCategory?
     /// The programme Select was held on: its menu is open.
@@ -59,7 +59,7 @@ struct LiveTVGuideView: View {
     /// A channel's hold card (a channel, or a group's Reorder Channels).
     @State private var channelEdit: LiveTVChannelEditorRequest?
     /// Add to Multiview from Search: once Search has gone.
-    @State private var pendingMultiview: LiveTVChannel?
+    @State private var pendingMultiview: IPTVChannel?
     /// A short confirmation at the bottom ("Added to Favourites").
     @State private var notice: String?
     @State private var noticeTask: Task<Void, Never>?
@@ -201,7 +201,7 @@ struct LiveTVGuideView: View {
     }
 
     struct HeldProgramme {
-        var channel: LiveTVChannel
+        var channel: IPTVChannel
         var programme: LiveTVProgramme?
     }
     private let monitor = LiveTVSyncMonitor.shared
@@ -216,7 +216,7 @@ struct LiveTVGuideView: View {
 
     /// The channel the preview tile plays: the hero's, while the guide is on
     /// screen and nothing covers it.
-    private var previewChannel: LiveTVChannel? {
+    private var previewChannel: IPTVChannel? {
         guard !isOverlay, !isCovered, scenePhase == .active, !showSearch, catchUpChannel == nil,
               renameChannel == nil, newGroupChannel == nil, pinCategory == nil
         else { return nil }
@@ -294,7 +294,7 @@ struct LiveTVGuideView: View {
     }
 
     /// A choice on a channel's card, once the card has gone.
-    private func channelAction(_ action: LiveTVChannelEditAction, _ channel: LiveTVChannel) {
+    private func channelAction(_ action: LiveTVChannelEditAction, _ channel: IPTVChannel) {
         switch action {
         case .watch: onWatch(channel, nil, false)
         case .rename: renameChannel = channel
@@ -529,8 +529,8 @@ struct LiveTVGuideView: View {
 
     // MARK: Hero
 
-    private var heroView: LiveTVGuideHero {
-        LiveTVGuideHero(model: model, focus: $focus, livePreview: isOverlay ? nil : preview) { channel, programme, fromStart in
+    private var heroView: IPTVGuideHero {
+        IPTVGuideHero(model: model, focus: $focus, livePreview: isOverlay ? nil : preview) { channel, programme, fromStart in
             onWatch(channel, programme, fromStart)
         }
     }
@@ -578,7 +578,7 @@ struct LiveTVGuideView: View {
     /// ⋯ menu, and the menu that pressing and holding Select on a channel
     /// or programme opens.
     @ViewBuilder
-    private func channelActions(_ channel: LiveTVChannel, _ programme: LiveTVProgramme?) -> some View {
+    private func channelActions(_ channel: IPTVChannel, _ programme: LiveTVProgramme?) -> some View {
         Button(model.isFavourite(channel)
                ? LiveTVText.string("livetv.more.unfavourite", "Remove from Favourites")
                : LiveTVText.string("livetv.more.favourite", "Add to Favourites")) {
@@ -599,7 +599,7 @@ struct LiveTVGuideView: View {
                 LiveTVReminders.shared.toggle(channel: channel, programme: programme)
             }
         }
-        if channel.hasArchive, LiveTVSettings.shared.catchUpEnabled, !isOverlay {
+        if channel.hasArchive, IPTVSettings.shared.catchUpEnabled, !isOverlay {
             Button(LiveTVText.string("livetv.more.catchUp", "Catch-up on this channel")) { catchUpChannel = channel }
         }
         if !isOverlay {

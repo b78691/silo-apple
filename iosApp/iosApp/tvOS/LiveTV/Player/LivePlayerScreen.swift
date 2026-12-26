@@ -14,7 +14,7 @@ struct LivePlayerScreen: View {
     let guideModel: LiveTVGuideModel
     /// The channel on screen when the player closed (nil from Multiview),
     /// so the guide can put its selector back on it.
-    var onClose: (LiveTVChannel?) -> Void
+    var onClose: (IPTVChannel?) -> Void
 
     @State private var model: LivePlayerModel?
     @State private var multiview: LiveTVMultiviewModel?
@@ -71,7 +71,7 @@ struct LivePlayerScreen: View {
     private func watchFromMultiview(_ reminder: LiveTVReminder) {
         LiveTVReminders.shared.dismissDue()
         Task {
-            guard let channel = (try? await LiveTVStore.shared.channels(
+            guard let channel = (try? await IPTVStore.shared.channels(
                 accountID: reminder.accountID, streamIDs: [reminder.streamID]))?.first,
                   showsMultiview else { return }
             playFromMultiview(channel)
@@ -80,7 +80,7 @@ struct LivePlayerScreen: View {
 
     /// A player for `channel`, zapping through the guide's lineup when the
     /// channel is in it.
-    private func makePlayer(for channel: LiveTVChannel) -> LivePlayerModel {
+    private func makePlayer(for channel: IPTVChannel) -> LivePlayerModel {
         let sameAccount = channel.accountID == guideModel.source.accountID
         let lineup = sameAccount && guideModel.channels.contains { $0.streamID == channel.streamID }
             ? guideModel.channels : []
@@ -89,7 +89,7 @@ struct LivePlayerScreen: View {
                                engine: try? AetherEngine(), guide: source)
     }
 
-    private func startMultiview(with channel: LiveTVChannel, adding extras: [LiveTVChannel] = []) {
+    private func startMultiview(with channel: IPTVChannel, adding extras: [IPTVChannel] = []) {
         let next = LiveTVMultiviewModel()
         next.add(channel)
         multiview = next
@@ -116,7 +116,7 @@ struct LivePlayerScreen: View {
         startMultiview(with: channel)
     }
 
-    private func playFromMultiview(_ channel: LiveTVChannel) {
+    private func playFromMultiview(_ channel: IPTVChannel) {
         multiview?.suspend()
         model = makePlayer(for: channel)
         showsMultiview = false
@@ -133,7 +133,7 @@ struct LivePlayerScreen: View {
     }
 
     /// Back in Multiview: the selected channel plays full screen.
-    private func leaveMultiview(playing channel: LiveTVChannel?) {
+    private func leaveMultiview(playing channel: IPTVChannel?) {
         multiview?.end(keepDisplayMode: channel != nil)
         multiview = nil
         showsMultiview = false
@@ -145,8 +145,8 @@ extension LiveTVPlaybackRequest {
     /// Whether `programme` can play from its start on `channel`: it has
     /// started, the channel has an archive, catch-up is on, and the start is
     /// inside the provider's archive window.
-    static func catchUpAvailable(channel: LiveTVChannel, programme: LiveTVProgramme?, now: Date = Date()) -> Bool {
-        guard let programme, programme.start <= now, channel.hasArchive, LiveTVSettings.shared.catchUpEnabled
+    static func catchUpAvailable(channel: IPTVChannel, programme: LiveTVProgramme?, now: Date = Date()) -> Bool {
+        guard let programme, programme.start <= now, channel.hasArchive, IPTVSettings.shared.catchUpEnabled
         else { return false }
         let oldest = now.addingTimeInterval(-TimeInterval(max(channel.archiveDays, 0)) * 86_400)
         return programme.start >= oldest
@@ -158,8 +158,8 @@ extension LiveTVPlaybackRequest {
     /// or it has already ended, and catch-up allows it. Everything else
     /// (airing, upcoming, or ended without catch-up) plays the channel live,
     /// so pressing a cell always plays something.
-    static func make(channel: LiveTVChannel, programme: LiveTVProgramme?, fromStart: Bool,
-                     lineup: [LiveTVChannel], now: Date = Date()) -> LiveTVPlaybackRequest {
+    static func make(channel: IPTVChannel, programme: LiveTVProgramme?, fromStart: Bool,
+                     lineup: [IPTVChannel], now: Date = Date()) -> LiveTVPlaybackRequest {
         if let programme, fromStart || programme.stop <= now,
            catchUpAvailable(channel: channel, programme: programme, now: now) {
             return LiveTVPlaybackRequest(channel: channel, lineup: lineup, mode: .catchUp(programme))

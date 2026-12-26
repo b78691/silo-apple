@@ -5,14 +5,16 @@ import SwiftUI
 /// here so each hook stays a single line.
 enum LiveTVTab {
     /// Roots the bar inserts after the library tabs and before For You.
-    static var roots: [TVRootDestination] { [.liveTV] }
+    static var roots: [TVRootDestination] { [.iptv] }
 }
 
 extension Array where Element == TVRootDestination {
+    /// `.iptv` is this fork's tab; `.liveTV` is Silo's own (its "Live" tab, shown
+    /// after Calendar when the Silo server offers channels).
     /// The bar's roots with Live TV after the library tabs (between Series
     /// and For You in the usual bar).
     var withLiveTV: [TVRootDestination] {
-        guard !contains(.liveTV) else { return self }
+        guard !contains(.iptv) else { return self }
         var roots = self
         let index = roots.firstIndex(of: .recommendations) ?? roots.firstIndex(of: .calendar) ?? roots.endIndex
         roots.insert(contentsOf: LiveTVTab.roots, at: index)
@@ -28,8 +30,8 @@ extension LiveTVText {
 /// full-screen player.
 @MainActor
 @Observable
-final class LiveTVOnAir {
-    static let shared = LiveTVOnAir()
+final class IPTVOnAir {
+    static let shared = IPTVOnAir()
     var previewPlaying = false
     var playerOpen = false
     var isLive: Bool { previewPlaying || playerOpen }
@@ -43,8 +45,8 @@ struct LiveTVTabDot: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        if root == .liveTV {
-            let live = LiveTVOnAir.shared.isLive
+        if root == .iptv {
+            let live = IPTVOnAir.shared.isLive
             HStack(spacing: live ? 10 : 0) {
                 Circle()
                     .fill(LiveTVTokens.Color.live)

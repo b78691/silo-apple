@@ -10,7 +10,7 @@ struct LiveTVMultiviewTray: View {
     var initialAccountID: String?
     var title: String
     /// A channel was picked.
-    var onPick: (LiveTVChannel) -> Void
+    var onPick: (IPTVChannel) -> Void
     /// A saved set was picked (it replaces the pictures).
     var onOpenSet: (LiveTVMultiviewSet) -> Void = { _ in }
     /// Save current set (nil: nothing on screen to save).
@@ -24,7 +24,7 @@ struct LiveTVMultiviewTray: View {
 
     @State private var accountID: String?
     @State private var source: Source = .favourites
-    @State private var channels: [LiveTVChannel] = []
+    @State private var channels: [IPTVChannel] = []
     @State private var nowOn: [Int: LiveTVProgramme] = [:]
     @State private var loadedBatches: Set<Int> = []
     @State private var groups: [LiveTVGuideCategory] = []
@@ -141,7 +141,7 @@ struct LiveTVMultiviewTray: View {
         }
     }
 
-    private func card(_ channel: LiveTVChannel, index: Int) -> some View {
+    private func card(_ channel: IPTVChannel, index: Int) -> some View {
         let shown = model.isShown(channel)
         let programme = nowOn[channel.streamID]
         return Button { onPick(channel) } label: {
@@ -230,8 +230,8 @@ struct LiveTVMultiviewTray: View {
                             titleVisibility: .visible, presenting: heldSet) { set in
             Button(LiveTVText.string("livetv.catedit.rename", "Rename")) { renamingSet = set }
             Button(LiveTVText.string("livetv.mv.deleteSet", "Delete Set"), role: .destructive) {
-                LiveTVSettings.shared.multiviewSets.removeAll { $0.id == set.id }
-                savedSets = LiveTVSettings.shared.multiviewSets
+                IPTVSettings.shared.multiviewSets.removeAll { $0.id == set.id }
+                savedSets = IPTVSettings.shared.multiviewSets
             }
         }
         .fullScreenCover(item: $renamingSet) { set in
@@ -239,9 +239,9 @@ struct LiveTVMultiviewTray: View {
                                 initial: set.name) { name in
                 renamingSet = nil
                 guard let name, !name.isEmpty else { return }
-                var sets = LiveTVSettings.shared.multiviewSets
+                var sets = IPTVSettings.shared.multiviewSets
                 if let i = sets.firstIndex(where: { $0.id == set.id }) { sets[i].name = String(name.prefix(40)) }
-                LiveTVSettings.shared.multiviewSets = sets
+                IPTVSettings.shared.multiviewSets = sets
                 savedSets = sets
             }
         }
@@ -330,7 +330,7 @@ struct LiveTVMultiviewTray: View {
         return LiveTVText.string("livetv.mv.inUse", "\(used) in use")
     }
 
-    private func qualityTag(_ channel: LiveTVChannel) -> String? {
+    private func qualityTag(_ channel: IPTVChannel) -> String? {
         guard let video = LiveTVFormatMemory.shared.format(accountID: channel.accountID, streamID: channel.streamID).video
         else { return nil }
         if video.hasPrefix("2160") { return "4K" }
@@ -351,7 +351,7 @@ struct LiveTVMultiviewTray: View {
         defer { isLoading = false }
         let categories = await guide.categories()
         groups = categories.filter { !$0.isLocked && Self.isProviderGroup($0) }
-        let list: [LiveTVChannel]
+        let list: [IPTVChannel]
         switch source {
         case .favourites:
             list = await categories.first { $0.kind == .favourites }.asyncMap { await guide.channels(in: $0) } ?? []
@@ -362,7 +362,7 @@ struct LiveTVMultiviewTray: View {
         case .search(let text):
             list = await guide.searchChannels(text, limit: 100)
         case .sets:
-            savedSets = LiveTVSettings.shared.multiviewSets
+            savedSets = IPTVSettings.shared.multiviewSets
             channels = []
             return
         }

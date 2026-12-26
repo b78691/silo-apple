@@ -46,7 +46,7 @@ final class LiveTVStressTests: XCTestCase {
             for i in 0..<channels {
                 let start = from.addingTimeInterval(TimeInterval(slot * 1800))
                 let stop = start.addingTimeInterval(1800)
-                chunk += #"<programme start="\#(LiveTVFixtures.xmltvStamp(start))" stop="\#(LiveTVFixtures.xmltvStamp(stop))" channel="ch\#(i).uk"><title lang="en">Programme \#(slot)</title><desc lang="en">\#(description)</desc><category>News</category></programme>"# + "\n"
+                chunk += #"<programme start="\#(IPTVFixtures.xmltvStamp(start))" stop="\#(IPTVFixtures.xmltvStamp(stop))" channel="ch\#(i).uk"><title lang="en">Programme \#(slot)</title><desc lang="en">\#(description)</desc><category>News</category></programme>"# + "\n"
                 programmes += 1
                 if chunk.utf8.count > 1 << 20 { try write(chunk); chunk = "" }
             }
@@ -63,9 +63,9 @@ final class LiveTVStressTests: XCTestCase {
         let (bytes, programmes) = try writeGuide(channels: channelCount, targetBytes: 200 * 1024 * 1024, from: from)
         print("[LiveTV] stress guide: \(bytes / 1_048_576) MB, \(programmes) programmes, \(channelCount) channels")
 
-        world.server.set("player_api", .init(body: LiveTVFixtures.accountInfo(now: world.now)))
-        world.server.set("get_live_categories", .init(body: LiveTVFixtures.categories(40)))
-        world.server.set("get_live_streams", .init(body: LiveTVFixtures.streams(channelCount, categories: 40)))
+        world.server.set("player_api", .init(body: IPTVFixtures.accountInfo(now: world.now)))
+        world.server.set("get_live_categories", .init(body: IPTVFixtures.categories(40)))
+        world.server.set("get_live_streams", .init(body: IPTVFixtures.streams(channelCount, categories: 40)))
         // The mock hands back a copy of the guide file as the download.
         world.server.set("xmltv.php", .init(file: guideFile))
 

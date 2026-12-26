@@ -10,11 +10,11 @@ import SwiftUI
 /// sets (or clears) a reminder.
 struct LiveTVSearchView: View {
     let source: LiveTVGuideSource
-    var onPlay: (LiveTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void
+    var onPlay: (IPTVChannel, LiveTVProgramme?, _ fromStart: Bool) -> Void
     var onClose: () -> Void
     /// A channel's hold card offers Add to Multiview.
     var canMultiview = false
-    var onMultiview: (LiveTVChannel) -> Void = { _ in }
+    var onMultiview: (IPTVChannel) -> Void = { _ in }
     /// Something was changed from a channel's card (favourite, group, number).
     var onChanged: () -> Void = {}
     /// Demo mode (screenshots): a search already typed.
@@ -22,12 +22,12 @@ struct LiveTVSearchView: View {
 
     @FocusState private var focusedChannel: Int?
     @State private var channelEdit: LiveTVChannelEditorRequest?
-    @State private var groupChannel: LiveTVChannel?
-    @State private var newGroupChannel: LiveTVChannel?
+    @State private var groupChannel: IPTVChannel?
+    @State private var newGroupChannel: IPTVChannel?
     @State private var query = ""
-    @State private var channels: [LiveTVChannel] = []
+    @State private var channels: [IPTVChannel] = []
     @State private var nowOn: [String: LiveTVProgramme] = [:]
-    @State private var programmes: [(channel: LiveTVChannel, programme: LiveTVProgramme)] = []
+    @State private var programmes: [(channel: IPTVChannel, programme: LiveTVProgramme)] = []
     @State private var isSearching = false
     @State private var searchedFor = ""
     private let reminders = LiveTVReminders.shared
@@ -74,16 +74,16 @@ struct LiveTVSearchView: View {
 
     // MARK: A channel's card
 
-    private var heldChannel: LiveTVChannel? {
+    private var heldChannel: IPTVChannel? {
         guard channelEdit == nil, let id = focusedChannel else { return nil }
         return channels.first { $0.streamID == id }
     }
 
-    private func openCard(_ channel: LiveTVChannel) {
+    private func openCard(_ channel: IPTVChannel) {
         channelEdit = LiveTVChannelEditorRequest(accountID: source.accountID, context: .search, channel: channel, channels: [channel])
     }
 
-    private func cardAction(_ action: LiveTVChannelEditAction, _ channel: LiveTVChannel) {
+    private func cardAction(_ action: LiveTVChannelEditAction, _ channel: IPTVChannel) {
         switch action {
         case .watch: onPlay(channel, nil, false)
         case .favourite:
@@ -149,7 +149,7 @@ struct LiveTVSearchView: View {
         }
     }
 
-    private func channelCard(_ channel: LiveTVChannel) -> some View {
+    private func channelCard(_ channel: IPTVChannel) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 LiveTVChannelLogo(channel: channel, side: 64, cornerRadius: 14, monoSize: 17)
@@ -181,7 +181,7 @@ struct LiveTVSearchView: View {
         }
     }
 
-    private func programmeRow(_ channel: LiveTVChannel, _ programme: LiveTVProgramme) -> some View {
+    private func programmeRow(_ channel: IPTVChannel, _ programme: LiveTVProgramme) -> some View {
         let now = Date()
         let status = LiveTVGuideLayout.status(start: programme.start, stop: programme.stop, now: now)
         let reminded = reminders.isSet(accountID: channel.accountID, streamID: channel.streamID, start: programme.start)
@@ -268,8 +268,8 @@ struct LiveTVSearchView: View {
 /// Add to a Group… from a search result's card: the user's groups, or a new one.
 struct LiveTVSearchGroupPicker: ViewModifier {
     let source: LiveTVGuideSource
-    @Binding var groupChannel: LiveTVChannel?
-    @Binding var newGroupChannel: LiveTVChannel?
+    @Binding var groupChannel: IPTVChannel?
+    @Binding var newGroupChannel: IPTVChannel?
     var onChanged: () -> Void
 
     func body(content: Content) -> some View {

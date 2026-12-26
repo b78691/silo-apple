@@ -6,7 +6,7 @@ import SwiftUI
 /// Premier League On…"; Ask Each Time turns it off).
 struct SportsGameCard: View {
     let fixture: SportsFixture
-    var onWatch: (LiveTVChannel, [LiveTVChannel]) -> Void
+    var onWatch: (IPTVChannel, [IPTVChannel]) -> Void
     var onClose: () -> Void
 
     private enum Stage { case menu, pick }
@@ -170,7 +170,7 @@ struct SportsGameCard: View {
 struct SportsGameHolding: ViewModifier {
     var held: SportsFixture?
     @Binding var card: SportsFixture?
-    var onWatch: (LiveTVChannel, [LiveTVChannel]) -> Void
+    var onWatch: (IPTVChannel, [IPTVChannel]) -> Void
     var onDismiss: () -> Void
 
     func body(content: Content) -> some View {

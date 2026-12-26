@@ -571,7 +571,7 @@ struct LiveTVCategoryEditor: View {
         order = categories.filter { if case .provider = $0.kind { return true } else { return false } }
         focusSoon(isProvider ? .reorder : .reorderChannels)
         let accounts = LiveTVAccountStore.shared
-        let stored = (try? await LiveTVStore.shared.categories(accountID: accountID)) ?? []
+        let stored = (try? await IPTVStore.shared.categories(accountID: accountID)) ?? []
         providerNames = Dictionary(stored.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         allIDs = LiveTVAccountStore.applyOrder(accounts.categoryOrder(accountID), to: stored, id: \.id).map(\.id)
     }

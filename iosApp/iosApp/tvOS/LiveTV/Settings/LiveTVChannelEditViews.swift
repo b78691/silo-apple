@@ -48,7 +48,7 @@ private struct LiveTVEditScreen<Content: View>: View {
 
 /// One channel as a settings row: logo, number, name, and a trailing view.
 private struct LiveTVChannelRow<Trailing: View>: View {
-    var channel: LiveTVChannel
+    var channel: IPTVChannel
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
@@ -72,7 +72,7 @@ struct LiveTVHiddenChannelsView: View {
     let accountID: String
     var onDone: () -> Void
 
-    @State private var channels: [LiveTVChannel] = []
+    @State private var channels: [IPTVChannel] = []
     @State private var hidden: Set<Int> = []
 
     var body: some View {
@@ -98,7 +98,7 @@ struct LiveTVHiddenChannelsView: View {
         .task {
             let ids = LiveTVAccountStore.shared.hiddenChannels(accountID)
             hidden = ids
-            channels = (try? await LiveTVStore.shared.channels(accountID: accountID, streamIDs: ids.sorted())) ?? []
+            channels = (try? await IPTVStore.shared.channels(accountID: accountID, streamIDs: ids.sorted())) ?? []
         }
     }
 }
@@ -179,7 +179,7 @@ private struct LiveTVGroupMembersView: View {
     let group: LiveTVCustomGroup
     var onDone: () -> Void
 
-    @State private var channels: [LiveTVChannel] = []
+    @State private var channels: [IPTVChannel] = []
     @State private var members: Set<Int> = []
 
     var body: some View {
@@ -199,7 +199,7 @@ private struct LiveTVGroupMembersView: View {
         .onExitCommand(perform: onDone)
         .task {
             members = Set(group.streamIDs)
-            channels = (try? await LiveTVStore.shared.channels(accountID: accountID, streamIDs: group.streamIDs)) ?? []
+            channels = (try? await IPTVStore.shared.channels(accountID: accountID, streamIDs: group.streamIDs)) ?? []
         }
     }
 }
@@ -212,7 +212,7 @@ struct LiveTVFavouritesOrderView: View {
     let accountID: String
     var onDone: () -> Void
 
-    @State private var channels: [LiveTVChannel] = []
+    @State private var channels: [IPTVChannel] = []
     @State private var moving: Int?
     @FocusState private var focus: Int?
 
@@ -253,7 +253,7 @@ struct LiveTVFavouritesOrderView: View {
         }
         .task {
             let ids = LiveTVAccountStore.shared.favourites(accountID)
-            channels = (try? await LiveTVStore.shared.channels(accountID: accountID, streamIDs: ids)) ?? []
+            channels = (try? await IPTVStore.shared.channels(accountID: accountID, streamIDs: ids)) ?? []
             focus = channels.first?.streamID
         }
     }

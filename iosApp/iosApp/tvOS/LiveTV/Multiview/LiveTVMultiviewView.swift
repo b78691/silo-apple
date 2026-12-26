@@ -9,9 +9,9 @@ struct LiveTVMultiviewView: View {
     @Bindable var model: LiveTVMultiviewModel
     /// Opens on the tray (entering from the player or the guide).
     var opensTray: Bool = false
-    var onFullScreen: (LiveTVChannel) -> Void
+    var onFullScreen: (IPTVChannel) -> Void
     /// Back: the selected channel plays full screen (nil: nothing to play).
-    var onLeave: (LiveTVChannel?) -> Void
+    var onLeave: (IPTVChannel?) -> Void
 
     enum Slot: Hashable { case tile(UUID), empty }
     enum Focus: Hashable { case tile(UUID), empty, menu(String) }
@@ -607,7 +607,7 @@ struct LiveTVMultiviewView: View {
     private func saveSet() {
         let trimmed = setName.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? LiveTVText.string("livetv.mv.setDefaultName", "My set") : String(trimmed.prefix(40))
-        LiveTVSettings.shared.multiviewSets.append(model.currentSet(named: name))
+        IPTVSettings.shared.multiviewSets.append(model.currentSet(named: name))
         endSavingSet()
         flash(LiveTVText.string("livetv.mv.setSaved", "Saved “\(name)”"))
     }
@@ -616,9 +616,9 @@ struct LiveTVMultiviewView: View {
     private func openSet(_ set: LiveTVMultiviewSet) {
         if let refusal = model.setRefusal(set) { return flash(refusal) }
         Task {
-            var channels: [LiveTVChannel] = []
+            var channels: [IPTVChannel] = []
             for (accountID, refs) in Dictionary(grouping: set.channels, by: \.accountID) {
-                channels += (try? await LiveTVStore.shared.channels(accountID: accountID, streamIDs: refs.map(\.streamID))) ?? []
+                channels += (try? await IPTVStore.shared.channels(accountID: accountID, streamIDs: refs.map(\.streamID))) ?? []
             }
             let missed = model.open(set, channels: channels)
             closeTray()
@@ -653,7 +653,7 @@ struct LiveTVMultiviewView: View {
         showHints()
     }
 
-    private func pick(_ channel: LiveTVChannel) {
+    private func pick(_ channel: IPTVChannel) {
         switch trayTarget {
         case .replace(let id):
             guard let tile = model.tiles.first(where: { $0.id == id }) else { return closeTray() }
@@ -688,7 +688,7 @@ struct LiveTVMultiviewView: View {
     private func loadSchedule(_ tile: LiveTVMultiviewTile) async {
         let channel = tile.channel
         let now = Date()
-        let list = (try? await LiveTVStore.shared.programmes(
+        let list = (try? await IPTVStore.shared.programmes(
             accountID: channel.accountID, channelKeys: [channel.guideKey],
             from: now.addingTimeInterval(-6 * 3600), to: now.addingTimeInterval(12 * 3600)
         ))?[channel.guideKey] ?? []

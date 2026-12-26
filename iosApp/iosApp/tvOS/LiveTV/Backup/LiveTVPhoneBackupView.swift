@@ -388,7 +388,7 @@ enum LiveTVPhoneRestore {
         // and the cache of accounts that are gone is dropped.
         let newIDs = Set(contents.accounts.map(\.id))
         for id in Set(oldIDs).union(newIDs) { await LiveTVClientRegistry.shared.remove(accountID: id) }
-        for id in oldIDs where !newIDs.contains(id) { try? await LiveTVStore.shared.removeAccount(id) }
+        for id in oldIDs where !newIDs.contains(id) { try? await IPTVStore.shared.removeAccount(id) }
         // The Keychain copy follows at once.
         LiveTVBackup.shared.saveNow()
     }

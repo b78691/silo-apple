@@ -17,9 +17,9 @@ final class LiveTVTheme: @unchecked Sendable {
     var selection: Selection { didSet { settings?.guideSelection = selection } }
     var genreColours: GenreColours { didSet { settings?.genreColours = genreColours } }
 
-    private let settings: LiveTVSettings?
+    private let settings: IPTVSettings?
 
-    init(settings: LiveTVSettings?) {
+    init(settings: IPTVSettings?) {
         self.settings = settings
         background = settings?.guideBackground ?? .silo
         selection = settings?.guideSelection ?? .white

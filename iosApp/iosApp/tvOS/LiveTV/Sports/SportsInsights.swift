@@ -45,7 +45,7 @@ final class SportsInsights {
 
     @ObservationIgnored private let center: SportsCenter
     @ObservationIgnored private let client: SportsInsightClient
-    @ObservationIgnored private let settings: LiveTVSettings
+    @ObservationIgnored private let settings: IPTVSettings
     @ObservationIgnored private let disk: SportsInsightDisk
     @ObservationIgnored private let clock: () -> Date
     @ObservationIgnored private var failedAt: [String: Date] = [:]
@@ -61,7 +61,7 @@ final class SportsInsights {
     static let retryAfterFailure: TimeInterval = 120
 
     init(center: SportsCenter = .shared, client: SportsInsightClient = SportsInsightClient(),
-         settings: LiveTVSettings = .shared, disk: SportsInsightDisk = SportsInsightDisk(),
+         settings: IPTVSettings = .shared, disk: SportsInsightDisk = SportsInsightDisk(),
          clock: @escaping () -> Date = { Date() }) {
         self.center = center
         self.client = client

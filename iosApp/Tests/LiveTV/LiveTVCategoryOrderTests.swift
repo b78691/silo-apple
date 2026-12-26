@@ -14,7 +14,7 @@ final class LiveTVCategoryOrderTests: XCTestCase {
     }
 
     func testOrderIsSavedPerAccount() {
-        let settings = LiveTVSettings(defaults: UserDefaults(suiteName: "order.\(UUID().uuidString)")!)
+        let settings = IPTVSettings(defaults: UserDefaults(suiteName: "order.\(UUID().uuidString)")!)
         let store = LiveTVAccountStore(settings: settings, keychain: LiveTVKeychain(service: "order.\(UUID().uuidString)"))
         store.setCategoryOrder(["3", "1"], accountID: "a")
         XCTAssertEqual(store.categoryOrder("a"), ["3", "1"])

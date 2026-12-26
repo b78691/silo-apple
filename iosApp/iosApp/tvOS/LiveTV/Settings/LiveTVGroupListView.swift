@@ -53,7 +53,7 @@ struct LiveTVGroupListView: View {
         }
         .onExitCommand(perform: onDone)
         .task {
-            categories = (try? await LiveTVStore.shared.categories(accountID: editor.accountID)) ?? []
+            categories = (try? await IPTVStore.shared.categories(accountID: editor.accountID)) ?? []
             selected = editor.kind == .visible
                 ? LiveTVAccountStore.shared.hiddenCategories(editor.accountID)
                 : LiveTVAccountStore.shared.lockedCategories(editor.accountID)

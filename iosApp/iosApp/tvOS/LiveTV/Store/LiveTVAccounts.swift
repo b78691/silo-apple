@@ -12,7 +12,7 @@ struct LiveTVAccount: Codable, Equatable, Identifiable, Sendable {
 
 /// The user's accounts, favourites and locked groups: small, durable user
 /// choices kept in Live TV's `UserDefaults` suite. Everything downloaded from
-/// providers lives in `LiveTVStore` instead, a cache tvOS may purge.
+/// providers lives in `IPTVStore` instead, a cache tvOS may purge.
 final class LiveTVAccountStore: @unchecked Sendable {
     static let shared = LiveTVAccountStore()
 
@@ -43,7 +43,7 @@ final class LiveTVAccountStore: @unchecked Sendable {
     /// Channels kept in Recent, newest first.
     static let recentCapacity = 20
 
-    init(settings: LiveTVSettings = .shared, keychain: LiveTVKeychain = .shared) {
+    init(settings: IPTVSettings = .shared, keychain: LiveTVKeychain = .shared) {
         defaults = settings.defaults
         self.keychain = keychain
     }
@@ -152,7 +152,7 @@ final class LiveTVAccountStore: @unchecked Sendable {
         defaults.removeObject(forKey: Key.startCategory(accountID))
         if defaultAccountID == accountID { defaultAccountID = nil }
         LiveTVChannelPrefs.shared.removeAccount(accountID)
-        defaults.removeObject(forKey: LiveTVSettings.lastChannelKey(accountID))
+        defaults.removeObject(forKey: IPTVSettings.lastChannelKey(accountID))
         if defaults.string(forKey: Key.activeAccount) == accountID {
             defaults.removeObject(forKey: Key.activeAccount)
         }

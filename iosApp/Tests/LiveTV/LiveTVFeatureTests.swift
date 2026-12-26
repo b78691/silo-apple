@@ -159,7 +159,7 @@ final class LiveTVFeatureTests: XCTestCase {
     func testRemindersComeDueAsTheProgrammeStarts() {
         var clock = t0
         let reminders = LiveTVReminders(settings: world.settings, now: { clock })
-        let channel = LiveTVChannel(accountID: "a", streamID: 7, number: 7, name: "Seven", iconURL: nil, epgChannelID: nil,
+        let channel = IPTVChannel(accountID: "a", streamID: 7, number: 7, name: "Seven", iconURL: nil, epgChannelID: nil,
                                     categoryID: nil, hasArchive: false, archiveDays: 0, isAdult: false)
         let show = LiveTVProgramme(channelKey: "k", start: t0.addingTimeInterval(600), stop: t0.addingTimeInterval(3600),
                                    title: "Show")
@@ -188,11 +188,11 @@ final class LiveTVFeatureTests: XCTestCase {
     func testLeftAndRightDefaultToPreviousChannelAndTheMiniGuide() {
         let suite = "livetv.test.leftRight.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: suite) }
-        let settings = LiveTVSettings(defaults: UserDefaults(suiteName: suite)!)
+        let settings = IPTVSettings(defaults: UserDefaults(suiteName: suite)!)
         XCTAssertEqual(settings.playerLeftRight, .previousAndGuide)
         settings.playerLeftRight = .skip
-        XCTAssertEqual(LiveTVSettings(defaults: UserDefaults(suiteName: suite)!).playerLeftRight, .skip)
-        for choice in LiveTVSettings.PlayerLeftRight.allCases {
+        XCTAssertEqual(IPTVSettings(defaults: UserDefaults(suiteName: suite)!).playerLeftRight, .skip)
+        for choice in IPTVSettings.PlayerLeftRight.allCases {
             XCTAssertFalse(LiveTVSettingsView.leftRightLabel(choice).isEmpty)
         }
     }

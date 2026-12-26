@@ -35,48 +35,48 @@ struct LiveTVGuideCategory: Identifiable, Hashable, Sendable {
 protocol LiveTVGuideSource: AnyObject, Sendable {
     var accountID: String { get }
     func categories() async -> [LiveTVGuideCategory]
-    func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel]
-    func programmes(for channels: [LiveTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]]
-    func isFavourite(_ channel: LiveTVChannel) -> Bool
-    func setFavourite(_ channel: LiveTVChannel, _ value: Bool)
+    func channels(in category: LiveTVGuideCategory) async -> [IPTVChannel]
+    func programmes(for channels: [IPTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]]
+    func isFavourite(_ channel: IPTVChannel) -> Bool
+    func setFavourite(_ channel: IPTVChannel, _ value: Bool)
     /// The video and audio format last seen on the channel, e.g. ("1080P",
     /// "AAC STEREO"), as reported by the player. Nil until it has played.
-    func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?)
+    func lastFormat(of channel: IPTVChannel) -> (video: String?, audio: String?)
     /// Search: channels by name or number, programmes by title.
-    func searchChannels(_ text: String, limit: Int) async -> [LiveTVChannel]
-    func searchProgrammes(_ text: String, now: Date, limit: Int) async -> [(LiveTVChannel, LiveTVProgramme)]
+    func searchChannels(_ text: String, limit: Int) async -> [IPTVChannel]
+    func searchProgrammes(_ text: String, now: Date, limit: Int) async -> [(IPTVChannel, LiveTVProgramme)]
     /// The player's number pad.
-    func channel(number: Int) async -> LiveTVChannel?
+    func channel(number: Int) async -> IPTVChannel?
     /// Guide keys airing a programme of `genre` at `now` (On now filters).
     func keysAiring(genre: LiveTVGenre, at now: Date) async -> Set<String>
     /// The account's last known status (expiry for the toolbar notice).
     func accountStatus() async -> LiveTVAccountStatus?
     /// Asks the provider for one channel's listings (Fill in missing guide);
     /// true when new listings were stored.
-    func fillListings(for channel: LiveTVChannel) async -> Bool
+    func fillListings(for channel: IPTVChannel) async -> Bool
     /// Programmes still in the channel's catch-up archive, newest last.
-    func archiveListings(for channel: LiveTVChannel, now: Date) async -> [LiveTVProgramme]
+    func archiveListings(for channel: IPTVChannel, now: Date) async -> [LiveTVProgramme]
 }
 
 /// Demo and preview sources have nothing to search.
 extension LiveTVGuideSource {
-    func searchChannels(_ text: String, limit: Int) async -> [LiveTVChannel] { [] }
-    func searchProgrammes(_ text: String, now: Date, limit: Int) async -> [(LiveTVChannel, LiveTVProgramme)] { [] }
-    func channel(number: Int) async -> LiveTVChannel? { nil }
+    func searchChannels(_ text: String, limit: Int) async -> [IPTVChannel] { [] }
+    func searchProgrammes(_ text: String, now: Date, limit: Int) async -> [(IPTVChannel, LiveTVProgramme)] { [] }
+    func channel(number: Int) async -> IPTVChannel? { nil }
     func keysAiring(genre: LiveTVGenre, at now: Date) async -> Set<String> { [] }
     func accountStatus() async -> LiveTVAccountStatus? { nil }
-    func fillListings(for channel: LiveTVChannel) async -> Bool { false }
-    func archiveListings(for channel: LiveTVChannel, now: Date) async -> [LiveTVProgramme] { [] }
+    func fillListings(for channel: IPTVChannel) async -> Bool { false }
+    func archiveListings(for channel: IPTVChannel, now: Date) async -> [LiveTVProgramme] { [] }
 }
 
 final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
     let accountID: String
-    private let store: LiveTVStore
+    private let store: IPTVStore
     private let accounts: LiveTVAccountStore
-    private let settings: LiveTVSettings
+    private let settings: IPTVSettings
 
-    init(accountID: String, store: LiveTVStore = .shared, accounts: LiveTVAccountStore = .shared,
-         settings: LiveTVSettings = .shared) {
+    init(accountID: String, store: IPTVStore = .shared, accounts: LiveTVAccountStore = .shared,
+         settings: IPTVSettings = .shared) {
         self.accountID = accountID
         self.store = store
         self.accounts = accounts
@@ -131,9 +131,9 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
     /// Recent, the user's groups and All Channels leave out channels of
     /// locked groups (and adult channels while adult groups are locked), so
     /// a lock can't be walked around.
-    func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel] {
+    func channels(in category: LiveTVGuideCategory) async -> [IPTVChannel] {
         guard !category.isLocked else { return [] }
-        var list: [LiveTVChannel]
+        var list: [IPTVChannel]
         var order = settings.channelOrder
         switch category.kind {
         case .favourites:
@@ -176,7 +176,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
 
     /// The user's channel numbers in place of the provider's (or the
     /// sequential ones).
-    private func numbered(_ list: [LiveTVChannel]) -> [LiveTVChannel] {
+    private func numbered(_ list: [IPTVChannel]) -> [IPTVChannel] {
         let numbers = accounts.channelNumbers(accountID)
         guard !numbers.isEmpty else { return list }
         return list.map { channel in
@@ -187,7 +187,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
     }
 
     /// Channels by id in that order, locked and hidden ones left out.
-    private func channels(streamIDs: [Int], locked: Set<String>) async -> [LiveTVChannel] {
+    private func channels(streamIDs: [Int], locked: Set<String>) async -> [IPTVChannel] {
         guard !streamIDs.isEmpty else { return [] }
         let hiddenChannels = accounts.hiddenChannels(accountID)
         let list = (try? await store.channels(accountID: accountID, streamIDs: streamIDs)) ?? []
@@ -195,7 +195,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
     }
 
     /// The user's names (and numbers) in place of the provider's.
-    private func renamed(_ list: [LiveTVChannel]) -> [LiveTVChannel] {
+    private func renamed(_ list: [IPTVChannel]) -> [IPTVChannel] {
         let names = accounts.channelNames(accountID)
         let numbers = accounts.channelNumbers(accountID)
         guard !names.isEmpty || !numbers.isEmpty else { return list }
@@ -209,13 +209,13 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
 
     /// Channels whose name matches `text` (the user's names included),
     /// locked and hidden ones left out. For Search.
-    func searchChannels(_ text: String, limit: Int = 40) async -> [LiveTVChannel] {
+    func searchChannels(_ text: String, limit: Int = 40) async -> [IPTVChannel] {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
         let locked = await lockedCategoryIDs()
         let hiddenChannels = accounts.hiddenChannels(accountID)
         let all = renamed((try? await store.allChannels(accountID: accountID)) ?? [])
-        var result: [LiveTVChannel] = []
+        var result: [IPTVChannel] = []
         for channel in all where !isLocked(channel, locked) && !hiddenChannels.contains(channel.streamID) {
             if channel.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
                 || String(channel.number) == query {
@@ -228,7 +228,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
 
     /// Every channel the guide can show (locked and hidden ones left out, the
     /// user's names applied) with its provider group's name. For Sports.
-    func visibleChannelsWithGroups() async -> [(channel: LiveTVChannel, group: String?)] {
+    func visibleChannelsWithGroups() async -> [(channel: IPTVChannel, group: String?)] {
         let categories = (try? await store.categories(accountID: accountID)) ?? []
         let locked = lockedCategoryIDs(categories)
         let hiddenChannels = accounts.hiddenChannels(accountID)
@@ -240,7 +240,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
 
     /// Programmes whose title matches `text` that are airing, coming up, or
     /// can still be replayed, with their channels. For Search.
-    func searchProgrammes(_ text: String, now: Date, limit: Int = 60) async -> [(LiveTVChannel, LiveTVProgramme)] {
+    func searchProgrammes(_ text: String, now: Date, limit: Int = 60) async -> [(IPTVChannel, LiveTVProgramme)] {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard query.count >= 2 else { return [] }
         let locked = await lockedCategoryIDs()
@@ -248,7 +248,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         let since = now.addingTimeInterval(-TimeInterval(settings.epgPastDays) * 86_400)
         let found = (try? await store.searchProgrammes(accountID: accountID, title: query, from: since, now: now,
                                                        limit: limit * 2)) ?? []
-        var result: [(LiveTVChannel, LiveTVProgramme)] = []
+        var result: [(IPTVChannel, LiveTVProgramme)] = []
         for (channel, programme) in found where !isLocked(channel, locked) && !hiddenChannels.contains(channel.streamID) {
             guard let channel = renamed([channel]).first else { continue }
             result.append((channel, programme))
@@ -265,18 +265,18 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         try? await store.status(for: accountID)
     }
 
-    func fillListings(for channel: LiveTVChannel) async -> Bool {
+    func fillListings(for channel: IPTVChannel) async -> Bool {
         await LiveTVGuideFallback.shared.channelFocused(channel)
     }
 
-    func archiveListings(for channel: LiveTVChannel, now: Date) async -> [LiveTVProgramme] {
+    func archiveListings(for channel: IPTVChannel, now: Date) async -> [LiveTVProgramme] {
         await LiveTVArchiveListings.shared.listings(for: channel, now: now, store: store, accounts: accounts,
                                                     settings: settings)
     }
 
     /// A channel by its number (the user's number where they set one, else
     /// the provider's), for the player's number pad.
-    func channel(number: Int) async -> LiveTVChannel? {
+    func channel(number: Int) async -> IPTVChannel? {
         let locked = await lockedCategoryIDs()
         let hiddenChannels = accounts.hiddenChannels(accountID)
         let numbers = accounts.channelNumbers(accountID)
@@ -310,7 +310,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         return lockedCategoryIDs((try? await store.categories(accountID: accountID)) ?? [])
     }
 
-    private func isLocked(_ channel: LiveTVChannel, _ locked: Set<String>) -> Bool {
+    private func isLocked(_ channel: IPTVChannel, _ locked: Set<String>) -> Bool {
         if settings.lockAdultGroups && channel.isAdult { return true }
         return channel.categoryID.map(locked.contains) ?? false
     }
@@ -318,8 +318,8 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
     /// Sorts by the Channel order setting ("Provider" keeps the provider's
     /// order, and favourites the order they were added in) and renumbers 1…n
     /// for Sequential numbering.
-    static func arranged(_ channels: [LiveTVChannel], order: LiveTVSettings.ChannelOrder,
-                         numbering: LiveTVSettings.ChannelNumbering) -> [LiveTVChannel] {
+    static func arranged(_ channels: [IPTVChannel], order: IPTVSettings.ChannelOrder,
+                         numbering: IPTVSettings.ChannelNumbering) -> [IPTVChannel] {
         var list = channels
         switch order {
         case .provider:
@@ -340,20 +340,20 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         return list
     }
 
-    private func withGuide(_ channels: [LiveTVChannel]) async -> [LiveTVChannel] {
+    private func withGuide(_ channels: [IPTVChannel]) async -> [IPTVChannel] {
         let keys = Set(channels.map(\.guideKey))
         guard let covered = try? await store.keysWithListings(accountID: accountID, keys: keys) else { return channels }
         return channels.filter { covered.contains($0.guideKey) }
     }
 
-    func programmes(for channels: [LiveTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] {
+    func programmes(for channels: [IPTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] {
         (try? await store.programmes(accountID: accountID, channelKeys: channels.map(\.guideKey), from: from, to: to)) ?? [:]
     }
 
     /// Asked on every hero redraw, so kept as a set in memory.
     /// Read again whenever the favourites change anywhere (the player's
     /// button, Settings › Favourites order), not only through this source.
-    func isFavourite(_ channel: LiveTVChannel) -> Bool {
+    func isFavourite(_ channel: IPTVChannel) -> Bool {
         let generation = accounts.favouritesGeneration
         favouritesLock.lock(); defer { favouritesLock.unlock() }
         if favouriteIDs == nil || favouritesGeneration != generation {
@@ -363,7 +363,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
         return favouriteIDs?.contains(channel.streamID) == true
     }
 
-    func setFavourite(_ channel: LiveTVChannel, _ value: Bool) {
+    func setFavourite(_ channel: IPTVChannel, _ value: Bool) {
         accounts.setFavourite(channel.streamID, value, accountID: accountID)
     }
 
@@ -371,7 +371,7 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
     private var favouriteIDs: Set<Int>?
     private var favouritesGeneration = -1
 
-    func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?) {
+    func lastFormat(of channel: IPTVChannel) -> (video: String?, audio: String?) {
         LiveTVFormatMemory.shared.format(accountID: accountID, streamID: channel.streamID)
     }
 
@@ -395,7 +395,7 @@ final class LiveTVFormatMemory: @unchecked Sendable {
     private let capacity = 300
     private var cache: [String: [String]]?
 
-    init(settings: LiveTVSettings = .shared) { defaults = settings.defaults }
+    init(settings: IPTVSettings = .shared) { defaults = settings.defaults }
 
     private func all() -> [String: [String]] {
         if let cache { return cache }

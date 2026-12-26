@@ -22,8 +22,8 @@ final class SportsHubTests: XCTestCase {
                                description: description)
     }
 
-    private func channel(_ name: String, id: Int, key: String = "k1") -> LiveTVChannel {
-        LiveTVChannel(accountID: "a", streamID: id, number: id, name: name, epgChannelID: key, hasArchive: false,
+    private func channel(_ name: String, id: Int, key: String = "k1") -> IPTVChannel {
+        IPTVChannel(accountID: "a", streamID: id, number: id, name: name, epgChannelID: key, hasArchive: false,
                       archiveDays: 0, isAdult: false)
     }
 

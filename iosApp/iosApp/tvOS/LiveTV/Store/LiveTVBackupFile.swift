@@ -62,7 +62,7 @@ enum LiveTVBackupFile {
 
     // MARK: Collect and apply
 
-    static func collect(defaults: UserDefaults = LiveTVSettings.shared.defaults,
+    static func collect(defaults: UserDefaults = IPTVSettings.shared.defaults,
                         keychain: LiveTVKeychain = .shared, now: Date = Date()) -> Contents {
         Contents(values: LiveTVBackup.liveTVValues(in: defaults), secrets: keychain.allValues(), createdAt: now)
     }
@@ -70,7 +70,7 @@ enum LiveTVBackupFile {
     /// Replaces everything Live TV keeps on this Apple TV with `contents`.
     /// The Keychain goes first, so a failure there leaves the settings as
     /// they were (and puts the old secrets back).
-    static func apply(_ contents: Contents, to defaults: UserDefaults = LiveTVSettings.shared.defaults,
+    static func apply(_ contents: Contents, to defaults: UserDefaults = IPTVSettings.shared.defaults,
                       keychain: LiveTVKeychain = .shared) throws {
         let previous = keychain.allValues()
         do {

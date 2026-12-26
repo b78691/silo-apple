@@ -28,7 +28,7 @@ final class LiveTVChannelPrefs: @unchecked Sendable {
     /// Keys in the order they were last written, oldest first (for the cap).
     private var order: [String] = []
 
-    init(settings: LiveTVSettings = .shared) { defaults = settings.defaults }
+    init(settings: IPTVSettings = .shared) { defaults = settings.defaults }
 
     private static func id(_ accountID: String, _ streamID: Int) -> String { "\(accountID)#\(streamID)" }
 

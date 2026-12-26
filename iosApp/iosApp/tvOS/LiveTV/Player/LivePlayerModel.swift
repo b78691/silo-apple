@@ -17,14 +17,14 @@ struct LiveTVPlaybackRequest: Identifiable, Equatable {
     }
 
     var id = UUID()
-    var channel: LiveTVChannel
+    var channel: IPTVChannel
     /// The channels Up/Down zaps through (the current category).
-    var lineup: [LiveTVChannel]
+    var lineup: [IPTVChannel]
     var mode: Mode
     /// Opens in Multiview with this channel (the guide's Add to Multiview).
     var startsInMultiview = false
     /// More pictures for that Multiview (Sports' Watch all live).
-    var multiviewExtras: [LiveTVChannel] = []
+    var multiviewExtras: [IPTVChannel] = []
 }
 
 /// One second of HUD telemetry.
@@ -41,11 +41,11 @@ struct LiveTVStatsSample: Equatable {
 final class LivePlayerModel {
     enum Phase: Equatable { case starting, playing, paused, buffering, reconnecting, failed(String) }
 
-    private(set) var channel: LiveTVChannel
-    private(set) var lineup: [LiveTVChannel]
+    private(set) var channel: IPTVChannel
+    private(set) var lineup: [IPTVChannel]
     private(set) var mode: LiveTVPlaybackRequest.Mode
     /// The channel watched before this one (Previous Channel), from Recent.
-    private(set) var previousChannel: LiveTVChannel?
+    private(set) var previousChannel: IPTVChannel?
     private(set) var programme: LiveTVProgramme?
     private(set) var upNext: LiveTVProgramme?
     private(set) var phase: Phase = .starting
@@ -74,7 +74,7 @@ final class LivePlayerModel {
     @ObservationIgnored let engine: AetherEngine?
     /// The playing channel's account's guide (follows a switch to another account).
     @ObservationIgnored private var guide: LiveTVGuideSource?
-    @ObservationIgnored private let settings: LiveTVSettings
+    @ObservationIgnored private let settings: IPTVSettings
     @ObservationIgnored private let clock: () -> Date
     @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -134,7 +134,7 @@ final class LivePlayerModel {
     /// preview of it), for `start` to go on with.
     init(request: LiveTVPlaybackRequest, engine: AetherEngine?, handedOver: LiveTVOpenStream? = nil,
          guide: LiveTVGuideSource?,
-         settings: LiveTVSettings = .shared, clock: @escaping () -> Date = { Date() }) {
+         settings: IPTVSettings = .shared, clock: @escaping () -> Date = { Date() }) {
         channel = request.channel
         lineup = request.lineup
         mode = request.mode
@@ -470,11 +470,11 @@ final class LivePlayerModel {
     /// How the player opens `channel` live. The guide's preview opens its
     /// stream with the same options, muted (`LiveTVOpenStream.quiet`), so the
     /// player can take it over.
-    static func liveOptions(for channel: LiveTVChannel, settings: LiveTVSettings) -> LoadOptions {
+    static func liveOptions(for channel: IPTVChannel, settings: IPTVSettings) -> LoadOptions {
         options(for: channel, isLive: true, settings: settings)
     }
 
-    private static func options(for channel: LiveTVChannel, isLive: Bool, settings: LiveTVSettings) -> LoadOptions {
+    private static func options(for channel: IPTVChannel, isLive: Bool, settings: IPTVSettings) -> LoadOptions {
         let bufferSize = settings.bufferSize
         var options = LoadOptions(
             httpHeaders: ["User-Agent": settings.userAgent, "Accept": "*/*"],
@@ -659,7 +659,7 @@ final class LivePlayerModel {
     }
 
     /// The channel now plays: it leads Recent, and "Last channel" opens it.
-    private func noteWatched(_ channel: LiveTVChannel) {
+    private func noteWatched(_ channel: IPTVChannel) {
         settings.setLastChannel(channel.streamID, accountID: channel.accountID)
         LiveTVAccountStore.shared.noteWatched(channel.streamID, accountID: channel.accountID)
     }
@@ -1288,7 +1288,7 @@ final class LivePlayerModel {
     }
 
     /// A channel picked in the guide overlay.
-    func switchTo(_ next: LiveTVChannel, lineup: [LiveTVChannel], mode: LiveTVPlaybackRequest.Mode = .live) {
+    func switchTo(_ next: IPTVChannel, lineup: [IPTVChannel], mode: LiveTVPlaybackRequest.Mode = .live) {
         // Another provider's channel (a reminder's Watch): its own listings
         // and channel numbers, not the first provider's.
         if let guide, guide.accountID != next.accountID {
@@ -1326,7 +1326,7 @@ final class LivePlayerModel {
             previousChannel = nil
             return
         }
-        let found = (try? await LiveTVStore.shared.channels(accountID: current.accountID, streamIDs: [id]))?.first
+        let found = (try? await IPTVStore.shared.channels(accountID: current.accountID, streamIDs: [id]))?.first
         // Another channel may have started meanwhile; its own load sets this.
         guard channel.streamID == current.streamID else { return }
         previousChannel = found
@@ -1452,7 +1452,7 @@ final class LivePlayerModel {
     }
 
     /// The channel's remembered audio language first, then the setting's.
-    private static func audioLanguagePreference(_ channel: LiveTVChannel, settings: LiveTVSettings) -> [String] {
+    private static func audioLanguagePreference(_ channel: IPTVChannel, settings: IPTVSettings) -> [String] {
         let prefs = LiveTVChannelPrefs.shared.entry(accountID: channel.accountID, streamID: channel.streamID)
         var languages: [String] = []
         if let remembered = prefs.audioLanguage { languages.append(remembered) }
@@ -1545,7 +1545,7 @@ final class LivePlayerModel {
 extension AetherEngine {
     /// Whether this session renders object audio (TrueHD Atmos or DTS:X heights as APAC).
     var loadedOptionsObjectAudioActive: Bool {
-        audioDelivery == .decoded && AetherObjectAudioPolicy.isAvailable && LiveTVSettings.shared.trueHDAtmos
+        audioDelivery == .decoded && AetherObjectAudioPolicy.isAvailable && IPTVSettings.shared.trueHDAtmos
     }
 }
 #endif

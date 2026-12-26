@@ -4,7 +4,7 @@ import XCTest
 
 final class XtreamDecodingTests: XCTestCase {
     func testAccountInfoWithStringNumbers() throws {
-        let info = try JSONDecoder().decode(XtreamAccountInfo.self, from: LiveTVFixtures.accountInfo(
+        let info = try JSONDecoder().decode(XtreamAccountInfo.self, from: IPTVFixtures.accountInfo(
             now: Date(timeIntervalSince1970: 1_796_716_800), maxConnections: 2
         ))
         XCTAssertTrue(info.isAuthenticated)
@@ -47,7 +47,7 @@ final class XtreamDecodingTests: XCTestCase {
     }
 
     func testTwentyThousandChannelsDecode() throws {
-        let data = LiveTVFixtures.streams(20_000, categories: 40)
+        let data = IPTVFixtures.streams(20_000, categories: 40)
         let started = Date()
         let streams = try JSONDecoder().decode([XtreamLiveStream].self, from: data)
         XCTAssertEqual(streams.count, 20_000)

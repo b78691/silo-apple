@@ -9,8 +9,8 @@ import SwiftUI
 /// finishes); the next game this week comes from the hub's own fixtures.
 struct SportsTeamView: View {
     var team: SportsFavourite
-    var onWatch: (LiveTVChannel, [LiveTVChannel]) -> Void
-    var onMultiview: ([LiveTVChannel]) -> Void
+    var onWatch: (IPTVChannel, [IPTVChannel]) -> Void
+    var onMultiview: ([IPTVChannel]) -> Void
     var onClose: () -> Void
 
     private let center = SportsCenter.shared
@@ -18,8 +18,8 @@ struct SportsTeamView: View {
     private let theme = LiveTVTheme.shared
     @State private var detail: SportsFixture?
     @State private var showTable = false
-    @State private var pendingWatch: (channel: LiveTVChannel, lineup: [LiveTVChannel])?
-    @State private var pendingMultiview: [LiveTVChannel]?
+    @State private var pendingWatch: (channel: IPTVChannel, lineup: [IPTVChannel])?
+    @State private var pendingMultiview: [IPTVChannel]?
     @FocusState private var focus: Focus?
 
     enum Focus: Hashable { case back, follow, table, next, row(String) }

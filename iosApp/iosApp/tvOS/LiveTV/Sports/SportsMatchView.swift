@@ -10,8 +10,8 @@ import SwiftUI
 /// (`SportsInsights`), asked for only when their tab is opened.
 struct SportsMatchView: View {
     let fixtureID: String
-    var onWatch: (LiveTVChannel, [LiveTVChannel]) -> Void
-    var onMultiview: ([LiveTVChannel]) -> Void
+    var onWatch: (IPTVChannel, [IPTVChannel]) -> Void
+    var onMultiview: ([IPTVChannel]) -> Void
     var onClose: () -> Void
     /// The tab it opens on (Where to watch; demo mode picks another).
     var initialTab: SportsMatchTab = .watch
@@ -26,8 +26,8 @@ struct SportsMatchView: View {
     @State private var revealed = false
     @State private var showFollow = false
     @State private var teamPage: SportsFavourite?
-    @State private var pendingWatch: (channel: LiveTVChannel, lineup: [LiveTVChannel])?
-    @State private var pendingMultiview: [LiveTVChannel]?
+    @State private var pendingWatch: (channel: IPTVChannel, lineup: [IPTVChannel])?
+    @State private var pendingMultiview: [IPTVChannel]?
     @FocusState private var focus: Focus?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -266,7 +266,7 @@ struct SportsMatchView: View {
         return groups.first { $0.id == focusedGroupID } ?? center.bestGroup(for: fixture)
     }
 
-    private var previewChannel: LiveTVChannel? {
+    private var previewChannel: IPTVChannel? {
         guard scenePhase == .active else { return nil }
         return focusedGroup?.primary.channel
     }

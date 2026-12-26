@@ -16,7 +16,7 @@ struct XMLTVImporter {
         var coverageEnd: Date?
     }
 
-    let store: LiveTVStore
+    let store: IPTVStore
     let accountID: String
     /// Guide keys of the account's channels (lowercased XMLTV ids).
     let wantedKeys: Set<String>

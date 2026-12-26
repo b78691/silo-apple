@@ -159,8 +159,8 @@ final class LiveTVStabilityTests: XCTestCase {
     }
 
     func testArrangedSortsAndNumbers() {
-        func channel(_ id: Int, _ number: Int, _ name: String) -> LiveTVChannel {
-            LiveTVChannel(accountID: "a", streamID: id, number: number, name: name, iconURL: nil, epgChannelID: nil,
+        func channel(_ id: Int, _ number: Int, _ name: String) -> IPTVChannel {
+            IPTVChannel(accountID: "a", streamID: id, number: number, name: name, iconURL: nil, epgChannelID: nil,
                           categoryID: "1", hasArchive: false, archiveDays: 0, isAdult: false)
         }
         let list = [channel(1, 30, "UK: Zeta HD"), channel(2, 10, "UK: alpha"), channel(3, 20, "UK: Beta")]

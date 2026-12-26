@@ -10,7 +10,7 @@ import os
 /// The live address of a channel: its account's credentials and the
 /// container that last worked on it (else the setting's).
 enum LiveTVLiveStream {
-    static func url(for channel: LiveTVChannel, settings: LiveTVSettings = .shared) -> URL? {
+    static func url(for channel: IPTVChannel, settings: IPTVSettings = .shared) -> URL? {
         guard let account = LiveTVAccountStore.shared.accounts.first(where: { $0.id == channel.accountID }),
               let credentials = LiveTVAccountStore.shared.credentials(for: account)
         else { return nil }
@@ -44,7 +44,7 @@ struct LiveTVMultiviewSet: Codable, Equatable, Identifiable, Sendable {
 @Observable
 final class LiveTVMultiviewTile: Identifiable {
     let id = UUID()
-    fileprivate(set) var channel: LiveTVChannel
+    fileprivate(set) var channel: IPTVChannel
     /// The programme airing now (from the cache).
     fileprivate(set) var programme: LiveTVProgramme?
     /// The first frame is up.
@@ -61,7 +61,7 @@ final class LiveTVMultiviewTile: Identifiable {
     @ObservationIgnored fileprivate var loadTask: Task<Void, Never>?
     @ObservationIgnored fileprivate var watchers: Set<AnyCancellable> = []
 
-    fileprivate init(channel: LiveTVChannel, engine: AetherEngine) {
+    fileprivate init(channel: IPTVChannel, engine: AetherEngine) {
         self.channel = channel
         self.engine = engine
     }
@@ -112,7 +112,7 @@ final class LiveTVMultiviewModel {
     /// Connections each account allows (`user_info.max_connections`).
     private(set) var maxConnections: [String: Int] = [:]
 
-    @ObservationIgnored private let settings: LiveTVSettings
+    @ObservationIgnored private let settings: IPTVSettings
     @ObservationIgnored private var modeTask: Task<Void, Never>?
     @ObservationIgnored private var suspended = false
     private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Multiview")
@@ -121,7 +121,7 @@ final class LiveTVMultiviewModel {
     @ObservationIgnored private var backgroundSuspended = false
     @ObservationIgnored private var lifecycle: Set<AnyCancellable> = []
 
-    init(settings: LiveTVSettings = .shared) {
+    init(settings: IPTVSettings = .shared) {
         self.settings = settings
         // The app keeps running in the background (the audio background
         // mode), so the pictures would keep every provider connection open
@@ -153,21 +153,21 @@ final class LiveTVMultiviewModel {
 
     func inUse(accountID: String) -> Int { tiles.filter { $0.channel.accountID == accountID }.count }
 
-    func isShown(_ channel: LiveTVChannel) -> Bool {
+    func isShown(_ channel: IPTVChannel) -> Bool {
         tiles.contains { $0.channel.accountID == channel.accountID && $0.channel.streamID == channel.streamID }
     }
 
     /// Reads each account's connection limit once (local cache).
     func loadLimits() async {
         for account in LiveTVAccountStore.shared.accounts where maxConnections[account.id] == nil {
-            if let max = (try? await LiveTVStore.shared.status(for: account.id))?.maxConnections {
+            if let max = (try? await IPTVStore.shared.status(for: account.id))?.maxConnections {
                 maxConnections[account.id] = max
             }
         }
     }
 
     /// Why `channel` can't go in (replacing `tile`, if given), or nil.
-    func refusal(for channel: LiveTVChannel, replacing tile: LiveTVMultiviewTile? = nil) -> Refusal? {
+    func refusal(for channel: IPTVChannel, replacing tile: LiveTVMultiviewTile? = nil) -> Refusal? {
         if isShown(channel) { return .alreadyShown }
         if tile == nil, isFull { return .full }
         let sameAccount = tile?.channel.accountID == channel.accountID
@@ -186,7 +186,7 @@ final class LiveTVMultiviewModel {
 
     /// Adds a picture for `channel` (selected when it is the first).
     @discardableResult
-    func add(_ channel: LiveTVChannel) -> LiveTVMultiviewTile? {
+    func add(_ channel: IPTVChannel) -> LiveTVMultiviewTile? {
         guard refusal(for: channel) == nil, let engine = try? AetherEngine() else { return nil }
         LiveTVGuidePreview.stopActive()
         let tile = LiveTVMultiviewTile(channel: channel, engine: engine)
@@ -203,7 +203,7 @@ final class LiveTVMultiviewModel {
     }
 
     /// Puts `channel` in `tile`'s place (Change channel).
-    func replace(_ tile: LiveTVMultiviewTile, with channel: LiveTVChannel) {
+    func replace(_ tile: LiveTVMultiviewTile, with channel: IPTVChannel) {
         guard refusal(for: channel, replacing: tile) == nil else { return }
         close(tile)
         tile.channel = channel
@@ -321,7 +321,7 @@ final class LiveTVMultiviewModel {
     /// Replaces the pictures with `set`'s channels, in its places, with its
     /// layout, sizes and sound. Returns how many couldn't be opened.
     @discardableResult
-    func open(_ set: LiveTVMultiviewSet, channels: [LiveTVChannel]) -> Int {
+    func open(_ set: LiveTVMultiviewSet, channels: [IPTVChannel]) -> Int {
         tiles.forEach { remove($0) }
         var missed = 0
         var opened: [Int: UUID] = [:]
@@ -556,7 +556,7 @@ final class LiveTVMultiviewModel {
     private func refreshProgramme(_ tile: LiveTVMultiviewTile) async {
         let channel = tile.channel
         let now = Date()
-        let list = (try? await LiveTVStore.shared.programmes(
+        let list = (try? await IPTVStore.shared.programmes(
             accountID: channel.accountID, channelKeys: [channel.guideKey],
             from: now.addingTimeInterval(-6 * 3600), to: now.addingTimeInterval(3600)
         ))?[channel.guideKey] ?? []

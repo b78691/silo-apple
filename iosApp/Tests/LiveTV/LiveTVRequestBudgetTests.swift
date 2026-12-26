@@ -144,7 +144,7 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         world.serveProvider()
         world.server.set("player_api",
                          .init(status: 429, headers: ["Retry-After": "17"]),
-                         .init(body: LiveTVFixtures.accountInfo(now: world.now)))
+                         .init(body: IPTVFixtures.accountInfo(now: world.now)))
         let outcome = await world.sync.syncIfNeeded(accountID: account.id)
         XCTAssertEqual(outcome, .synced(channels: true, guide: true))
         XCTAssertEqual(world.sleeps, [17])
@@ -163,8 +163,8 @@ final class LiveTVRequestBudgetTests: XCTestCase {
     func testGzipGuideIsImported() async throws {
         let account = try world.addAccount()
         world.serveProvider(channels: 5)
-        let xml = Data(LiveTVFixtures.xmltv(channels: 5, from: world.now.addingTimeInterval(-3600), hours: 24).utf8)
-        world.server.set("xmltv.php", .init(body: LiveTVFixtures.gzip(xml)))
+        let xml = Data(IPTVFixtures.xmltv(channels: 5, from: world.now.addingTimeInterval(-3600), hours: 24).utf8)
+        world.server.set("xmltv.php", .init(body: IPTVFixtures.gzip(xml)))
         await world.sync.syncIfNeeded(accountID: account.id)
         let count = try await world.store.programmeCount(accountID: account.id)
         XCTAssertEqual(count, 5 * 48)
@@ -184,7 +184,7 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         {"epg_listings":[{"title":"\(title)","start_timestamp":"\(start)","stop_timestamp":"\(start + 3600)"}]}
         """.utf8)))
         // A channel with no XMLTV id and so no guide.
-        let bare = LiveTVChannel(accountID: account.id, streamID: 777, number: 999, name: "Bare", iconURL: nil,
+        let bare = IPTVChannel(accountID: account.id, streamID: 777, number: 999, name: "Bare", iconURL: nil,
                                  epgChannelID: nil, categoryID: "1", hasArchive: false, archiveDays: 0, isAdult: false)
         // A covered channel never triggers a request.
         let covered = try await world.store.channels(accountID: account.id, categoryID: "1")[0]
@@ -254,7 +254,7 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         for (channel, offset) in [("wanted.uk", 0.0), ("other.uk", 0), ("nobody.uk", 0), ("wanted.uk", 30 * 86_400)] {
             let start = from.addingTimeInterval(offset)
             let stop = start.addingTimeInterval(3600)
-            xml += #"<programme start="\#(LiveTVFixtures.xmltvStamp(start))" stop="\#(LiveTVFixtures.xmltvStamp(stop))" "#
+            xml += #"<programme start="\#(IPTVFixtures.xmltvStamp(start))" stop="\#(IPTVFixtures.xmltvStamp(stop))" "#
                 + #"channel="\#(channel)"><title>Show</title><desc>About it</desc></programme>"#
         }
         xml += "</tv>"
@@ -290,7 +290,7 @@ final class LiveTVRequestBudgetTests: XCTestCase {
         {"epg_listings":[{"title":"\(title)","start_timestamp":"\(start)","stop_timestamp":"\(start + 3600)"}]}
         """.utf8)
         world.server.set("get_short_epg", .init(body: body, delay: 5))
-        let bare = LiveTVChannel(accountID: account.id, streamID: 777, number: 999, name: "Bare", iconURL: nil,
+        let bare = IPTVChannel(accountID: account.id, streamID: 777, number: 999, name: "Bare", iconURL: nil,
                                  epgChannelID: nil, categoryID: "1", hasArchive: false, archiveDays: 0, isAdult: false)
 
         async let inFlight = fallback.channelFocused(bare)

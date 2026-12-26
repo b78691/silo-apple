@@ -150,8 +150,8 @@ final class XMLTVParserTests: XCTestCase {
     }
 
     func testGzipStreamsInChunks() throws {
-        let xml = Data(LiveTVFixtures.xmltv(channels: 20, from: Date(timeIntervalSince1970: 1_796_716_800), hours: 24).utf8)
-        let gz = LiveTVFixtures.gzip(xml)
+        let xml = Data(IPTVFixtures.xmltv(channels: 20, from: Date(timeIntervalSince1970: 1_796_716_800), hours: 24).utf8)
+        let gz = IPTVFixtures.gzip(xml)
         XCTAssertTrue(GzipDecoder.isGzip(gz))
         let decoder = try GzipDecoder()
         var out = Data()

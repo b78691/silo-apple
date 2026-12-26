@@ -6,8 +6,8 @@ import XCTest
 final class LivePlayerRulesTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_796_716_800)
 
-    private func channel(archiveDays: Int) -> LiveTVChannel {
-        LiveTVChannel(accountID: "a", streamID: 1, number: 101, name: "BBC One HD", iconURL: nil, epgChannelID: "x",
+    private func channel(archiveDays: Int) -> IPTVChannel {
+        IPTVChannel(accountID: "a", streamID: 1, number: 101, name: "BBC One HD", iconURL: nil, epgChannelID: "x",
                       categoryID: "1", hasArchive: archiveDays > 0, archiveDays: archiveDays, isAdult: false)
     }
 

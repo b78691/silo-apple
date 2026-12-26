@@ -64,9 +64,9 @@ actor LiveTVClientRegistry {
 actor LiveTVSyncService {
     static let shared = LiveTVSyncService()
 
-    private let store: LiveTVStore
+    private let store: IPTVStore
     private let accounts: LiveTVAccountStore
-    private let settings: LiveTVSettings
+    private let settings: IPTVSettings
     private let clients: LiveTVClientRegistry
     private let now: @Sendable () -> Date
     private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Sync")
@@ -76,9 +76,9 @@ actor LiveTVSyncService {
     private var startWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(
-        store: LiveTVStore = LiveTVStore.shared,
+        store: IPTVStore = IPTVStore.shared,
         accounts: LiveTVAccountStore = .shared,
-        settings: LiveTVSettings = .shared,
+        settings: IPTVSettings = .shared,
         clients: LiveTVClientRegistry = .shared,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
@@ -416,7 +416,7 @@ final class LiveTVDownloadProgress: @unchecked Sendable {
     }
 }
 
-extension LiveTVStore {
-    static let shared = LiveTVStore()
+extension IPTVStore {
+    static let shared = IPTVStore()
 }
 #endif

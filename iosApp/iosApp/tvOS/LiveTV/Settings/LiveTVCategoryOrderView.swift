@@ -121,7 +121,7 @@ struct LiveTVCategoryOrderView: View {
     }
 
     private func load() async {
-        let provider = (try? await LiveTVStore.shared.categories(accountID: accountID)) ?? []
+        let provider = (try? await IPTVStore.shared.categories(accountID: accountID)) ?? []
         categories = LiveTVAccountStore.applyOrder(LiveTVAccountStore.shared.categoryOrder(accountID),
                                                    to: provider, id: \.id)
         if focus == nil { focus = categories.first?.id }

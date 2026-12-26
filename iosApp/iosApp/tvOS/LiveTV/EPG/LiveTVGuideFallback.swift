@@ -10,18 +10,18 @@ import Foundation
 actor LiveTVGuideFallback {
     static let shared = LiveTVGuideFallback()
 
-    private let store: LiveTVStore
+    private let store: IPTVStore
     private let accounts: LiveTVAccountStore
-    private let settings: LiveTVSettings
+    private let settings: IPTVSettings
     private let clients: LiveTVClientRegistry
     private let debounce: TimeInterval
     private let now: @Sendable () -> Date
     private var pending: Task<Bool, Never>?
 
     init(
-        store: LiveTVStore = .shared,
+        store: IPTVStore = .shared,
         accounts: LiveTVAccountStore = .shared,
-        settings: LiveTVSettings = .shared,
+        settings: IPTVSettings = .shared,
         clients: LiveTVClientRegistry = .shared,
         debounce: TimeInterval = 0.5,
         now: @escaping @Sendable () -> Date = { Date() }
@@ -36,7 +36,7 @@ actor LiveTVGuideFallback {
 
     /// Focus rested on `channel`. Returns true when new listings were stored.
     @discardableResult
-    func channelFocused(_ channel: LiveTVChannel) async -> Bool {
+    func channelFocused(_ channel: IPTVChannel) async -> Bool {
         pending?.cancel()
         let task = Task<Bool, Never> { [debounce] in
             try? await Task.sleep(nanoseconds: UInt64(debounce * 1_000_000_000))
@@ -52,7 +52,7 @@ actor LiveTVGuideFallback {
         pending = nil
     }
 
-    private func fetchIfMissing(_ channel: LiveTVChannel) async -> Bool {
+    private func fetchIfMissing(_ channel: IPTVChannel) async -> Bool {
         let at = now()
         let policy = LiveTVRefreshPolicy(settings: settings)
         do {

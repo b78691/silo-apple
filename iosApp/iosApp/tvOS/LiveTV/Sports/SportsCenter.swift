@@ -66,7 +66,7 @@ final class SportsCenter {
     private(set) var teamsByID: [String: SportsTeam] = [:]
     @ObservationIgnored private var teamsByName: [String: SportsTeam] = [:]
 
-    @ObservationIgnored private let settings: LiveTVSettings
+    @ObservationIgnored private let settings: IPTVSettings
     @ObservationIgnored private let client: SportsScoreboardClient
     @ObservationIgnored private let cache: SportsFixtureCache
     @ObservationIgnored private let clock: () -> Date
@@ -82,7 +82,7 @@ final class SportsCenter {
     @ObservationIgnored private var channelIndex: [String: [String]] = [:]
     private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Sports")
 
-    init(settings: LiveTVSettings = .shared, client: SportsScoreboardClient = SportsScoreboardClient(),
+    init(settings: IPTVSettings = .shared, client: SportsScoreboardClient = SportsScoreboardClient(),
          cache: SportsFixtureCache = .shared, clock: @escaping () -> Date = { Date() }) {
         self.settings = settings
         self.client = client
@@ -392,7 +392,7 @@ final class SportsCenter {
 
     /// One account's broadcasts, a day of listings at a time.
     private static func match(fixtures: [SportsFixture], accountID: String,
-                              settings: LiveTVSettings) async -> [String: [SportsBroadcast]] {
+                              settings: IPTVSettings) async -> [String: [SportsBroadcast]] {
         let source = LiveTVStoreGuideSource(accountID: accountID)
         let visible = await source.visibleChannelsWithGroups()
         let candidates = visible.filter { looksLikeSports(name: $0.channel.name, group: $0.group) }
@@ -412,7 +412,7 @@ final class SportsCenter {
             guard let first = dayFixtures.map(\.kickoff).min(), let last = dayFixtures.map(\.kickoff).max() else { continue }
             let from = first.addingTimeInterval(-SportsMatcher.earliestStart)
             let to = last.addingTimeInterval(3 * 3600)
-            let listings = (try? await LiveTVStore.shared.programmes(accountID: accountID, channelKeys: keys,
+            let listings = (try? await IPTVStore.shared.programmes(accountID: accountID, channelKeys: keys,
                                                                        from: from, to: to)) ?? [:]
             let found = await Task.detached(priority: .utility) {
                 SportsMatcher.broadcasts(fixtures: dayFixtures, channels: channels, listings: listings) {
@@ -522,7 +522,7 @@ final class SportsCenter {
 
     /// Every channel showing the fixture, best first (the league's chosen
     /// channel leading): Up/Down in the player moves between them.
-    func lineup(for fixture: SportsFixture) -> [LiveTVChannel] {
+    func lineup(for fixture: SportsFixture) -> [IPTVChannel] {
         var list = countries(for: fixture).flatMap { $0.1.map(\.primary.channel) }
         if let best = bestGroup(for: fixture)?.primary.channel,
            let index = list.firstIndex(where: { $0.accountID == best.accountID && $0.streamID == best.streamID }) {
@@ -560,14 +560,14 @@ final class SportsCenter {
     }
 
     /// The game on `channel` now, if it is showing one that is live.
-    func liveFixture(on channel: LiveTVChannel) -> SportsFixture? {
+    func liveFixture(on channel: IPTVChannel) -> SportsFixture? {
         let ids = channelIndex["\(channel.accountID)#\(channel.streamID)"] ?? []
         return ids.compactMap(fixture(id:)).first { $0.isLive }
     }
 
     /// Live games with a channel, and the next ones to start today, for the
     /// player's Live games (the playing channel's own game left out).
-    func gamesToSwitchTo(from channel: LiveTVChannel?) -> [SportsFixture] {
+    func gamesToSwitchTo(from channel: IPTVChannel?) -> [SportsFixture] {
         let now = clock()
         let playing = channel.flatMap(liveFixture(on:))?.id
         return fixtures.filter { fixture in

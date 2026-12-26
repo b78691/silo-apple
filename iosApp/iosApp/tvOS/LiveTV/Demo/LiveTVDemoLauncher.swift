@@ -91,7 +91,7 @@ struct LiveTVDemoShell: View {
 
     private var guide: some View {
         ZStack(alignment: .top) {
-            LiveTVGuideView(model: model)
+            IPTVGuideView(model: model)
                 .opacity(ready ? 1 : 0)
             TVTopMenuBar(
                 roots: [.home, .libraryType(.movies), .libraryType(.series), .liveTV, .recommendations, .calendar],

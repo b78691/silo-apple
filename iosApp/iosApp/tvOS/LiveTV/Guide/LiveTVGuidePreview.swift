@@ -26,7 +26,7 @@ import os
 final class LiveTVGuidePreview {
     /// The stream whose picture is on screen (its first frame has arrived).
     private(set) var playingStreamID: Int? {
-        didSet { LiveTVOnAir.shared.previewPlaying = playingStreamID != nil }
+        didSet { IPTVOnAir.shared.previewPlaying = playingStreamID != nil }
     }
 
     /// How long focus rests on a channel before its picture starts.
@@ -56,7 +56,7 @@ final class LiveTVGuidePreview {
     /// A stream was opened since the last stop (moving over channels before
     /// any picture started has nothing to stop).
     @ObservationIgnored private var streaming = false
-    @ObservationIgnored private var target: LiveTVChannel?
+    @ObservationIgnored private var target: IPTVChannel?
     @ObservationIgnored private var startTask: Task<Void, Never>?
     /// Closes the stream left behind once the guide has stopped moving, and
     /// when it was left (see `closeOnceSettled`).
@@ -68,17 +68,17 @@ final class LiveTVGuidePreview {
     static let maxSettle: TimeInterval = 1.5
     @ObservationIgnored private var lease: LiveTVConnectionBudget.Lease?
     @ObservationIgnored private var phaseWatch: AnyCancellable?
-    @ObservationIgnored private let settings: LiveTVSettings
+    @ObservationIgnored private let settings: IPTVSettings
     private static let logger = Logger(subsystem: "org.siloserver.silo", category: "LiveTV.Preview")
 
-    init(settings: LiveTVSettings = .shared) {
+    init(settings: IPTVSettings = .shared) {
         self.settings = settings
     }
 
     /// The guide now rests on `channel` (nil: nothing to preview). The old
     /// picture fades at once and its stream closes when the guide is still;
     /// the new one starts after `restDelay`.
-    func show(_ channel: LiveTVChannel?) {
+    func show(_ channel: IPTVChannel?) {
         // Nothing to preview: the guide is covered or hidden.
         guard let channel else { return stop(releasingEngine: true) }
         guard channel.accountID != target?.accountID || channel.streamID != target?.streamID else { return }
@@ -150,7 +150,7 @@ final class LiveTVGuidePreview {
         releaseLease(streamed: streamed)
     }
 
-    private func start(_ channel: LiveTVChannel) async {
+    private func start(_ channel: IPTVChannel) async {
         guard let url = LiveTVLiveStream.url(for: channel, settings: settings) else { return }
         let maxConnections = await LiveTVAccountFacts.status(for: channel.accountID)?.maxConnections
         guard isTarget(channel), !Task.isCancelled else { return }
@@ -222,7 +222,7 @@ final class LiveTVGuidePreview {
     /// minute, or sooner when the provider says they have gone: it is asked
     /// only here, only while focus stays on the channel, and a few times at
     /// most. Until then the tile keeps its artwork. False: focus moved on.
-    private func waitForRoom(_ channel: LiveTVChannel, maxConnections: Int?) async -> Bool {
+    private func waitForRoom(_ channel: IPTVChannel, maxConnections: Int?) async -> Bool {
         let budget = LiveTVConnectionBudget.shared, account = channel.accountID
         var asked = 0
         while await !budget.previewFits(accountID: account, maxConnections: maxConnections) {
@@ -266,7 +266,7 @@ final class LiveTVGuidePreview {
         stop()
     }
 
-    private func isTarget(_ channel: LiveTVChannel) -> Bool {
+    private func isTarget(_ channel: IPTVChannel) -> Bool {
         target?.accountID == channel.accountID && target?.streamID == channel.streamID
     }
 
@@ -290,7 +290,7 @@ final class LiveTVGuidePreview {
     /// playing, the player takes that stream over: no second start, and one
     /// connection fewer. Called on the press, before the guide is covered
     /// (which closes the preview).
-    static func handOver(_ channel: LiveTVChannel) {
+    static func handOver(_ channel: IPTVChannel) {
         guard let stream = active?.detach(channel) else { return }
         LiveTVPlaybackLog.shared.log("preview", "handed to the player: #\(channel.number) \(channel.name)")
         LiveTVOpenStream.handOver(stream)
@@ -298,7 +298,7 @@ final class LiveTVGuidePreview {
 
     /// Lets go of `channel`'s stream without closing it, if it is playing
     /// and the player can go on with it.
-    private func detach(_ channel: LiveTVChannel) -> LiveTVOpenStream? {
+    private func detach(_ channel: IPTVChannel) -> LiveTVOpenStream? {
         guard isTarget(channel), playingStreamID == channel.streamID, streaming, currentLoad == nil,
               let engine, let lease, LiveTVOpenStream.canTakeOver(engine, settings: settings)
         else { return nil }

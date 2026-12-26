@@ -10,8 +10,8 @@ import SwiftUI
 /// until a game in it finishes); moving through the rows asks for nothing.
 struct SportsTableScreen: View {
     var initialLeague: SportsLeague
-    var onWatch: (LiveTVChannel, [LiveTVChannel]) -> Void
-    var onMultiview: ([LiveTVChannel]) -> Void
+    var onWatch: (IPTVChannel, [IPTVChannel]) -> Void
+    var onMultiview: ([IPTVChannel]) -> Void
     var onClose: () -> Void
 
     private let center = SportsCenter.shared
@@ -20,8 +20,8 @@ struct SportsTableScreen: View {
     @State private var league: SportsLeague = .premierLeague
     @State private var focusedRow: SportsTable.Row?
     @State private var teamPage: SportsFavourite?
-    @State private var pendingWatch: (channel: LiveTVChannel, lineup: [LiveTVChannel])?
-    @State private var pendingMultiview: [LiveTVChannel]?
+    @State private var pendingWatch: (channel: IPTVChannel, lineup: [IPTVChannel])?
+    @State private var pendingMultiview: [IPTVChannel]?
     @State private var didAppear = false
     @FocusState private var pillFocus: SportsLeague?
 

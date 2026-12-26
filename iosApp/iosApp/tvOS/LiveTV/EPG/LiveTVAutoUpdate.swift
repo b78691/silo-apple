@@ -20,8 +20,8 @@ final class LiveTVAutoUpdate {
     /// far off, so a sync that can't run never turns into a loop.
     static let minimumWait: TimeInterval = 15 * 60
 
-    private let settings: LiveTVSettings
-    private let store: LiveTVStore
+    private let settings: IPTVSettings
+    private let store: IPTVStore
     private let accounts: @MainActor () -> [String]
     private let sync: (String) async -> Void
     private let now: () -> Date
@@ -35,8 +35,8 @@ final class LiveTVAutoUpdate {
     private(set) var nextCheck: Date?
 
     init(
-        settings: LiveTVSettings = .shared,
-        store: LiveTVStore = .shared,
+        settings: IPTVSettings = .shared,
+        store: IPTVStore = .shared,
         accounts: @escaping @MainActor () -> [String] = { LiveTVAccountStore.shared.accounts.map(\.id) },
         sync: @escaping (String) async -> Void = { _ = await LiveTVSyncService.shared.syncIfNeeded(accountID: $0) },
         now: @escaping () -> Date = { Date() },

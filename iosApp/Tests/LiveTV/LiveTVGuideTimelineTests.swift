@@ -8,11 +8,11 @@ final class LiveTVGuideTimelineTests: XCTestCase {
     private final class EmptySource: LiveTVGuideSource, @unchecked Sendable {
         let accountID = "a"
         func categories() async -> [LiveTVGuideCategory] { [] }
-        func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel] { [] }
-        func programmes(for channels: [LiveTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] { [:] }
-        func isFavourite(_ channel: LiveTVChannel) -> Bool { false }
-        func setFavourite(_ channel: LiveTVChannel, _ value: Bool) {}
-        func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?) { (nil, nil) }
+        func channels(in category: LiveTVGuideCategory) async -> [IPTVChannel] { [] }
+        func programmes(for channels: [IPTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] { [:] }
+        func isFavourite(_ channel: IPTVChannel) -> Bool { false }
+        func setFavourite(_ channel: IPTVChannel, _ value: Bool) {}
+        func lastFormat(of channel: IPTVChannel) -> (video: String?, audio: String?) { (nil, nil) }
     }
 
     private let now = Date(timeIntervalSince1970: 1_796_717_700)
@@ -21,12 +21,12 @@ final class LiveTVGuideTimelineTests: XCTestCase {
     /// 90 minutes before the guide's anchor, and one after it.
     private final class ListSource: LiveTVGuideSource, @unchecked Sendable {
         let accountID = "a"
-        let channels: [LiveTVChannel]
+        let channels: [IPTVChannel]
         let base: Date
         init(now: Date) {
             base = LiveTVGuideLayout.origin(for: now)
             channels = (1...3).map {
-                LiveTVChannel(accountID: "a", streamID: $0, number: $0, name: "Channel \($0)", iconURL: nil,
+                IPTVChannel(accountID: "a", streamID: $0, number: $0, name: "Channel \($0)", iconURL: nil,
                               epgChannelID: "ch\($0)", categoryID: "1", hasArchive: false, archiveDays: 0, isAdult: false)
             }
         }
@@ -36,8 +36,8 @@ final class LiveTVGuideTimelineTests: XCTestCase {
         func categories() async -> [LiveTVGuideCategory] {
             [LiveTVGuideCategory(kind: .all, name: "All", count: 3, isLocked: false)]
         }
-        func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel] { channels }
-        func programmes(for channels: [LiveTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] {
+        func channels(in category: LiveTVGuideCategory) async -> [IPTVChannel] { channels }
+        func programmes(for channels: [IPTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] {
             Dictionary(uniqueKeysWithValues: channels.map { channel in
                 (channel.guideKey, times().map {
                     LiveTVProgramme(channelKey: channel.guideKey, start: base.addingTimeInterval($0.0),
@@ -45,9 +45,9 @@ final class LiveTVGuideTimelineTests: XCTestCase {
                 })
             })
         }
-        func isFavourite(_ channel: LiveTVChannel) -> Bool { false }
-        func setFavourite(_ channel: LiveTVChannel, _ value: Bool) {}
-        func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?) { (nil, nil) }
+        func isFavourite(_ channel: IPTVChannel) -> Bool { false }
+        func setFavourite(_ channel: IPTVChannel, _ value: Bool) {}
+        func lastFormat(of channel: IPTVChannel) -> (video: String?, audio: String?) { (nil, nil) }
     }
 
     /// Up/Down flips the highlight of the two rows involved only, and moving
@@ -179,7 +179,7 @@ final class LiveTVGuideTimelineTests: XCTestCase {
         await model.load()
         let (a, b, c) = (source.channels[0], source.channels[1], source.channels[2])
         XCTAssertEqual(model.shownHero.channel, a)
-        func onNow(_ channel: LiveTVChannel) -> LiveTVGuideFocus {
+        func onNow(_ channel: IPTVChannel) -> LiveTVGuideFocus {
             .cell(LiveTVGuideCellID(streamID: channel.streamID, start: source.base.addingTimeInterval(-90 * 60)))
         }
         model.focusMoved(to: onNow(b))
@@ -284,16 +284,16 @@ final class LiveTVGuideTimelineTests: XCTestCase {
     func testTheGuideKeepsTwoDaysOfThePastByDefault() {
         let name = "org.silo.livetv.test.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: name) }
-        XCTAssertEqual(LiveTVSettings(defaults: UserDefaults(suiteName: name)!).epgPastDays, 2)
+        XCTAssertEqual(IPTVSettings(defaults: UserDefaults(suiteName: name)!).epgPastDays, 2)
     }
 
     @MainActor
     func testTheCatchUpClockShowsOnlyForReplayableChannels() {
         let name = "org.silo.livetv.test.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: name) }
-        let settings = LiveTVSettings(defaults: UserDefaults(suiteName: name)!)
-        func channel(archive: Bool, days: Int) -> LiveTVChannel {
-            LiveTVChannel(accountID: "a", streamID: 1, number: 1, name: "One", iconURL: nil, epgChannelID: "x",
+        let settings = IPTVSettings(defaults: UserDefaults(suiteName: name)!)
+        func channel(archive: Bool, days: Int) -> IPTVChannel {
+            IPTVChannel(accountID: "a", streamID: 1, number: 1, name: "One", iconURL: nil, epgChannelID: "x",
                           categoryID: "1", hasArchive: archive, archiveDays: days, isAdult: false)
         }
         XCTAssertTrue(LiveTVEPGGrid.showsCatchUp(channel(archive: true, days: 3), settings: settings))
@@ -322,7 +322,7 @@ final class LiveTVGuideTimelineTests: XCTestCase {
 
         // A channel from another group (or account) leaves the guide alone.
         let request = model.focusRequest
-        let elsewhere = LiveTVChannel(accountID: "a", streamID: 99, number: 99, name: "Elsewhere", iconURL: nil,
+        let elsewhere = IPTVChannel(accountID: "a", streamID: 99, number: 99, name: "Elsewhere", iconURL: nil,
                                       epgChannelID: "x99", categoryID: "2", hasArchive: false, archiveDays: 0,
                                       isAdult: false)
         await model.returnFocus(to: elsewhere)

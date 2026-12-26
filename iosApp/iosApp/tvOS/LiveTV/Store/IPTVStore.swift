@@ -12,7 +12,7 @@ struct LiveTVCategory: Equatable, Hashable, Sendable, Identifiable {
     var channelCount: Int
 }
 
-struct LiveTVChannel: Equatable, Hashable, Sendable, Identifiable {
+struct IPTVChannel: Equatable, Hashable, Sendable, Identifiable {
     var accountID: String
     var streamID: Int
     var number: Int
@@ -213,7 +213,7 @@ struct LiveTVAccountStatus: Equatable, Sendable {
 /// writes under its own generation; finishing it only moves the account's
 /// active-generation pointer, and the old rows are then deleted in batches.
 /// Nothing rewrites or scans the whole listings table.
-actor LiveTVStore {
+actor IPTVStore {
     static let schemaVersion = 4
 
     private let path: String
@@ -234,7 +234,7 @@ actor LiveTVStore {
     }
 
     /// Does no I/O: the file is opened by the first call that needs it.
-    init(path: String = LiveTVStore.defaultPath()) {
+    init(path: String = IPTVStore.defaultPath()) {
         self.path = path
     }
 
@@ -482,7 +482,7 @@ actor LiveTVStore {
                         """, [
                             .text(accountID), .integer(s.streamID), .integer(s.number), .text(s.name),
                             .optionalText(s.iconURL), .optionalText(s.epgChannelID),
-                            .text(LiveTVChannel.guideKey(epgChannelID: s.epgChannelID, streamID: s.streamID)),
+                            .text(IPTVChannel.guideKey(epgChannelID: s.epgChannelID, streamID: s.streamID)),
                             .optionalText(s.categoryID), .bool(s.hasArchive), .integer(s.archiveDays),
                             .bool(s.isAdult), .integer(index), .int(gen),
                         ])
@@ -522,8 +522,8 @@ actor LiveTVStore {
     private static let channelColumns =
         "stream_id, num, name, icon, epg_id, category_id, tv_archive, archive_days, is_adult"
 
-    private func channel(_ row: LiveTVSQLRow, accountID: String) -> LiveTVChannel {
-        LiveTVChannel(
+    private func channel(_ row: LiveTVSQLRow, accountID: String) -> IPTVChannel {
+        IPTVChannel(
             accountID: accountID, streamID: row.int(0), number: row.int(1), name: row.text(2),
             iconURL: row.optionalText(3), epgChannelID: row.optionalText(4), categoryID: row.optionalText(5),
             hasArchive: row.bool(6), archiveDays: row.int(7), isAdult: row.bool(8)
@@ -531,7 +531,7 @@ actor LiveTVStore {
     }
 
     /// One category's channels in the provider's order.
-    func channels(accountID: String, categoryID: String) throws -> [LiveTVChannel] {
+    func channels(accountID: String, categoryID: String) throws -> [IPTVChannel] {
         try guarded {
             try db.query("""
             SELECT \(Self.channelColumns) FROM channels
@@ -541,7 +541,7 @@ actor LiveTVStore {
     }
 
     /// Every channel of the account in the provider's order ("All Channels").
-    func allChannels(accountID: String) throws -> [LiveTVChannel] {
+    func allChannels(accountID: String) throws -> [IPTVChannel] {
         try guarded {
             try db.query("""
             SELECT \(Self.channelColumns) FROM channels WHERE account_id = ? ORDER BY position
@@ -550,9 +550,9 @@ actor LiveTVStore {
     }
 
     /// The given channels, in the order of `streamIDs` (favourites).
-    func channels(accountID: String, streamIDs: [Int]) throws -> [LiveTVChannel] {
+    func channels(accountID: String, streamIDs: [Int]) throws -> [IPTVChannel] {
         guard !streamIDs.isEmpty else { return [] }
-        var found: [Int: LiveTVChannel] = [:]
+        var found: [Int: IPTVChannel] = [:]
         for chunk in stride(from: 0, to: streamIDs.count, by: 500).map({ Array(streamIDs[$0..<min($0 + 500, streamIDs.count)]) }) {
             let marks = Array(repeating: "?", count: chunk.count).joined(separator: ",")
             var values: [LiveTVSQLValue] = [.text(accountID)]
@@ -718,7 +718,7 @@ actor LiveTVStore {
     /// Reads the account's listings once; Search calls it after a pause in
     /// typing, not on every key.
     func searchProgrammes(accountID: String, title: String, from: Date, now: Date, limit: Int)
-        throws -> [(LiveTVChannel, LiveTVProgramme)] {
+        throws -> [(IPTVChannel, LiveTVProgramme)] {
         let gen = try activeGeneration(accountID)
         let escaped = title.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "%", with: "\\%")

@@ -8,12 +8,12 @@ import SwiftUI
 /// It describes `model.shownHero`, which waits for focus to settle while
 /// presses come fast; the action buttons always act on the programme with
 /// focus now.
-struct LiveTVGuideHero: View {
+struct IPTVGuideHero: View {
     @Bindable var model: LiveTVGuideModel
     var focus: FocusState<LiveTVGuideFocus?>.Binding
     /// The live picture for the tile (nil: artwork only).
     var livePreview: LiveTVGuidePreview? = nil
-    var onWatch: (LiveTVChannel, LiveTVProgramme?, Bool) -> Void
+    var onWatch: (IPTVChannel, LiveTVProgramme?, Bool) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
@@ -91,13 +91,13 @@ struct LiveTVGuideHero: View {
                 .padding(.top, 16)
 
             Spacer(minLength: 0)
-            // The action row is drawn by LiveTVGuideView as a full-width layer.
+            // The action row is drawn by IPTVGuideView as a full-width layer.
             Color.clear.frame(height: 64)
         }
     }
 
     @ViewBuilder
-    private func meta(programme: LiveTVProgramme?, channel: LiveTVChannel?) -> some View {
+    private func meta(programme: LiveTVProgramme?, channel: IPTVChannel?) -> some View {
         HStack(spacing: 16) {
             if let programme {
                 Text(verbatim: "\(LiveTVGuideFormat.range(programme.start, programme.stop)) · \(LiveTVGuideFormat.duration(programme.duration))")
@@ -133,7 +133,7 @@ struct LiveTVGuideHero: View {
     }
 
     @ViewBuilder
-    func actions(channel: LiveTVChannel?, programme: LiveTVProgramme?, onMore: @escaping () -> Void) -> some View {
+    func actions(channel: IPTVChannel?, programme: LiveTVProgramme?, onMore: @escaping () -> Void) -> some View {
         let status = programme.map { model.status(of: $0) } ?? .live
         let catchUp = channel.map {
             LiveTVPlaybackRequest.catchUpAvailable(channel: $0, programme: programme, now: model.now)
@@ -202,7 +202,7 @@ struct LiveTVGuideHero: View {
     }
 
     /// The action row on its own, for the guide to place as a full-width
-    /// focus section (see `LiveTVGuideView.heroActions`).
+    /// focus section (see `IPTVGuideView.heroActions`).
     func actionsRow(onMore: @escaping () -> Void) -> some View {
         actions(channel: model.heroChannel, programme: model.heroProgramme, onMore: onMore)
     }

@@ -13,9 +13,9 @@ import SwiftUI
 struct SportsHubView: View {
     var onClose: () -> Void
     /// Plays `channel`; Up/Down in the player moves through `lineup`.
-    var onWatch: (LiveTVChannel, [LiveTVChannel]) -> Void
+    var onWatch: (IPTVChannel, [IPTVChannel]) -> Void
     /// Opens Multiview with these channels.
-    var onMultiview: ([LiveTVChannel]) -> Void
+    var onMultiview: ([IPTVChannel]) -> Void
 
     private let center = SportsCenter.shared
     private let theme = LiveTVTheme.shared
@@ -28,8 +28,8 @@ struct SportsHubView: View {
     @State private var teamPage: SportsFavourite?
     /// Played once the match page has closed (presenting the player while
     /// another cover is still going away fails).
-    @State private var pendingWatch: (channel: LiveTVChannel, lineup: [LiveTVChannel])?
-    @State private var pendingMultiview: [LiveTVChannel]?
+    @State private var pendingWatch: (channel: IPTVChannel, lineup: [IPTVChannel])?
+    @State private var pendingMultiview: [IPTVChannel]?
     /// The game Select was held on: its card is open.
     @State private var gameCard: SportsFixture?
     @FocusState private var focus: Focus?
@@ -204,7 +204,7 @@ struct SportsHubView: View {
         return Array((others + next).prefix(2))
     }
 
-    private var watchAllChannels: [LiveTVChannel] {
+    private var watchAllChannels: [IPTVChannel] {
         Array(live.compactMap { center.bestGroup(for: $0)?.primary.channel }.prefix(LiveTVMultiviewModel.capacity))
     }
 

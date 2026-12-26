@@ -52,7 +52,7 @@ struct LiveTVAccountSwitcher: View {
         .task {
             focusSoon(.account(currentID))
             for account in accounts {
-                syncedAt[account.id] = (try? await LiveTVStore.shared.status(for: account.id))?.lastChannelSync
+                syncedAt[account.id] = (try? await IPTVStore.shared.status(for: account.id))?.lastChannelSync
             }
         }
     }

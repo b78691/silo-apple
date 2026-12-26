@@ -312,7 +312,7 @@ final class LiveMatchStatsController {
         didSet { settings.matchStatsLayout = layout }
     }
 
-    @ObservationIgnored private let settings: LiveTVSettings
+    @ObservationIgnored private let settings: IPTVSettings
     @ObservationIgnored private let apiKey: () -> String?
     @ObservationIgnored private let transport: LiveTVTransport
     @ObservationIgnored private let clock: () -> Date
@@ -329,7 +329,7 @@ final class LiveMatchStatsController {
     /// The game is over or a refusal stopped it: nothing more to ask.
     @ObservationIgnored private var done = false
 
-    init(settings: LiveTVSettings = .shared,
+    init(settings: IPTVSettings = .shared,
          apiKey: @escaping () -> String? = { LiveTVKeychain.shared.apiSportsKey },
          transport: LiveTVTransport = LiveTVURLSessionTransport.shared,
          clock: @escaping () -> Date = { Date() }) {
@@ -353,7 +353,7 @@ final class LiveMatchStatsController {
 
     /// The game on `channel`, if it is showing one stats can be had for.
     /// Makes no request.
-    func target(channel: LiveTVChannel, programme: LiveTVProgramme?) -> LiveMatchTarget? {
+    func target(channel: IPTVChannel, programme: LiveTVProgramme?) -> LiveMatchTarget? {
         if let fixture = center.liveFixture(on: channel) { return LiveMatchTarget.make(fixture: fixture) }
         // A listing that names two teams, outside the Sports hub's leagues:
         // only API-Sports can help, so only with a key.
@@ -361,11 +361,11 @@ final class LiveMatchStatsController {
         return LiveMatchTarget.make(programme: programme)
     }
 
-    func toggle(channel: LiveTVChannel, programme: LiveTVProgramme?) {
+    func toggle(channel: IPTVChannel, programme: LiveTVProgramme?) {
         if isOn { turnOff() } else { turnOn(channel: channel, programme: programme) }
     }
 
-    func turnOn(channel: LiveTVChannel, programme: LiveTVProgramme?) {
+    func turnOn(channel: IPTVChannel, programme: LiveTVProgramme?) {
         keyKnown = apiKey() != nil
         if !isOn { LiveTVActivity.shared.enter(.matchStats) }
         isOn = true
@@ -384,7 +384,7 @@ final class LiveMatchStatsController {
 
     /// The channel or its programme changed: another game starts afresh,
     /// the same one carries on.
-    func contextChanged(channel: LiveTVChannel, programme: LiveTVProgramme?) {
+    func contextChanged(channel: IPTVChannel, programme: LiveTVProgramme?) {
         guard isOn else { return }
         let next = target(channel: channel, programme: programme)
         if next?.key == target?.key {

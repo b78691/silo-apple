@@ -9,12 +9,12 @@ import Foundation
 /// picture is there on the press.
 @MainActor
 final class LiveTVOpenStream {
-    let channel: LiveTVChannel
+    let channel: IPTVChannel
     let engine: AetherEngine
     /// Its connection; nil once it was closed or taken by another stream.
     private(set) var lease: LiveTVConnectionBudget.Lease?
 
-    init(channel: LiveTVChannel, engine: AetherEngine, lease: LiveTVConnectionBudget.Lease) {
+    init(channel: IPTVChannel, engine: AetherEngine, lease: LiveTVConnectionBudget.Lease) {
         self.channel = channel
         self.engine = engine
         self.lease = lease
@@ -37,13 +37,13 @@ final class LiveTVOpenStream {
     }
 
     /// Playing now, with nothing about it that needs a fresh start.
-    func isReady(settings: LiveTVSettings = .shared) -> Bool {
+    func isReady(settings: IPTVSettings = .shared) -> Bool {
         lease != nil && Self.canTakeOver(engine, settings: settings)
     }
 
     // MARK: Which streams can be taken over
 
-    static func canTakeOver(_ engine: AetherEngine, settings: LiveTVSettings = .shared) -> Bool {
+    static func canTakeOver(_ engine: AetherEngine, settings: IPTVSettings = .shared) -> Bool {
         engine.playbackPhase == .playing
             && canTakeOver(source: engine.sourceVideoFormat, rate: engine.sourceVideoFrameRate,
                            matchesRate: settings.frameRateMatching == .auto,
@@ -97,7 +97,7 @@ final class LiveTVOpenStream {
     }
 
     /// The waiting stream, if it is `channel`'s and still playing.
-    static func claim(_ channel: LiveTVChannel) -> LiveTVOpenStream? {
+    static func claim(_ channel: IPTVChannel) -> LiveTVOpenStream? {
         guard let stream = waiting else { return nil }
         guard stream.channel.accountID == channel.accountID, stream.channel.streamID == channel.streamID,
               stream.isReady() else {
@@ -142,7 +142,7 @@ enum LiveTVAccountFacts {
     }
 
     private static func read(_ accountID: String) async -> LiveTVAccountStatus? {
-        let status = try? await LiveTVStore.shared.status(for: accountID)
+        let status = try? await IPTVStore.shared.status(for: accountID)
         // Without a limit it isn't worth keeping: the first sync brings one.
         if let status, status.maxConnections != nil { known[accountID] = status }
         return status

@@ -159,7 +159,7 @@ final class LiveConnectionsMonitor {
     /// for a whole guide download, and retries a failure for 40 seconds.
     private static func ask(_ account: LiveTVAccount) async -> Int? {
         let id = account.id
-        if limits[id] == nil { limits[id] = (try? await LiveTVStore.shared.status(for: id))?.maxConnections }
+        if limits[id] == nil { limits[id] = (try? await IPTVStore.shared.status(for: id))?.maxConnections }
         lastAsked[id] = Date()
         guard let credentials = LiveTVAccountStore.shared.credentials(for: account) else { return nil }
         let client = XtreamClient(accountID: id, credentials: credentials, retry: .none)

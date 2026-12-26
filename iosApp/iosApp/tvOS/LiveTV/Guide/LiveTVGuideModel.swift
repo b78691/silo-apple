@@ -25,7 +25,7 @@ struct LiveTVGuideRowScroll: Equatable {
 
 /// The channel and programme the hero describes on screen.
 struct LiveTVGuideHeroContent: Equatable {
-    var channel: LiveTVChannel?
+    var channel: IPTVChannel?
     var programme: LiveTVProgramme?
 }
 
@@ -46,7 +46,7 @@ final class LiveTVGuideModel {
 
     private(set) var categories: [LiveTVGuideCategory] = []
     private(set) var selectedCategoryID: String?
-    private(set) var channels: [LiveTVChannel] = []
+    private(set) var channels: [IPTVChannel] = []
     /// Bumped when another group's rows replace these (not on a reload), so
     /// the grid cross-fades to them.
     private(set) var listRevision = 0
@@ -70,7 +70,7 @@ final class LiveTVGuideModel {
     @ObservationIgnored private var requestedKeys: Set<String> = []
     /// Locked groups opened with the PIN this session.
     @ObservationIgnored private var unlockedCategoryIDs: Set<String> = []
-    @ObservationIgnored private var pendingRows: [LiveTVChannel] = []
+    @ObservationIgnored private var pendingRows: [IPTVChannel] = []
     /// Row keys in the order their listings loaded, oldest first, for the cap.
     @ObservationIgnored private var loadOrder: [String] = []
     /// Rows whose listings stay in memory; older ones reload when they scroll
@@ -118,7 +118,7 @@ final class LiveTVGuideModel {
     }
 
     /// The programme the hero describes, set as focus moves over cells.
-    private(set) var heroChannel: LiveTVChannel? {
+    private(set) var heroChannel: IPTVChannel? {
         didSet {
             guard oldValue?.streamID != heroChannel?.streamID else { return }
             if let old = oldValue { heroFlags[old.streamID]?.isOn = false }
@@ -229,7 +229,7 @@ final class LiveTVGuideModel {
         // "Open Live TV Here" (a category's hold card) wins over the last one shown.
         let preferred = preferredCategoryID ?? LiveTVAccountStore.shared.startCategory(source.accountID)
             ?? LiveTVAccountStore.shared.lastCategory(source.accountID)
-            ?? LiveTVSettings.shared.defaults.string(forKey: "livetv.lastCategory")
+            ?? IPTVSettings.shared.defaults.string(forKey: "livetv.lastCategory")
         let initial = categories.first { $0.id == preferred && !$0.isLocked }
             ?? categories.first { if case .provider = $0.kind { return !$0.isLocked && $0.count > 0 } else { return false } }
             ?? categories.first { $0.kind == .all }
@@ -306,7 +306,7 @@ final class LiveTVGuideModel {
     /// a stream listed twice (one of your groups, a provider listing it
     /// twice) gave two rows the same id, which a lazy stack can crash on
     /// while it scrolls quickly.
-    private func setChannels(_ list: [LiveTVChannel]) {
+    private func setChannels(_ list: [IPTVChannel]) {
         var seen = Set<Int>()
         let unique = list.filter { seen.insert($0.streamID).inserted }
         channels = unique
@@ -352,7 +352,7 @@ final class LiveTVGuideModel {
 
     /// A row scrolled into view: load its listings and the next few rows'
     /// (batched with neighbours, one query per batch).
-    func rowAppeared(_ channel: LiveTVChannel) {
+    func rowAppeared(_ channel: IPTVChannel) {
         var wanted = [channel]
         if let index = channelIndex[channel.streamID] {
             let end = min(index + 1 + Self.prefetchRows, channels.count)
@@ -373,7 +373,7 @@ final class LiveTVGuideModel {
         }
     }
 
-    private func loadRows(_ rows: [LiveTVChannel], alreadyRequested: Bool = false) async {
+    private func loadRows(_ rows: [IPTVChannel], alreadyRequested: Bool = false) async {
         let needed = alreadyRequested ? rows : rows.filter { !requestedKeys.contains($0.guideKey) }
         guard !needed.isEmpty else { return }
         needed.forEach { requestedKeys.insert($0.guideKey) }
@@ -395,15 +395,15 @@ final class LiveTVGuideModel {
     }
 
     /// The row's listings; a view reading them redraws when this row's change.
-    func programmes(for channel: LiveTVChannel) -> [LiveTVProgramme] {
+    func programmes(for channel: IPTVChannel) -> [LiveTVProgramme] {
         rowListing(channel.guideKey).programmes ?? []
     }
 
-    func isLoaded(_ channel: LiveTVChannel) -> Bool { rowListing(channel.guideKey).programmes != nil }
+    func isLoaded(_ channel: IPTVChannel) -> Bool { rowListing(channel.guideKey).programmes != nil }
 
     /// Whether `channel`'s row is the hero's (the row's channel cell lights
     /// up); a view reading it redraws only when this row's answer changes.
-    func isHeroRow(_ channel: LiveTVChannel) -> Bool {
+    func isHeroRow(_ channel: IPTVChannel) -> Bool {
         if let flag = heroFlags[channel.streamID] { return flag.isOn }
         let flag = LiveTVGuideRowFlag(isOn: heroChannel?.streamID == channel.streamID)
         heroFlags[channel.streamID] = flag
@@ -490,7 +490,7 @@ final class LiveTVGuideModel {
 
     /// The cell to land on in a row: the programme airing now, else the next
     /// one, else the first drawn; the row's placeholder when it has none.
-    func entryCell(on channel: LiveTVChannel) -> LiveTVGuideCellID {
+    func entryCell(on channel: IPTVChannel) -> LiveTVGuideCellID {
         let drawn = programmes(for: channel).filter { $0.stop > layout.origin }
         let target = drawn.first { $0.isAiring(at: now) } ?? drawn.first { $0.start >= now } ?? drawn.first
         return LiveTVGuideCellID(streamID: channel.streamID, start: target?.start ?? layout.origin)
@@ -500,7 +500,7 @@ final class LiveTVGuideModel {
     /// on now on the channel that was playing (the last one zapped to), with
     /// its row scrolled into view and the track back on now. A channel that
     /// isn't in the group on screen leaves the guide as it was.
-    func returnFocus(to channel: LiveTVChannel) async {
+    func returnFocus(to channel: IPTVChannel) async {
         guard channel.accountID == source.accountID, channelIndex[channel.streamID] != nil else { return }
         if dayOffset != 0 { await setDay(0, force: true) }
         guard let index = channelIndex[channel.streamID], channels.indices.contains(index) else { return }
@@ -525,7 +525,7 @@ final class LiveTVGuideModel {
         focusRequest = LiveTVGuideFocusRequest(target: target, id: (focusRequest?.id ?? 0) + 1)
     }
 
-    func liveProgramme(on channel: LiveTVChannel) -> LiveTVProgramme? {
+    func liveProgramme(on channel: IPTVChannel) -> LiveTVProgramme? {
         programmes(for: channel).first { $0.isAiring(at: now) }
     }
 
@@ -732,7 +732,7 @@ final class LiveTVGuideModel {
     /// Bumped on every favourite change so views reading it redraw.
     private(set) var favouriteRevision = 0
 
-    func isFavourite(_ channel: LiveTVChannel) -> Bool {
+    func isFavourite(_ channel: IPTVChannel) -> Bool {
         _ = favouriteRevision
         return source.isFavourite(channel)
     }
@@ -748,7 +748,7 @@ final class LiveTVGuideModel {
         await select(selectedCategory)
     }
 
-    private func filtered(_ list: [LiveTVChannel]) async -> [LiveTVChannel] {
+    private func filtered(_ list: [IPTVChannel]) async -> [IPTVChannel] {
         guard let genre = genreFilter else { return list }
         let keys = await source.keysAiring(genre: genre, at: clock())
         return list.filter { keys.contains($0.guideKey) }
@@ -794,7 +794,7 @@ final class LiveTVGuideModel {
 
     /// Fills `channel`'s past once focus has rested on its row for half a
     /// second (moving through rows asks nothing).
-    private func schedulePastFill(for channel: LiveTVChannel) {
+    private func schedulePastFill(for channel: IPTVChannel) {
         pastFillTask?.cancel()
         guard canFillPast(channel) else { return }
         pastFillTask = Task { [weak self] in
@@ -806,15 +806,15 @@ final class LiveTVGuideModel {
 
     /// A catch-up channel on Today whose guide doesn't reach the start of
     /// the track, not yet filled from its archive this session.
-    private func canFillPast(_ channel: LiveTVChannel) -> Bool {
-        guard dayOffset == 0, channel.hasArchive, channel.archiveDays > 0, LiveTVSettings.shared.catchUpEnabled,
+    private func canFillPast(_ channel: IPTVChannel) -> Bool {
+        guard dayOffset == 0, channel.hasArchive, channel.archiveDays > 0, IPTVSettings.shared.catchUpEnabled,
               !archiveFilled.contains(channel.guideKey)
         else { return false }
         let earliest = programmes(for: channel).first?.start ?? anchor
         return earliest > layout.origin.addingTimeInterval(3600)
     }
 
-    private func fillPastFromArchive(for channel: LiveTVChannel, then done: (() -> Void)? = nil) {
+    private func fillPastFromArchive(for channel: IPTVChannel, then done: (() -> Void)? = nil) {
         guard canFillPast(channel) else { return }
         archiveFilled.insert(channel.guideKey)
         let origin = layout.origin
@@ -834,7 +834,7 @@ final class LiveTVGuideModel {
 
     /// Focus on `programme` in `channel`'s row once the track has scrolled to
     /// it and redrawn with its cell.
-    private func focusAfterRedraw(on channel: LiveTVChannel, _ programme: LiveTVProgramme) {
+    private func focusAfterRedraw(on channel: IPTVChannel, _ programme: LiveTVProgramme) {
         scrollToShow(programme)
         let target = LiveTVGuideFocus.cell(LiveTVGuideCellID(streamID: channel.streamID, start: programme.start))
         Task { @MainActor [weak self] in
@@ -846,9 +846,9 @@ final class LiveTVGuideModel {
     /// "Fill in missing guide": resting on a row with no listings asks the
     /// provider for that one channel (debounced and cached by
     /// `LiveTVGuideFallback`), then redraws the row and keeps focus on it.
-    private func fillMissingListings(for channel: LiveTVChannel) {
+    private func fillMissingListings(for channel: IPTVChannel) {
         fillTask?.cancel()
-        guard LiveTVSettings.shared.fillMissingGuide, isLoaded(channel), programmes(for: channel).isEmpty else { return }
+        guard IPTVSettings.shared.fillMissingGuide, isLoaded(channel), programmes(for: channel).isEmpty else { return }
         fillTask = Task { [weak self] in
             guard let self, await self.source.fillListings(for: channel), !Task.isCancelled else { return }
             self.requestedKeys.remove(channel.guideKey)
@@ -869,28 +869,28 @@ final class LiveTVGuideModel {
 
     /// Hides a channel everywhere (Settings › Channels › Hidden channels
     /// brings it back).
-    func hide(_ channel: LiveTVChannel) async {
+    func hide(_ channel: IPTVChannel) async {
         LiveTVAccountStore.shared.setChannelHidden(channel.streamID, true, accountID: source.accountID)
         await reload()
     }
 
     /// Renames a channel; an empty name restores the provider's.
-    func rename(_ channel: LiveTVChannel, to name: String) async {
+    func rename(_ channel: IPTVChannel, to name: String) async {
         LiveTVAccountStore.shared.setChannelName(name, streamID: channel.streamID, accountID: source.accountID)
         await reload()
     }
 
-    func add(_ channel: LiveTVChannel, toGroup groupID: String) async {
+    func add(_ channel: IPTVChannel, toGroup groupID: String) async {
         LiveTVAccountStore.shared.setChannel(channel.streamID, inGroup: groupID, true, accountID: source.accountID)
         await reload()
     }
 
-    func addToNewGroup(_ channel: LiveTVChannel, named name: String) async {
+    func addToNewGroup(_ channel: IPTVChannel, named name: String) async {
         let group = LiveTVAccountStore.shared.addCustomGroup(named: name, accountID: source.accountID)
         await add(channel, toGroup: group.id)
     }
 
-    func toggleFavourite(_ channel: LiveTVChannel) {
+    func toggleFavourite(_ channel: IPTVChannel) {
         source.setFavourite(channel, !source.isFavourite(channel))
         favouriteRevision += 1
         if let index = categories.firstIndex(where: { $0.kind == .favourites }) {

@@ -12,7 +12,7 @@ final class LiveTVCategoryEditTests: XCTestCase {
 
     private func makeStore() -> LiveTVAccountStore {
         suite = "org.silo.livetv.test.\(UUID().uuidString)"
-        let settings = LiveTVSettings(defaults: UserDefaults(suiteName: suite)!)
+        let settings = IPTVSettings(defaults: UserDefaults(suiteName: suite)!)
         return LiveTVAccountStore(settings: settings, keychain: LiveTVKeychain(service: "org.silo.livetv.xtream.test.\(UUID().uuidString)"))
     }
 

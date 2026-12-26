@@ -127,7 +127,7 @@ final class LiveTVPhoneBackupTests: XCTestCase {
         XCTAssertEqual(targetKeychain.parentalPIN, "1234")
         XCTAssertNil(targetKeychain.password(for: "other"))
 
-        let store = LiveTVAccountStore(settings: LiveTVSettings(defaults: target), keychain: targetKeychain)
+        let store = LiveTVAccountStore(settings: IPTVSettings(defaults: target), keychain: targetKeychain)
         XCTAssertEqual(store.accounts.map(\.id), ["acc"])
         XCTAssertNotNil(store.accounts.first.flatMap(store.credentials(for:)), "the account can log in at once")
     }

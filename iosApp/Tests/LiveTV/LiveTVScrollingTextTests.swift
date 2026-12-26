@@ -13,10 +13,10 @@ final class LiveTVScrollingTextTests: XCTestCase {
 
     func testOnByDefaultAndRemembered() {
         suite = "org.silo.livetv.test.\(UUID().uuidString)"
-        let settings = LiveTVSettings(defaults: UserDefaults(suiteName: suite)!)
+        let settings = IPTVSettings(defaults: UserDefaults(suiteName: suite)!)
         XCTAssertTrue(settings.scrollingChannelNames)
         settings.scrollingChannelNames = false
-        XCTAssertFalse(LiveTVSettings(defaults: UserDefaults(suiteName: suite)!).scrollingChannelNames)
+        XCTAssertFalse(IPTVSettings(defaults: UserDefaults(suiteName: suite)!).scrollingChannelNames)
         XCTAssertNotNil(settings.defaults.object(forKey: "livetv.scrollingChannelNames"))
     }
 

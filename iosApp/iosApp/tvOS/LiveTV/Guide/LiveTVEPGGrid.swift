@@ -29,7 +29,7 @@ import SwiftUI
 /// is its own `Equatable` view that reads only its own listings and hero
 /// flag, so a move up or down redraws the two rows whose highlight changes,
 /// and a batch of listings landing redraws just those rows. Each programme is
-/// `Equatable` too (LiveTVGuideCell): a sideways scroll redraws only the ones
+/// `Equatable` too (IPTVGuideCell): a sideways scroll redraws only the ones
 /// cut by the track's edges. Clipping is a
 /// plain rectangle clip, not a mask (a mask is an offscreen pass per row on
 /// every frame, which over live video in the player's overlay is every
@@ -42,12 +42,12 @@ struct LiveTVEPGGrid: View, Equatable {
     var isActive: Bool
     /// Width of the whole grid (channel column + track).
     var width: CGFloat
-    var onPlay: (LiveTVChannel, LiveTVProgramme?) -> Void
+    var onPlay: (IPTVChannel, LiveTVProgramme?) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
 
-    /// Matches the rows' scroll (LiveTVGuideRow.scrollAnimation).
+    /// Matches the rows' scroll (IPTVGuideRow.scrollAnimation).
     private var scrollAnimation: Animation? {
         reduceMotion ? nil : LiveTVTokens.guideScroll(model.scrollPace)
     }
@@ -135,8 +135,8 @@ struct LiveTVEPGGrid: View, Equatable {
                     // The stem from the time down to the first row.
                     Rectangle()
                         .fill(LiveTVTokens.Color.live)
-                        .frame(width: LiveTVGuideRow.nowLineWidth, height: G.rulerHeight - 20 + G.rowsTopGap)
-                        .alignmentGuide(.leading) { _ in -(x - LiveTVGuideRow.nowLineWidth / 2) }
+                        .frame(width: IPTVGuideRow.nowLineWidth, height: G.rulerHeight - 20 + G.rowsTopGap)
+                        .alignmentGuide(.leading) { _ in -(x - IPTVGuideRow.nowLineWidth / 2) }
                         .alignmentGuide(.top) { _ in -20 }
                     Text(verbatim: LiveTVGuideFormat.clock(model.now))
                         .font(.liveTV(17, .bold))
@@ -169,13 +169,13 @@ struct LiveTVEPGGrid: View, Equatable {
 
     private var rows: some View {
         // Read once per grid redraw, not per row (two UserDefaults reads).
-        let settings = LiveTVSettings.shared
+        let settings = IPTVSettings.shared
         let showsCatchUpClock = settings.catchUpEnabled && settings.showCatchUpBadges
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: G.rowGap) {
                     ForEach(model.channels) { channel in
-                        LiveTVGuideRow(model: model, channel: channel, focus: focus, isActive: isActive,
+                        IPTVGuideRow(model: model, channel: channel, focus: focus, isActive: isActive,
                                        trackWidth: trackWidth, showsCatchUpClock: showsCatchUpClock, onPlay: onPlay)
                             .equatable()
                             .onAppear { model.rowAppeared(channel) }
@@ -202,7 +202,7 @@ struct LiveTVEPGGrid: View, Equatable {
 
     /// The channel keeps an archive and catch-up is on (Settings › Display ›
     /// Show catch-up badges hides the clock).
-    static func showsCatchUp(_ channel: LiveTVChannel, settings: LiveTVSettings = .shared) -> Bool {
+    static func showsCatchUp(_ channel: IPTVChannel, settings: IPTVSettings = .shared) -> Bool {
         channel.hasArchive && channel.archiveDays > 0 && settings.catchUpEnabled && settings.showCatchUpBadges
     }
 }
@@ -210,15 +210,15 @@ struct LiveTVEPGGrid: View, Equatable {
 /// One channel's row: its channel cell and its programmes. Redraws when its
 /// own listings or highlight change, when the track scrolls, the day
 /// changes or the clock ticks; not when another row changes.
-struct LiveTVGuideRow: View, Equatable {
+struct IPTVGuideRow: View, Equatable {
     let model: LiveTVGuideModel
-    let channel: LiveTVChannel
+    let channel: IPTVChannel
     var focus: FocusState<LiveTVGuideFocus?>.Binding
     let isActive: Bool
     let trackWidth: CGFloat
     /// Catch-up is on and its badges show (read once by the grid).
     let showsCatchUpClock: Bool
-    var onPlay: (LiveTVChannel, LiveTVProgramme?) -> Void
+    var onPlay: (IPTVChannel, LiveTVProgramme?) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private typealias G = LiveTVTokens.Guide
@@ -355,9 +355,9 @@ struct LiveTVGuideRow: View, Equatable {
     }
 
     private func programmeCell(_ p: LiveTVProgramme, cell: LiveTVGuideLayout.Cell, shown: (x: CGFloat, width: CGFloat),
-                               now: Date) -> LiveTVGuideCell {
+                               now: Date) -> IPTVGuideCell {
         let status = LiveTVGuideLayout.status(start: p.start, stop: p.stop, now: now)
-        return LiveTVGuideCell(
+        return IPTVGuideCell(
             channel: channel, programme: p, status: status, width: shown.width,
             // A programme that began left of the visible track starts at the
             // track's edge with ‹ and "Started 06:00".
@@ -396,8 +396,8 @@ struct LiveTVGuideRow: View, Equatable {
 /// only the programmes cut by the track's edges: the rest keep their width and
 /// just move with the row. (The theme and reminders are read here, so a change
 /// to either still redraws it.)
-struct LiveTVGuideCell: View, Equatable {
-    let channel: LiveTVChannel
+struct IPTVGuideCell: View, Equatable {
+    let channel: IPTVChannel
     let programme: LiveTVProgramme
     let status: LiveTVGuideLayout.Status
     /// The drawn width (the part on screen, for one running off an edge).
@@ -409,7 +409,7 @@ struct LiveTVGuideCell: View, Equatable {
     let leadingBleed: CGFloat
     let trailingBleed: CGFloat
     var focus: FocusState<LiveTVGuideFocus?>.Binding
-    var onPlay: (LiveTVChannel, LiveTVProgramme?) -> Void
+    var onPlay: (IPTVChannel, LiveTVProgramme?) -> Void
 
     private typealias G = LiveTVTokens.Guide
 

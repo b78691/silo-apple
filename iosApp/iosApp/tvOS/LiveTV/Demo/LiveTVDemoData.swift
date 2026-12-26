@@ -98,8 +98,8 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
         }
     }
 
-    private static func model(_ c: Channel) -> LiveTVChannel {
-        LiveTVChannel(accountID: "demo", streamID: c.number, number: c.number, name: c.name, iconURL: nil,
+    private static func model(_ c: Channel) -> IPTVChannel {
+        IPTVChannel(accountID: "demo", streamID: c.number, number: c.number, name: c.name, iconURL: nil,
                       epgChannelID: "demo.\(c.number)", categoryID: c.group, hasArchive: c.archive,
                       archiveDays: c.archive ? 7 : 0, isAdult: false)
     }
@@ -113,7 +113,7 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
         }
     }
 
-    func channels(in category: LiveTVGuideCategory) async -> [LiveTVChannel] {
+    func channels(in category: LiveTVGuideCategory) async -> [IPTVChannel] {
         let list: [Channel]
         switch category.kind {
         case .favourites: list = Self.channels.filter { favourites.contains($0.number) }
@@ -127,7 +127,7 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
         return list.map(Self.model)
     }
 
-    func programmes(for channels: [LiveTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] {
+    func programmes(for channels: [IPTVChannel], from: Date, to: Date) async -> [String: [LiveTVProgramme]] {
         var result: [String: [LiveTVProgramme]] = [:]
         for channel in channels {
             guard let c = Self.channels.first(where: { $0.number == channel.streamID }) else { continue }
@@ -143,12 +143,12 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
     }
 
     /// Guide search on the design's channels and programmes.
-    func searchChannels(_ text: String, limit: Int) async -> [LiveTVChannel] {
+    func searchChannels(_ text: String, limit: Int) async -> [IPTVChannel] {
         Self.channels.filter { $0.name.localizedCaseInsensitiveContains(text) }.prefix(limit).map(Self.model)
     }
 
-    func searchProgrammes(_ text: String, now: Date, limit: Int) async -> [(LiveTVChannel, LiveTVProgramme)] {
-        var out: [(LiveTVChannel, LiveTVProgramme)] = []
+    func searchProgrammes(_ text: String, now: Date, limit: Int) async -> [(IPTVChannel, LiveTVProgramme)] {
+        var out: [(IPTVChannel, LiveTVProgramme)] = []
         for c in Self.channels {
             let channel = Self.model(c)
             for show in c.shows where show.title.localizedCaseInsensitiveContains(text) {
@@ -161,13 +161,13 @@ final class LiveTVDemoSource: LiveTVGuideSource, @unchecked Sendable {
         return Array(out.prefix(limit))
     }
 
-    func isFavourite(_ channel: LiveTVChannel) -> Bool { favourites.contains(channel.streamID) }
+    func isFavourite(_ channel: IPTVChannel) -> Bool { favourites.contains(channel.streamID) }
 
-    func setFavourite(_ channel: LiveTVChannel, _ value: Bool) {
+    func setFavourite(_ channel: IPTVChannel, _ value: Bool) {
         if value { favourites.insert(channel.streamID) } else { favourites.remove(channel.streamID) }
     }
 
-    func lastFormat(of channel: LiveTVChannel) -> (video: String?, audio: String?) {
+    func lastFormat(of channel: IPTVChannel) -> (video: String?, audio: String?) {
         ("1080P", "AAC STEREO")
     }
 }

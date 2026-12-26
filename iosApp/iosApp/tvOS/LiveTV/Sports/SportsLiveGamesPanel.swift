@@ -7,8 +7,8 @@ import SwiftUI
 /// showing that game. Over video, so in the player's own colours (white
 /// focus), like the player's other panels.
 struct SportsLiveGamesPanel: View {
-    var playing: LiveTVChannel
-    var onPick: (LiveTVChannel, [LiveTVChannel]) -> Void
+    var playing: IPTVChannel
+    var onPick: (IPTVChannel, [IPTVChannel]) -> Void
     var onClose: () -> Void
 
     private let center = SportsCenter.shared

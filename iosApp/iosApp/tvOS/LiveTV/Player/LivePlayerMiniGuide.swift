@@ -8,7 +8,7 @@ import SwiftUI
 /// Left closes it.
 struct LivePlayerMiniGuide: View {
     @Bindable var model: LivePlayerModel
-    var onPick: (LiveTVChannel) -> Void
+    var onPick: (IPTVChannel) -> Void
     var onClose: () -> Void
 
     @FocusState private var focus: String?
@@ -19,9 +19,9 @@ struct LivePlayerMiniGuide: View {
     static let rowHeight: CGFloat = 88
 
     /// A row's id: two accounts can both have a stream 1234.
-    static func key(_ channel: LiveTVChannel) -> String { "\(channel.accountID)#\(channel.streamID)" }
+    static func key(_ channel: IPTVChannel) -> String { "\(channel.accountID)#\(channel.streamID)" }
 
-    private var channels: [LiveTVChannel] {
+    private var channels: [IPTVChannel] {
         // Each channel once, by account and stream: a lazy stack with two
         // rows of the same id can crash while it scrolls quickly.
         var seen = Set<String>()
@@ -73,7 +73,7 @@ struct LivePlayerMiniGuide: View {
         .task(id: channels.map(\.streamID)) { await loadOnNow(channels) }
     }
 
-    private func row(_ channel: LiveTVChannel) -> some View {
+    private func row(_ channel: IPTVChannel) -> some View {
         let isPlaying = channel.streamID == model.channel.streamID && channel.accountID == model.channel.accountID
         let programme = onNow["\(channel.accountID)#\(channel.guideKey)"]
         return Button {
@@ -127,11 +127,11 @@ struct LivePlayerMiniGuide: View {
     }
 
     /// One query per account for what's on now on every channel listed.
-    private func loadOnNow(_ channels: [LiveTVChannel]) async {
+    private func loadOnNow(_ channels: [IPTVChannel]) async {
         let now = Date()
         var found: [String: LiveTVProgramme] = [:]
         for (account, group) in Dictionary(grouping: channels, by: \.accountID) {
-            guard let result = try? await LiveTVStore.shared.programmes(
+            guard let result = try? await IPTVStore.shared.programmes(
                 accountID: account, channelKeys: group.map(\.guideKey),
                 from: now, to: now.addingTimeInterval(1)
             ) else { continue }
@@ -146,7 +146,7 @@ struct LivePlayerMiniGuide: View {
     }
 }
 
-private extension LiveTVChannel {
+private extension IPTVChannel {
     var miniGuideID: String { LivePlayerMiniGuide.key(self) }
 }
 #endif

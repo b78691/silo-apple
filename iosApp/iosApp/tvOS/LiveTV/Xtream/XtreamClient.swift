@@ -43,7 +43,7 @@ actor XtreamClient {
         transport: LiveTVTransport = LiveTVURLSessionTransport.shared,
         retry: LiveTVRetryPolicy = LiveTVRetryPolicy(),
         log: LiveTVRequestLog = .shared,
-        userAgent: @escaping @Sendable () -> String = { LiveTVSettings.shared.userAgent },
+        userAgent: @escaping @Sendable () -> String = { IPTVSettings.shared.userAgent },
         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { seconds in
             try await Task.sleep(nanoseconds: UInt64(max(seconds, 0) * 1_000_000_000))
         },

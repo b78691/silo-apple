@@ -199,7 +199,7 @@ enum LiveTVCrashRecorder {
         uname(&system)
         let model = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         var lines = [
-            "Live TV \(LiveTVGuideView.liveTVVersion) · App \(version) (\(build)) · \(model) · "
+            "Live TV \(IPTVGuideView.liveTVVersion) · App \(version) (\(build)) · \(model) · "
                 + ProcessInfo.processInfo.operatingSystemVersionString,
             "Launched \(ISO8601DateFormatter().string(from: Date()))",
             "Images (load address, UUID):",

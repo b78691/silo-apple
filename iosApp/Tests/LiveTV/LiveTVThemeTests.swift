@@ -11,10 +11,10 @@ final class LiveTVThemeTests: XCTestCase {
         suites = []
     }
 
-    private func makeSettings() -> LiveTVSettings {
+    private func makeSettings() -> IPTVSettings {
         let name = "org.silo.livetv.test.\(UUID().uuidString)"
         suites.append(name)
-        return LiveTVSettings(defaults: UserDefaults(suiteName: name)!)
+        return IPTVSettings(defaults: UserDefaults(suiteName: name)!)
     }
 
     func testDefaultsAreSilosOwnLook() {

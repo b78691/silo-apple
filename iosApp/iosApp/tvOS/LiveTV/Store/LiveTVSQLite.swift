@@ -14,7 +14,7 @@ struct LiveTVSQLiteError: Error, CustomStringConvertible {
 private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
 /// A minimal wrapper around one SQLite connection. Not thread-safe on its
-/// own: `LiveTVStore` (an actor) is its only owner.
+/// own: `IPTVStore` (an actor) is its only owner.
 final class LiveTVSQLite {
     private(set) var handle: OpaquePointer?
     private var statements: [String: OpaquePointer] = [:]

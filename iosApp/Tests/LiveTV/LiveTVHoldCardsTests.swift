@@ -12,12 +12,12 @@ final class LiveTVHoldCardsTests: XCTestCase {
         if !suite.isEmpty { UserDefaults().removePersistentDomain(forName: suite) }
     }
 
-    private func makeSettings() -> LiveTVSettings {
+    private func makeSettings() -> IPTVSettings {
         suite = "org.silo.livetv.test.\(UUID().uuidString)"
-        return LiveTVSettings(defaults: UserDefaults(suiteName: suite)!)
+        return IPTVSettings(defaults: UserDefaults(suiteName: suite)!)
     }
 
-    private func makeStore(_ settings: LiveTVSettings) -> LiveTVAccountStore {
+    private func makeStore(_ settings: IPTVSettings) -> LiveTVAccountStore {
         LiveTVAccountStore(settings: settings, keychain: LiveTVKeychain(service: "org.silo.livetv.xtream.test.\(UUID().uuidString)"))
     }
 

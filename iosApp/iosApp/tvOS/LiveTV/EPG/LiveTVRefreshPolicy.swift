@@ -11,19 +11,19 @@ struct LiveTVRefreshPolicy: Equatable, Sendable {
     /// The guide is refreshed early when it runs out within this window…
     var epgLookahead: TimeInterval = 24 * 3600
     /// …but never more often than this, whatever the guide covers.
-    var minimumInterval: TimeInterval = TimeInterval(LiveTVSettings.minimumRefreshHours) * 3600
+    var minimumInterval: TimeInterval = TimeInterval(IPTVSettings.minimumRefreshHours) * 3600
 
     /// Off: a channel list is fetched only when the account has none yet
     /// (and by Refresh Now), never again on a schedule.
     var autoUpdateChannels: Bool
 
     init(channelHours: Int, epgHours: Int, autoUpdateChannels: Bool = true) {
-        channelInterval = TimeInterval(max(channelHours, LiveTVSettings.minimumRefreshHours)) * 3600
-        epgInterval = TimeInterval(max(epgHours, LiveTVSettings.minimumRefreshHours)) * 3600
+        channelInterval = TimeInterval(max(channelHours, IPTVSettings.minimumRefreshHours)) * 3600
+        epgInterval = TimeInterval(max(epgHours, IPTVSettings.minimumRefreshHours)) * 3600
         self.autoUpdateChannels = autoUpdateChannels
     }
 
-    init(settings: LiveTVSettings) {
+    init(settings: IPTVSettings) {
         self.init(channelHours: settings.channelRefreshHours, epgHours: settings.epgRefreshHours,
                   autoUpdateChannels: settings.autoUpdateChannels)
     }

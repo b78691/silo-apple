@@ -5,7 +5,7 @@ import SwiftUI
 /// grouped by day (Today, Yesterday, Mon 7 Dec…), newest first. Select one
 /// to play it from the start.
 struct LiveTVCatchUpView: View {
-    let channel: LiveTVChannel
+    let channel: IPTVChannel
     let source: LiveTVGuideSource
     var onPlay: (LiveTVProgramme) -> Void
     var onClose: () -> Void

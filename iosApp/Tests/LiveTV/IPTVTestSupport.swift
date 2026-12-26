@@ -78,11 +78,11 @@ final class MockXtreamServer: LiveTVTransport, @unchecked Sendable {
 /// service, cache file, request log and mock provider.
 final class LiveTVTestWorld {
     let suite = "livetv.tests.\(UUID().uuidString)"
-    let settings: LiveTVSettings
+    let settings: IPTVSettings
     let keychain: LiveTVKeychain
     let accounts: LiveTVAccountStore
     let storePath: String
-    let store: LiveTVStore
+    let store: IPTVStore
     let server = MockXtreamServer()
     let log = LiveTVRequestLog()
     let clients: LiveTVClientRegistry
@@ -107,12 +107,12 @@ final class LiveTVTestWorld {
     init(now: Date = Date(timeIntervalSince1970: 1_796_716_800)) { // 2026-12-08 08:00 UTC
         clock = now
         clockBox = Clock(now)
-        settings = LiveTVSettings(defaults: UserDefaults(suiteName: suite)!)
+        settings = IPTVSettings(defaults: UserDefaults(suiteName: suite)!)
         keychain = LiveTVKeychain(service: "org.silo.livetv.tests.\(UUID().uuidString)")
         accounts = LiveTVAccountStore(settings: settings, keychain: keychain)
         storePath = FileManager.default.temporaryDirectory
             .appendingPathComponent("livetv-\(UUID().uuidString).sqlite").path
-        store = LiveTVStore(path: storePath)
+        store = IPTVStore(path: storePath)
         let recorder = sleepRecorder
         clients = LiveTVClientRegistry(
             transport: server, retry: LiveTVRetryPolicy(), log: log,
@@ -143,16 +143,16 @@ final class LiveTVTestWorld {
     /// A healthy provider with `channels` channels across `categories` groups
     /// and a guide covering three days for every channel.
     func serveProvider(channels: Int = 6, categories: Int = 2, guideHours: Int = 72) {
-        server.set("player_api", .init(body: LiveTVFixtures.accountInfo(now: now)))
-        server.set("get_live_categories", .init(body: LiveTVFixtures.categories(categories)))
-        server.set("get_live_streams", .init(body: LiveTVFixtures.streams(channels, categories: categories)))
-        server.set("xmltv.php", .init(body: Data(LiveTVFixtures.xmltv(channels: channels, from: now.addingTimeInterval(-3600),
+        server.set("player_api", .init(body: IPTVFixtures.accountInfo(now: now)))
+        server.set("get_live_categories", .init(body: IPTVFixtures.categories(categories)))
+        server.set("get_live_streams", .init(body: IPTVFixtures.streams(channels, categories: categories)))
+        server.set("xmltv.php", .init(body: Data(IPTVFixtures.xmltv(channels: channels, from: now.addingTimeInterval(-3600),
                                                                     hours: guideHours).utf8),
                                       headers: ["ETag": "\"guide-1\""]))
     }
 }
 
-enum LiveTVFixtures {
+enum IPTVFixtures {
     static func accountInfo(now: Date, maxConnections: Int = 2) -> Data {
         Data("""
         {"user_info":{"username":"silo_user","password":"x","auth":1,"status":"Active","exp_date":"1804982400",

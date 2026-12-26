@@ -39,7 +39,7 @@ struct LivePlayerView: View {
     /// Larger buffer, else dismiss.
     private var healthFirstControl: Control {
         if case .live = model.mode { return .healthFormat }
-        return LiveTVSettings.shared.bufferSize != .large ? .healthBuffer : .healthDismiss
+        return IPTVSettings.shared.bufferSize != .large ? .healthBuffer : .healthDismiss
     }
     enum Overlay: Equatable { case guide, audio, menu, numberPad, sports, miniGuide }
     /// The Select press now going on began while the controls were hidden,
@@ -179,7 +179,7 @@ struct LivePlayerView: View {
         }
         .onPlayPauseCommand { model.togglePlayPause(); showControls() }
         .onAppear {
-            LiveTVOnAir.shared.playerOpen = true
+            IPTVOnAir.shared.playerOpen = true
             LiveTVActivity.shared.enter(.player)
             // Scores for the game on this channel, once Sports has been set up.
             sports.reloadPreferences()
@@ -195,7 +195,7 @@ struct LivePlayerView: View {
             if let demoOverlay { open(demoOverlay) }
         }
         .onDisappear {
-            LiveTVOnAir.shared.playerOpen = false
+            IPTVOnAir.shared.playerOpen = false
             LiveTVActivity.shared.leave(.player)
             hideTask?.cancel()
             focusTask?.cancel()
@@ -366,7 +366,7 @@ struct LivePlayerView: View {
         switch overlay {
         case .guide:
             if let guideModel {
-                LiveTVGuideView(
+                IPTVGuideView(
                     model: guideModel,
                     focusRequest: guideFocusToken,
                     isOverlay: true,
@@ -465,7 +465,7 @@ struct LivePlayerView: View {
     /// Left and Right says.
     private func sidePressed(_ direction: MoveCommandDirection) {
         let isLeft = direction == .left
-        switch LiveTVSettings.shared.playerLeftRight {
+        switch IPTVSettings.shared.playerLeftRight {
         case .previousAndGuide:
             if isLeft { playPreviousChannel() } else { open(.miniGuide) }
         case .guideAndPrevious:
@@ -1024,7 +1024,7 @@ struct LivePlayerView: View {
     private func watch(_ reminder: LiveTVReminder) {
         LiveTVReminders.shared.dismissDue()
         Task {
-            guard let channel = (try? await LiveTVStore.shared.channels(
+            guard let channel = (try? await IPTVStore.shared.channels(
                 accountID: reminder.accountID, streamIDs: [reminder.streamID]))?.first else { return }
             let lineup = model.lineup.contains { $0.streamID == channel.streamID } ? model.lineup : []
             model.switchTo(channel, lineup: lineup)
@@ -1085,7 +1085,7 @@ struct LivePlayerView: View {
                     .buttonStyle(LiveTVFocusStyle(background: LiveTVTokens.Color.white(0.14), foreground: .white, themed: false))
                     .focused($focus, equals: .healthFormat)
                 }
-                if LiveTVSettings.shared.bufferSize != .large {
+                if IPTVSettings.shared.bufferSize != .large {
                     Button {
                         unlessRevealing { model.useLargerBuffer() }
                     } label: {

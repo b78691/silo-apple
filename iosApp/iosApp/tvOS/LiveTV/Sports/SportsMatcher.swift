@@ -160,7 +160,7 @@ struct SportsBroadcast: Hashable, Sendable {
         static func < (a: Strength, b: Strength) -> Bool { a.rawValue < b.rawValue }
     }
 
-    var channel: LiveTVChannel
+    var channel: IPTVChannel
     var programme: LiveTVProgramme
     var country: SportsCountry?
     var strength: Strength
@@ -238,9 +238,9 @@ struct SportsMatcher: Sendable {
     }
 
     /// Every fixture's broadcasts among `listings` (channel key → listings).
-    static func broadcasts(fixtures: [SportsFixture], channels: [LiveTVChannel],
+    static func broadcasts(fixtures: [SportsFixture], channels: [IPTVChannel],
                            listings: [String: [LiveTVProgramme]],
-                           countryOf: (LiveTVChannel) -> SportsCountry?) -> [String: [SportsBroadcast]] {
+                           countryOf: (IPTVChannel) -> SportsCountry?) -> [String: [SportsBroadcast]] {
         let prepared = fixtures.map(prepare)
         var result: [String: [SportsBroadcast]] = [:]
         let byKey = Dictionary(grouping: channels, by: \.guideKey)

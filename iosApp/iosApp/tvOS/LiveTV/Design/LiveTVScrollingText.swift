@@ -35,7 +35,7 @@ struct LiveTVScrollingText: View {
     static let fadeWidth: CGFloat = 18
 
     private var scrolls: Bool {
-        LiveTVSettings.shared.scrollingChannelNames && !reduceMotion && (isActive ?? isFocused)
+        IPTVSettings.shared.scrollingChannelNames && !reduceMotion && (isActive ?? isFocused)
             && fullWidth > boxWidth + 1 && boxWidth > 0
     }
 

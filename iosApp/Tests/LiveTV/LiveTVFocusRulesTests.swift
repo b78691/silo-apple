@@ -27,12 +27,12 @@ final class LiveTVFocusRulesTests: XCTestCase {
 
     func testGuideFocusMovesSettleOnTheSameKindOfItem() {
         let cell = LiveTVGuideFocus.cell(LiveTVGuideCellID(streamID: 1, start: Date(timeIntervalSince1970: 0)))
-        XCTAssertTrue(LiveTVGuideView.sameKind(.category("a"), .category("b")))
-        XCTAssertFalse(LiveTVGuideView.sameKind(cell, .category("a")))
-        XCTAssertTrue(LiveTVGuideView.sameKind(cell, .cell(LiveTVGuideCellID(streamID: 2, start: .now))))
-        XCTAssertTrue(LiveTVGuideView.isCategory(.category("a")))
-        XCTAssertFalse(LiveTVGuideView.isCategory(cell))
-        XCTAssertFalse(LiveTVGuideView.isCategory(nil))
+        XCTAssertTrue(IPTVGuideView.sameKind(.category("a"), .category("b")))
+        XCTAssertFalse(IPTVGuideView.sameKind(cell, .category("a")))
+        XCTAssertTrue(IPTVGuideView.sameKind(cell, .cell(LiveTVGuideCellID(streamID: 2, start: .now))))
+        XCTAssertTrue(IPTVGuideView.isCategory(.category("a")))
+        XCTAssertFalse(IPTVGuideView.isCategory(cell))
+        XCTAssertFalse(IPTVGuideView.isCategory(nil))
     }
 
     func testProgrammeTintIsTheSameBeforeDuringAndAfterAiring() {
