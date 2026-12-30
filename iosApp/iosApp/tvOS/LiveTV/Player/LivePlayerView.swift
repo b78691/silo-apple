@@ -21,6 +21,8 @@ struct LivePlayerView: View {
     /// are hidden.
     enum Control: Hashable {
         case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, audio, menu, close, problemRetry, problemLive
+        /// "Try HD version" on the problem card.
+        case problemBackup(Int)
         case matchStats, statsPanel, statsTicker, statsOff
         /// "This channel keeps buffering": Try HLS / MPEG-TS, Larger buffer, dismiss.
         case healthFormat, healthBuffer, healthDismiss
@@ -31,10 +33,12 @@ struct LivePlayerView: View {
     /// showing, the buffering notice's first fix with that showing, else
     /// Play/Pause.
     private var focusWhenControlsShow: Control {
-        if model.problem != nil { return .problemRetry }
+        if model.problem != nil { return problemFirstControl }
         if model.healthWarning && overlay == nil { return healthFirstControl }
         return .playPause
     }
+    /// The problem card's first button: a backup channel, else Try again.
+    private var problemFirstControl: Control { model.backups.isEmpty ? .problemRetry : .problemBackup(0) }
     /// The notice's first button: the other format on a live channel, else
     /// Larger buffer, else dismiss.
     private var healthFirstControl: Control {
@@ -220,7 +224,7 @@ struct LivePlayerView: View {
         .onChange(of: model.sleepTriggered) { _, triggered in if triggered { onClose() } }
         // A reminded programme starting while something else plays.
         .alert(LiveTVText.string("livetv.reminder.title", "Starting now"),
-               isPresented: Binding(get: { LiveTVReminders.shared.due != nil && overlay == nil },
+               isPresented: Binding(get: { reminderToShow },
                                     set: { if !$0 { LiveTVReminders.shared.dismissDue() } }),
                presenting: LiveTVReminders.shared.due) { reminder in
             Button(LiveTVText.string("livetv.reminder.watch", "Watch")) { watch(reminder) }
@@ -244,12 +248,12 @@ struct LivePlayerView: View {
             // Paused, the controls stay; playing again, the countdown restarts.
             if phase == .playing, model.controlsVisible { scheduleHide() }
         }
-        // A failure: the controls come up and focus goes to Try again.
+        // A failure: the controls come up and focus goes to the card's first button.
         .onChange(of: model.problem) { _, problem in
             guard problem != nil, overlay == nil else { return }
             hideTask?.cancel()
             model.controlsVisible = true
-            moveFocus(to: .problemRetry)
+            moveFocus(to: problemFirstControl)
         }
         // "Starting…" only once a start is taking a moment.
         .task(id: waitingKey) {
@@ -259,6 +263,13 @@ struct LivePlayerView: View {
             guard !Task.isCancelled else { return }
             waitingShown = true
         }
+    }
+
+    /// Not for the channel already on screen: its programme starts by itself.
+    private var reminderToShow: Bool {
+        guard overlay == nil, let due = LiveTVReminders.shared.due else { return false }
+        if case .live = model.mode, due.accountID == model.channel.accountID, due.streamID == model.channel.streamID { return false }
+        return true
     }
 
     private var controlsShown: Bool { model.controlsVisible && overlay == nil }
@@ -307,6 +318,14 @@ struct LivePlayerView: View {
             .onTapGesture { showControls() }
             .disabled(model.controlsVisible || overlay != nil)
             .accessibilityLabel(Text(LiveTVText.string("livetv.player.showControls", "Show playback controls")))
+            // The player switched to a backup by itself: say so. (Here, on a
+            // layer that is always there: `body`'s own chain is at the type
+            // checker's limit.)
+            .onChange(of: model.backupNotice) { _, notice in
+                guard let notice else { return }
+                flash(notice.text)
+                UIAccessibility.post(notification: .announcement, argument: notice.text)
+            }
     }
 
     /// A finger resting on the remote's touch surface: brings the controls
@@ -613,6 +632,11 @@ struct LivePlayerView: View {
             Text(verbatim: "\(LiveTVChannelStyle.displayName(model.channel.name)) · \(subtitleState)")
                 .font(.liveTV(17)).foregroundStyle(LiveTVTokens.Color.white(0.5))
             HStack(spacing: 14) {
+                ForEach(Array(model.backups.enumerated()), id: \.element.id) { index, version in
+                    problemButton(IPTVBackupRules.title(version, playing: model.quality), "play.tv", .problemBackup(index)) {
+                        model.play(version)
+                    }
+                }
                 if problem.isRetryable {
                     problemButton(LiveTVText.string("livetv.problem.retry", "Try again"), "arrow.clockwise", .problemRetry) {
                         model.retry()
@@ -643,7 +667,7 @@ struct LivePlayerView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
-                Text(title).font(.liveTV(22, .semibold))
+                Text(title).font(.liveTV(22, .semibold)).lineLimit(1)
             }
             .padding(.horizontal, 26)
             .frame(height: 60)

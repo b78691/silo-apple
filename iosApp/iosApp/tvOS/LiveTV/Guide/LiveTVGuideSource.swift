@@ -238,6 +238,21 @@ final class LiveTVStoreGuideSource: LiveTVGuideSource, @unchecked Sendable {
             .map { ($0, $0.categoryID.flatMap { names[$0] }) }
     }
 
+    /// Every channel the guide can show, with the provider's own name kept
+    /// beside the user's. For finding other versions of a channel.
+    func versionCandidates(accountName: String) async -> [IPTVChannelVersions.Candidate] {
+        let categories = (try? await store.categories(accountID: accountID)) ?? []
+        let locked = lockedCategoryIDs(categories)
+        let hiddenChannels = accounts.hiddenChannels(accountID)
+        let groups = Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let all = ((try? await store.allChannels(accountID: accountID)) ?? [])
+            .filter { !isLocked($0, locked) && !hiddenChannels.contains($0.streamID) }
+        return zip(all, renamed(all)).map { provider, shown in
+            IPTVChannelVersions.Candidate(channel: shown, providerChannelName: provider.name,
+                                          group: provider.categoryID.flatMap { groups[$0] }, accountName: accountName)
+        }
+    }
+
     /// Programmes whose title matches `text` that are airing, coming up, or
     /// can still be replayed, with their channels. For Search.
     func searchProgrammes(_ text: String, now: Date, limit: Int = 60) async -> [(IPTVChannel, LiveTVProgramme)] {

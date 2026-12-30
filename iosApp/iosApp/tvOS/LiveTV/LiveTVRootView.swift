@@ -89,10 +89,17 @@ struct LiveTVRootView: View {
             LiveTVActivity.shared.leave(.tab)
             LiveTVCrashRecorder.disarm()
             LiveTVAutoUpdate.shared.tabDisappeared()
+            // Reminders are the Live TV tab's: none over the rest of Silo.
+            // (The player covers the tab without leaving it.)
+            if playback == nil { reminders.stopClock() }
         }
         .onChange(of: activeID) { _, id in settingsModel.activeAccountID = id }
         .onChange(of: monitor.lineupRevision(activeID)) { _, _ in reloadGuide() }
-        .onChange(of: monitor.guideRevision(activeID)) { _, _ in reloadGuide() }
+        .onChange(of: monitor.guideRevision(activeID)) { _, _ in
+            reloadGuide()
+            // Programmes may have moved, and series have new showings.
+            Task { await reminders.refresh() }
+        }
         // Back from the player: Recent has a new first channel.
         .onChange(of: playback == nil) { _, closed in if closed { reloadGuide() } }
         // A reminded programme starting (the player shows its own while it plays).

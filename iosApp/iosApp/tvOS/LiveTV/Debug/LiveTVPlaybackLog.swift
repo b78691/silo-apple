@@ -384,7 +384,7 @@ final class LiveTVPlaybackLog: @unchecked Sendable {
                 + "\(ProcessInfo.processInfo.physicalMemory / 1_048_576) MB RAM · thermal \(ProcessInfo.processInfo.thermalState.rawValue)",
             "Settings: format=\(s.streamFormat.rawValue) buffer=\(s.bufferSize.rawValue) networkBuffer=\(s.networkBufferSeconds)s "
                 + "dvr=\(s.dvrWindowSeconds)s frameRate=\(s.frameRateMatching.rawValue) deinterlace=\(s.deinterlacing.rawValue) "
-                + "atmos=\(s.trueHDAtmos) autoReconnect=\(s.autoReconnect) preview=\(s.livePreview)",
+                + "atmos=\(s.trueHDAtmos) autoReconnect=\(s.autoReconnect) autoBackup=\(s.autoBackup) preview=\(s.livePreview)",
             "Times are UTC. Addresses, logins and the provider's host are never written.",
             "",
         ]

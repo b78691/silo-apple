@@ -87,6 +87,12 @@ final class LivePlayerModel {
 
     /// Why the channel or replay isn't playing (with `phase == .failed`).
     private(set) var problem: LivePlaybackProblem?
+    /// Other versions of the channel to try instead (with `problem`).
+    private(set) var backups: [IPTVChannelVersion] = []
+    /// The player just switched to one by itself.
+    private(set) var backupNotice: IPTVBackupNotice?
+    /// Versions that failed since the viewer picked a channel, and when.
+    @ObservationIgnored private var failedVersions: [String: Date] = [:]
     /// A failure is being looked into (the account, the stream).
     private(set) var isDiagnosing = false
     /// Fails a load that shows no picture (`firstPictureTimeout…`).
@@ -531,6 +537,7 @@ final class LivePlayerModel {
         watchdogTask?.cancel()
         phase = .starting
         problem = nil
+        backups = []
         isDiagnosing = false
         hadPicture = false
         // Phases the old load published and still on their way to the main
@@ -858,6 +865,18 @@ final class LivePlayerModel {
             guard let self else { return }
             let problem = await self.diagnose(engineMessage: engineMessage)
             guard self.loadToken == token, !self.isStopped else { return }
+            if !self.isCatchUp {
+                let versions = await self.versionsAfterFailure(problem.kind)
+                guard self.loadToken == token, !self.isStopped else { return }
+                // Not while the app is in the background (the stream was let go).
+                if self.settings.autoBackup, !self.streamClosed,
+                   let next = IPTVBackupRules.automatic(versions, after: problem.kind, failures: self.failedVersions.count) {
+                    self.backupNotice = IPTVBackupNotice(failed: self.channel, version: next)
+                    self.play(next)
+                    return
+                }
+                self.backups = IPTVBackupRules.buttons(versions, playing: self.quality)
+            }
             self.show(problem)
         }
     }
@@ -1333,9 +1352,43 @@ final class LivePlayerModel {
     }
 
     func zap(_ delta: Int) {
-        guard !lineup.isEmpty, let index = lineup.firstIndex(where: { $0.streamID == channel.streamID }) else { return }
+        // By account too: a backup from another provider can share a number.
+        guard !lineup.isEmpty,
+              let index = lineup.firstIndex(where: { IPTVChannelVersion.id($0) == IPTVChannelVersion.id(channel) })
+        else { return }
         let next = (index + delta + lineup.count) % lineup.count
         switchTo(lineup[next], lineup: lineup)
+    }
+
+    // MARK: Versions of the channel
+
+    /// The quality the playing channel's name promises.
+    var quality: IPTVChannelQuality? { IPTVChannelVersions.parse(channel.name).quality }
+
+    /// The same channel in other qualities or from other providers (Playback Menu).
+    func otherVersions() async -> [IPTVChannelVersion] {
+        guard engine != nil, !isCatchUp else { return [] }
+        return await IPTVChannelVersions.others(for: channel)
+    }
+
+    /// Notes the failure and finds what could be tried instead.
+    private func versionsAfterFailure(_ kind: LivePlaybackProblem.Kind) async -> [IPTVChannelVersion] {
+        let at = clock()
+        failedVersions = failedVersions.filter { at.timeIntervalSince($0.value) < IPTVBackupRules.failureMemory }
+        failedVersions[IPTVChannelVersion.id(channel)] = at
+        let versions = IPTVBackupRules.offered(await IPTVChannelVersions.others(for: channel), after: kind)
+            .filter { failedVersions[$0.id] == nil }
+        plog("backup channels: \(versions.count) to try, \(failedVersions.count) failed lately")
+        return versions
+    }
+
+    /// Plays another version in this channel's place; Up and Down go on from there.
+    func play(_ version: IPTVChannelVersion) {
+        let failed = failedVersions
+        plog("version: \(version.quality?.label ?? "unnamed quality") otherProvider=\(version.providerName != nil)")
+        switchTo(version.channel, lineup: IPTVBackupRules.lineup(lineup, replacing: channel, with: version.channel))
+        // Still the viewer's one pick: what failed for it stays known.
+        failedVersions = failed
     }
 
     // MARK: Format fallback
@@ -1442,6 +1495,7 @@ final class LivePlayerModel {
         subtitlePrefApplied = false
         healthWarning = false
         rebuffers = []
+        failedVersions = [:]
         resetCatchUp()
     }
 

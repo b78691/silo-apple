@@ -41,6 +41,7 @@ struct IPTVGuideView: View {
     @State private var showAccounts = false
     @State private var showFilter = false
     @State private var showSearch = false
+    @State private var showReminders = false
     /// Played once the cover that chose it (Search, Catch-up) has closed:
     /// presenting the player while another cover is still going away fails.
     @State private var pendingWatch: (channel: IPTVChannel, programme: LiveTVProgramme?, fromStart: Bool)?
@@ -163,7 +164,7 @@ struct IPTVGuideView: View {
     private var ownsFocus: Bool {
         !live.covered && !live.topMenu && scenePhase == .active && held == nil && !showMore && !showFilter
             && !showAccounts && !showSearch && catchUpChannel == nil && renameChannel == nil && groupChannel == nil
-            && newGroupChannel == nil && pinCategory == nil && LiveTVReminders.shared.due == nil
+            && newGroupChannel == nil && pinCategory == nil && LiveTVReminders.shared.due == nil && !showReminders
     }
 
     /// Focus went nowhere (a row it was on was redrawn away, a button it was
@@ -217,7 +218,7 @@ struct IPTVGuideView: View {
     /// The channel the preview tile plays: the hero's, while the guide is on
     /// screen and nothing covers it.
     private var previewChannel: IPTVChannel? {
-        guard !isOverlay, !isCovered, scenePhase == .active, !showSearch, catchUpChannel == nil,
+        guard !isOverlay, !isCovered, scenePhase == .active, !showSearch, !showReminders, catchUpChannel == nil,
               renameChannel == nil, newGroupChannel == nil, pinCategory == nil
         else { return nil }
         return model.heroChannel
@@ -569,8 +570,24 @@ struct IPTVGuideView: View {
                     let accountID = model.source.accountID
                     Task { await LiveTVSyncService.shared.refreshNow(accountID: accountID) }
                 }
+                Button(LiveTVText.string("livetv.reminders.title", "Reminders")) { showReminders = true }
                 Button(LiveTVText.settings) { onOpenSettings() }
             }
+        }
+        .fullScreenCover(isPresented: $showReminders) {
+            IPTVRemindersView { showReminders = false }
+        }
+    }
+
+    /// "Remind me every time" for a programme's title on its channel.
+    private func seriesButton(_ channel: IPTVChannel, _ programme: LiveTVProgramme) -> some View {
+        let isSet = LiveTVReminders.shared.isSeriesSet(channel: channel, programme: programme)
+        return Button(isSet ? LiveTVText.string("livetv.more.stopSeries", "Stop reminding me every time")
+                      : LiveTVText.string("livetv.more.remindSeries", "Remind me every time")) {
+            LiveTVReminders.shared.toggleSeries(channel: channel, programme: programme)
+            showNotice(isSet ? LiveTVText.string("livetv.reminders.stopped", "Reminders stopped")
+                       : LiveTVText.string("livetv.reminders.seriesSet", "You'll be reminded every time it's on this channel"))
+            Task { await LiveTVReminders.shared.refresh() }
         }
     }
 
@@ -597,8 +614,11 @@ struct IPTVGuideView: View {
             Button(reminded ? LiveTVText.string("livetv.more.cancelReminder", "Cancel reminder")
                    : LiveTVText.string("livetv.more.remind", "Remind me")) {
                 LiveTVReminders.shared.toggle(channel: channel, programme: programme)
+                showNotice(reminded ? LiveTVText.string("livetv.reminders.cancelled", "Reminder cancelled")
+                           : LiveTVText.string("livetv.reminders.set", "Reminder set. See them all under ⋯"))
             }
         }
+        if let programme { seriesButton(channel, programme) }
         if channel.hasArchive, IPTVSettings.shared.catchUpEnabled, !isOverlay {
             Button(LiveTVText.string("livetv.more.catchUp", "Catch-up on this channel")) { catchUpChannel = channel }
         }

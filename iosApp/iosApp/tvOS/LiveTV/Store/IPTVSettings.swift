@@ -34,6 +34,7 @@ final class IPTVSettings: @unchecked Sendable {
         static let largeBuffer = "livetv.largeBuffer"
         static let bufferSize = "livetv.bufferSize"
         static let autoReconnect = "livetv.autoReconnect"
+        static let autoBackup = "livetv.autoBackup"
         static let trueHDAtmos = "livetv.trueHDAtmos"
         static let showStatsHUD = "livetv.showStatsHUD"
         static let hideLockedGroups = "livetv.hideLockedGroups"
@@ -153,6 +154,12 @@ final class IPTVSettings: @unchecked Sendable {
     var autoReconnect: Bool {
         get { bool(Key.autoReconnect, default: true) }
         set { defaults.set(newValue, forKey: Key.autoReconnect) }
+    }
+
+    /// A channel that doesn't play switches to another version of it.
+    var autoBackup: Bool {
+        get { bool(Key.autoBackup, default: true) }
+        set { defaults.set(newValue, forKey: Key.autoBackup) }
     }
 
     var trueHDAtmos: Bool {

@@ -15,7 +15,7 @@ struct LivePlaybackMenu: View {
 
     enum Item: Hashable {
         case audio(Int), subtitle(Int?), stats, matchStats, matchLayout, restart, numberPad, favourite, sleep(Int)
-        case format(XtreamLiveFormat)
+        case format(XtreamLiveFormat), version(String)
     }
 
     static func formatLabel(_ format: XtreamLiveFormat) -> String {
@@ -27,6 +27,8 @@ struct LivePlaybackMenu: View {
     @FocusState private var focus: Item?
     /// Re-read engine state after a pick (the engine isn't observed here).
     @State private var revision = 0
+    /// The channel's other versions, read from the cache as the menu opens.
+    @State private var versions: [IPTVChannelVersion] = []
 
     var body: some View {
         let _ = revision
@@ -64,6 +66,7 @@ struct LivePlaybackMenu: View {
                             }
                         }
                     }
+                    versionRows
                     section(LiveTVText.string("livetv.menu.display", "DISPLAY")) {
                         Button {
                             model.statsVisible.toggle()
@@ -133,8 +136,28 @@ struct LivePlaybackMenu: View {
         .foregroundStyle(.white)
         .focusSection()
         .onExitCommand(perform: onClose)
+        .task { versions = await model.otherVersions() }
         .onAppear {
             if let index = model.engine?.activeAudioTrackIndex { focus = .audio(index) } else { focus = .stats }
+        }
+    }
+
+    /// The channel in other qualities and from other providers, the playing
+    /// one ticked. Not shown when there is only the one.
+    @ViewBuilder
+    private var versionRows: some View {
+        if !versions.isEmpty {
+            section(LiveTVText.string("livetv.menu.versions", "VERSIONS")) {
+                row(model.channel.name, detail: model.providerName, checked: true,
+                    item: .version(IPTVChannelVersion.id(model.channel))) { onClose() }
+                ForEach(versions.prefix(12)) { version in
+                    row(version.channel.name, detail: version.providerName ?? model.providerName, checked: false,
+                        item: .version(version.id)) {
+                        model.play(version)
+                        onClose()
+                    }
+                }
+            }
         }
     }
 

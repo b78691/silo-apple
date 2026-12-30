@@ -342,6 +342,61 @@
         }
       }
     },
+    "livetv.backup.notice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ isn't playing. Trying %2$@…"
+          }
+        }
+      }
+    },
+    "livetv.backup.tryAnother" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try another version"
+          }
+        }
+      }
+    },
+    "livetv.backup.tryAnotherQuality" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try another %@ version"
+          }
+        }
+      }
+    },
+    "livetv.backup.tryProvider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try on %@"
+          }
+        }
+      }
+    },
+    "livetv.backup.tryQuality" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try %@ version"
+          }
+        }
+      }
+    },
     "livetv.badge.catchUp" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2300,6 +2355,17 @@
         }
       }
     },
+    "livetv.menu.versions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VERSIONS"
+          }
+        }
+      }
+    },
     "livetv.more.addToGroup" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2388,6 +2454,17 @@
         }
       }
     },
+    "livetv.more.remindSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remind me every time"
+          }
+        }
+      }
+    },
     "livetv.more.rename" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2395,6 +2472,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rename channel"
+          }
+        }
+      }
+    },
+    "livetv.more.stopSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop reminding me every time"
           }
         }
       }
@@ -4390,6 +4478,160 @@
         }
       }
     },
+    "livetv.reminders.cancelled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminder cancelled"
+          }
+        }
+      }
+    },
+    "livetv.reminders.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the guide"
+          }
+        }
+      }
+    },
+    "livetv.reminders.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No reminders yet. Hold Select on a programme in the guide, then choose Remind me."
+          }
+        }
+      }
+    },
+    "livetv.reminders.everyTime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EVERY TIME IT'S ON"
+          }
+        }
+      }
+    },
+    "livetv.reminders.next" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next: %@"
+          }
+        }
+      }
+    },
+    "livetv.reminders.notListed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in the guide yet"
+          }
+        }
+      }
+    },
+    "livetv.reminders.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They show up while you're in the Live TV tab."
+          }
+        }
+      }
+    },
+    "livetv.reminders.repeats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every time"
+          }
+        }
+      }
+    },
+    "livetv.reminders.seriesSet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll be reminded every time it's on this channel"
+          }
+        }
+      }
+    },
+    "livetv.reminders.set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminder set. See them all under ⋯"
+          }
+        }
+      }
+    },
+    "livetv.reminders.skip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip this one"
+          }
+        }
+      }
+    },
+    "livetv.reminders.stopSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop reminding me"
+          }
+        }
+      }
+    },
+    "livetv.reminders.stopped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminders stopped"
+          }
+        }
+      }
+    },
+    "livetv.reminders.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminders"
+          }
+        }
+      }
+    },
     "livetv.rename.note" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4694,6 +4936,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto"
+          }
+        }
+      }
+    },
+    "livetv.settings.autoBackup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to a backup channel"
+          }
+        }
+      }
+    },
+    "livetv.settings.autoBackupSub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When a channel doesn't play, tries another version of it, like HD instead of 4K"
           }
         }
       }

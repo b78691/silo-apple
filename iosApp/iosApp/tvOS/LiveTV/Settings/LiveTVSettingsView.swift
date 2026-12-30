@@ -927,6 +927,9 @@ struct LiveTVSettingsView: View {
                     Row(id: "reconnect", label: t("livetv.settings.reconnect", "Auto-reconnect"),
                         sub: t("livetv.settings.reconnectSub", "Retry if the stream drops"),
                         kind: .toggle(s.autoReconnect) { s.autoReconnect = $0 }),
+                    Row(id: "autoBackup", label: t("livetv.settings.autoBackup", "Switch to a backup channel"),
+                        sub: t("livetv.settings.autoBackupSub", "When a channel doesn't play, tries another version of it, like HD instead of 4K"),
+                        kind: .toggle(s.autoBackup) { s.autoBackup = $0 }),
                 ]),
                 SettingsGroup(title: t("livetv.settings.pictureSound", "PICTURE & SOUND"), rows: picture),
                 SettingsGroup(title: t("livetv.settings.remote", "REMOTE"), rows: [
