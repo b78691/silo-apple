@@ -33,6 +33,7 @@ Everything Live TV adds lives in new paths:
 - `.github/workflows/livetv-ci.yml` (fork CI)
 - `.github/workflows/livetv-upstream-sync.yml` (nightly upstream merge, build and release)
 - `scripts/livetv-sync.ps1` (upstream sync)
+- `scripts/livetv-codemagic.mjs` (by-hand backup IPA build when GitHub has no Mac free)
 
 Every edit to an upstream file is a hook tagged `LIVETV-HOOK` (a one-line
 Swift or YAML hook, or the one block at the end of `AGENTS.md`),

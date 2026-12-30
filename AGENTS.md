@@ -145,6 +145,12 @@ with upstream, not at build time, and not at runtime. When in doubt, leave VOD a
   GitHub runs scheduled workflows only from the default branch. The Live TV version moves only when Live TV
   changed; a night with only Silo's changes is released as `livetv-M.m.p-silo.N`. When the owner asks to "sync upstream"
   after a failed night, merge by hand by the rules in section 2 and build.
+- **Codemagic is the by-hand backup, never for nightly builds.** Only for a build the owner asked for, and
+  only when GitHub keeps having no `xcode-27` runner free (never for a failed build): the free plan is 250
+  minutes a month and billing stays off. `scripts/livetv-codemagic.mjs` builds the IPA (not the tests) from a
+  pushed commit; the build is `codemagic.yaml` on the `codemagic` branch, kept in step with the `ipa` job by
+  hand. Codemagic never publishes: the release is made with `gh`. The token is asked for each time and never
+  stored on GitHub.
 - **Privacy.** Never put the owner's real Xtream account (server, username, password) in code, commits,
   CI secrets, logs or test fixtures; CI uses the mock server and demo data only. Never ask for passwords
   or tokens in chat. Commits use the GitHub no-reply address.
