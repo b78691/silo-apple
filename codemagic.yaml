@@ -30,12 +30,49 @@ workflows:
           set -euo pipefail
           xcodebuild -version
           xcrun --sdk appletvos --show-sdk-version
-      # Not on Codemagic's machines; SiloShaders.metal needs it.
       - name: Install the Metal Toolchain
         script: |
-          set -euo pipefail
-          xcrun metal --version 2>/dev/null || xcodebuild -downloadComponent MetalToolchain
-          xcrun metal --version
+          # Not on Codemagic's machines, and the plain download isn't always picked
+          # up by Xcode: try each known way until Silo's shader file compiles.
+          set -uo pipefail
+          shader=iosApp/iosApp/DesignSystem/SiloShaders.metal
+          works() {
+            for i in 1 2 3 4; do
+              xcrun --kill-cache 2>/dev/null
+              if xcrun --sdk appletvos metal -target air64-apple-tvos26.0 -c "$shader" -o /tmp/silo.air 2>/tmp/metal.err; then
+                echo "METAL OK: $1"; xcrun metal --version; exit 0
+              fi
+              sleep 5
+            done
+            echo "Not yet after: $1"; tail -3 /tmp/metal.err
+          }
+          show() { xcodebuild -showComponent MetalToolchain 2>&1 | tail -12; }
+          show
+          xcodebuild -downloadComponent MetalToolchain 2>&1 | tail -3
+          show
+          works "download"
+          sudo xcodebuild -runFirstLaunch 2>&1 | tail -3
+          works "first launch"
+          rm -rf /tmp/mt && mkdir /tmp/mt
+          xcodebuild -downloadComponent MetalToolchain -exportPath /tmp/mt 2>&1 | tail -3
+          bundle=$(find /tmp/mt -maxdepth 2 -name '*.exportedBundle' | head -1)
+          echo "Exported: $bundle"
+          if [ -n "$bundle" ]; then xcodebuild -importComponent metalToolchain -importPath "$bundle" 2>&1 | tail -3; show; works "export and import"; fi
+          dmg=$(sudo find /System/Library/AssetsV2/com_apple_MobileAsset_MetalToolchain "$bundle" -name '*.dmg' 2>/dev/null | head -1)
+          echo "Disk image: $dmg"
+          if [ -n "$dmg" ]; then
+            sudo hdiutil attach -nobrowse -readonly -mountpoint /tmp/metaldmg "$dmg" | tail -2
+            tc=$(find /tmp/metaldmg -maxdepth 3 -name '*.xctoolchain' | head -1)
+            echo "Toolchain: $tc"
+            if [ -n "$tc" ]; then
+              works "mounting the disk image"
+              for d in "$HOME/Library/Developer/Toolchains" "$(xcode-select -p)/Toolchains"; do
+                sudo mkdir -p "$d" && sudo ditto "$tc" "$d/$(basename "$tc")" && works "copying to $d"
+              done
+            fi
+          fi
+          echo "The Metal Toolchain could not be installed."
+          exit 1
       - name: Install XcodeGen (2.46 or later)
         script: |
           set -euo pipefail
@@ -114,3 +151,71 @@ workflows:
       - .ci/results/SiloTV-LiveTV-unsigned.ipa
       - .ci/results/SiloTV-LiveTV-dSYMs.zip
       - .ci/results/archive.log
+
+  # A few minutes at most: checks the machine has what the build needs.
+  metal-check:
+    name: Check the Metal Toolchain
+    instance_type: mac_mini_m2
+    max_build_duration: 10
+    inputs:
+      ref:
+        description: Commit or branch to check
+        default: livetv
+    environment:
+      xcode: "27.1"
+    scripts:
+      - name: Check out the commit to build
+        script: |
+          set -euo pipefail
+          BUILD_REF="${{ inputs.ref }}"
+          git fetch --depth 1 https://github.com/b78691/silo-apple.git "$BUILD_REF"
+          git checkout --force --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+      - name: Check Xcode and the tvOS SDK
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk appletvos --show-sdk-version
+      - name: Install the Metal Toolchain
+        script: |
+          # Not on Codemagic's machines, and the plain download isn't always picked
+          # up by Xcode: try each known way until Silo's shader file compiles.
+          set -uo pipefail
+          shader=iosApp/iosApp/DesignSystem/SiloShaders.metal
+          works() {
+            for i in 1 2 3 4; do
+              xcrun --kill-cache 2>/dev/null
+              if xcrun --sdk appletvos metal -target air64-apple-tvos26.0 -c "$shader" -o /tmp/silo.air 2>/tmp/metal.err; then
+                echo "METAL OK: $1"; xcrun metal --version; exit 0
+              fi
+              sleep 5
+            done
+            echo "Not yet after: $1"; tail -3 /tmp/metal.err
+          }
+          show() { xcodebuild -showComponent MetalToolchain 2>&1 | tail -12; }
+          show
+          xcodebuild -downloadComponent MetalToolchain 2>&1 | tail -3
+          show
+          works "download"
+          sudo xcodebuild -runFirstLaunch 2>&1 | tail -3
+          works "first launch"
+          rm -rf /tmp/mt && mkdir /tmp/mt
+          xcodebuild -downloadComponent MetalToolchain -exportPath /tmp/mt 2>&1 | tail -3
+          bundle=$(find /tmp/mt -maxdepth 2 -name '*.exportedBundle' | head -1)
+          echo "Exported: $bundle"
+          if [ -n "$bundle" ]; then xcodebuild -importComponent metalToolchain -importPath "$bundle" 2>&1 | tail -3; show; works "export and import"; fi
+          dmg=$(sudo find /System/Library/AssetsV2/com_apple_MobileAsset_MetalToolchain "$bundle" -name '*.dmg' 2>/dev/null | head -1)
+          echo "Disk image: $dmg"
+          if [ -n "$dmg" ]; then
+            sudo hdiutil attach -nobrowse -readonly -mountpoint /tmp/metaldmg "$dmg" | tail -2
+            tc=$(find /tmp/metaldmg -maxdepth 3 -name '*.xctoolchain' | head -1)
+            echo "Toolchain: $tc"
+            if [ -n "$tc" ]; then
+              works "mounting the disk image"
+              for d in "$HOME/Library/Developer/Toolchains" "$(xcode-select -p)/Toolchains"; do
+                sudo mkdir -p "$d" && sudo ditto "$tc" "$d/$(basename "$tc")" && works "copying to $d"
+              done
+            fi
+          fi
+          echo "The Metal Toolchain could not be installed."
+          exit 1
