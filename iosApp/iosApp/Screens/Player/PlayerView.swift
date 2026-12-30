@@ -68,7 +68,7 @@ struct PlayerView: View {
         self.detailPlayback = detailPlayback
     }
 
-    /// The guide owns this tune, including while the video is docked. Set when
+    /// `LiveTVStreamPlayer` owns this tune. Set when
     /// the player shows a TV channel instead of a library title.
     private var scheduled: LiveTVStreamPlayer.Scheduled?
     private var channelSession: LiveChannelSession? { scheduled?.session }
@@ -300,7 +300,6 @@ struct PlayerView: View {
                                 onShowGuide: showFullGuide,
                                 channelsPresented: showsChannelList,
                                 onTimelineScrubbingChange: { isTimelineScrubbing = $0 },
-                                onBack: backFromPlayer,
                                 onDismiss: { dismissPlayer() }
                             )
                         }
@@ -529,7 +528,7 @@ struct PlayerView: View {
                 // load starts, and Menu answers it instead of exiting. The
                 // press ends there; the next Menu behaves normally.
             } else if viewModel.isStartingPlayback {
-                backFromPlayer()
+                dismissPlayer()
             } else if viewModel.dismissIntroSkipPrompt() || viewModel.dismissSegmentSkipPrompt() {
                 // A timed skip pill is the most transient thing on screen:
                 // Menu takes it down and the press ends there, so it can
@@ -540,11 +539,11 @@ struct PlayerView: View {
             } else if !viewModel.isPlaying {
                 // While paused, Menu exits the player instead of hiding the
                 // controls over a frozen frame.
-                backFromPlayer()
+                dismissPlayer()
             } else if viewModel.showControls {
                 viewModel.dismissControls()
             } else {
-                backFromPlayer()
+                dismissPlayer()
             }
         }
         #endif
@@ -695,6 +694,7 @@ struct PlayerView: View {
         guard ownsPlayer else { return }
         if let context = watchPartyContext {
             #if os(iOS)
+            AirPlayPlayback.shared.stop()
             orientationCoordinator.activatePlayer(owner: viewModel)
             viewModel.playerPresentationDidAppear()
             #endif
@@ -709,17 +709,19 @@ struct PlayerView: View {
             return
         }
         #if os(iOS)
-        // A Picture in Picture restore re-presents this cover for a session
-        // that is still playing. Adopt that view model instead of minting a
+        // A Picture in Picture restore, or the bar of a title on an AirPlay TV,
+        // re-presents this cover for a session that is still playing. Adopt that view model instead of minting a
         // new one, and skip the load — the session never stopped.
         if let restored = PlayerPresentationRestoration.consumeAdoption(matching: contentId) {
             viewModel = restored
+            AirPlayPlayback.shared.letGo(of: restored)
             orientationCoordinator.activatePlayer(owner: restored)
             restored.playerPresentationDidAppear()
             SiloRemoteDevices.shared.attach(restored, start: nil)
             bindPictureInPicture(to: restored)
             return
         }
+        AirPlayPlayback.shared.stop()
         #endif
         let activeViewModel: PlayerViewModel
         if viewModel.needsReplacementForPresentation {
@@ -773,15 +775,6 @@ struct PlayerView: View {
     }
 
     #if os(tvOS)
-    /// Menu docks either kind of channel. The close button still stops it.
-    private func backFromPlayer() {
-        if let scheduled, LiveTVStore.shared.stream.scheduled?.session === scheduled.session {
-            LiveTVStore.shared.stream.expanded = false
-        } else {
-            dismissPlayer()
-        }
-    }
-
     private func showFullGuide() {
         guard let channelSession else { return }
         LiveTVStore.shared.requestFullGuide(channelID: channelSession.channelId)
@@ -793,6 +786,12 @@ struct PlayerView: View {
             showsPartyPanel = true
             return
         }
+        #if os(iOS)
+        if AirPlayPlayback.shared.keep(viewModel) {
+            closePresentation()
+            return
+        }
+        #endif
         if ownsPlayer { viewModel.cleanup() }
         closePresentation()
     }
@@ -877,6 +876,18 @@ struct PlayerView: View {
     }
     #endif
 
+    #if os(tvOS)
+    /// The preview, or what is still fading of it.
+    private var isTimelinePreviewOnScreen: Bool { isTimelinePreviewVisible || timelinePreviewFade != nil }
+
+    /// Nothing stands in the picture's corners, where a channel's logo goes.
+    /// The channel list cuts off the picture's sides, corners included.
+    private var isPictureClear: Bool {
+        !showsChannelList && !isTimelinePreviewOnScreen && !viewModel.isHoldSeeking && !viewModel.isHUDPresented
+            && !viewModel.showControls && viewModel.channelControlsFade == nil
+    }
+    #endif
+
     /// Video surface. tvOS uses focus-driven transport; on iOS the touch
     /// gestures (tap-to-toggle, pinch, double-tap skip, …) live in
     /// `MobilePlayerGestureLayer`, mounted above this surface.
@@ -886,7 +897,7 @@ struct PlayerView: View {
         #if os(tvOS)
         PlayerVideoSurface(
             viewModel: viewModel, showsPlayerControls: !showsChannelList,
-            showsTimelinePreview: isTimelinePreviewVisible || timelinePreviewFade != nil
+            showsTimelinePreview: isTimelinePreviewOnScreen, isClearForLogo: isPictureClear
         )
         #else
         PlayerVideoSurface(viewModel: viewModel, bottomObstruction: mobileBottomInset)
@@ -1272,10 +1283,16 @@ struct PlayerVideoSurface: View {
     var showsPlayerControls = false
     var showsTimelinePreview = false
     var bottomObstruction: CGFloat = 0
+    /// Whether nothing else is drawn over the picture, where a channel's logo
+    /// can stand. Nil for a small picture, which shows none.
+    var isClearForLogo: Bool?
 
     var body: some View {
         AetherPlayerSurface(engine: viewModel.aetherEngine)
             .background(Color.black)
+            .overlay {
+                if let isClearForLogo { LiveChannelLogo(viewModel: viewModel, isClear: isClearForLogo) }
+            }
             .overlay {
                 PlayerSubtitleLayer(
                     viewModel: viewModel, showsPlayerControls: showsPlayerControls,
@@ -1332,7 +1349,9 @@ private struct PlayerSubtitleLayer: View {
     }
 }
 
-private struct RemotePlayerObserver: ViewModifier {
+/// Tells the other devices what this player does. Whatever holds the player
+/// mounts it.
+struct RemotePlayerObserver: ViewModifier {
     let viewModel: PlayerViewModel
 
     func body(content: Content) -> some View {

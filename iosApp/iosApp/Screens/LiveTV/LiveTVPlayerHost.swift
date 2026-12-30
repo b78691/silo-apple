@@ -32,7 +32,9 @@ struct LiveTVPlayerHost: ViewModifier {
             }
             .onChange(of: stream.channel?.id) { _, id in store.watchChannel(id) }
             .onChange(of: stream.channel == nil) { _, closed in
-                if !closed, audioStore.player.isPlaying { audioStore.player.pause() }
+                guard !closed else { return }
+                if audioStore.player.isPlaying { audioStore.player.pause() }
+                AirPlayPlayback.shared.stop()
             }
             .onChange(of: stream.scheduled?.model.remoteDismissToken) { _, token in
                 if token != nil { stream.stop() }
@@ -73,6 +75,7 @@ struct LiveTVPlayerHost: ViewModifier {
 struct LiveTVMiniPlayer: View {
     var style: NowPlayingBarStyle = .card
     @State private var store = LiveTVStore.shared
+    @State private var pictureInPicture = PictureInPictureCoordinator.shared
     @Environment(\.locale) private var locale
     @Environment(\.nowPlayingAccessoryIsInline) private var isInline
     private var stream: LiveTVStreamPlayer { store.stream }
@@ -86,7 +89,9 @@ struct LiveTVMiniPlayer: View {
                             .aspectRatio(16 / 9, contentMode: .fit)
                             .frame(height: isInline ? 34 : 46)
                             .overlay {
-                                if !stream.expanded { LiveTVVideo(stream: stream) }
+                                // The window still lifts off the layer in the
+                                // full player. Taking it now shows there.
+                                if !stream.expanded, !pictureInPicture.isLeavingPlayer { LiveTVVideo(stream: stream) }
                                 if stream.status?.busy == true { ProgressView().tint(.white) }
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
