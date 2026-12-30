@@ -30,6 +30,12 @@ workflows:
           set -euo pipefail
           xcodebuild -version
           xcrun --sdk appletvos --show-sdk-version
+      # Not on Codemagic's machines; SiloShaders.metal needs it.
+      - name: Install the Metal Toolchain
+        script: |
+          set -euo pipefail
+          xcrun metal --version 2>/dev/null || xcodebuild -downloadComponent MetalToolchain
+          xcrun metal --version
       - name: Install XcodeGen (2.46 or later)
         script: |
           set -euo pipefail
