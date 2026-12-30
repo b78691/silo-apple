@@ -21,6 +21,9 @@ final class LiveTVFocusRulesTests: XCTestCase {
         // The buffering notice's fixes: focus has to reach that very button.
         XCTAssertFalse(LivePlayerView.focusSettled(C.playPause, target: .healthFormat))
         XCTAssertTrue(LivePlayerView.focusSettled(C.healthFormat, target: .healthFormat))
+        // A backup channel is offered: focus goes up to it from Play/Pause.
+        XCTAssertFalse(LivePlayerView.focusSettled(C.playPause, target: .problemBackup(0)))
+        XCTAssertTrue(LivePlayerView.focusSettled(C.problemBackup(0), target: .problemBackup(0)))
         // Retries stop within about a second and a half.
         XCTAssertLessThanOrEqual(LivePlayerView.focusRetries.reduce(0, +), 1_500)
     }

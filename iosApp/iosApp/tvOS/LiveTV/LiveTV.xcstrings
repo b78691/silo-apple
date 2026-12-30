@@ -331,6 +331,17 @@
         }
       }
     },
+    "livetv.backup.category" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other channels in %@"
+          }
+        }
+      }
+    },
     "livetv.backup.none" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4946,7 +4957,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch to a backup channel"
+            "value" : "Switch to a backup automatically"
           }
         }
       }
@@ -4957,7 +4968,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When a channel doesn't play, tries another version of it, like HD instead of 4K"
+            "value" : "When a channel doesn't play, switches to another version in the same category. Off: you choose"
           }
         }
       }

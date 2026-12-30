@@ -156,9 +156,10 @@ final class IPTVSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: Key.autoReconnect) }
     }
 
-    /// A channel that doesn't play switches to another version of it.
+    /// A channel that doesn't play switches to another version of it by
+    /// itself. Off by default: the player offers a choice instead.
     var autoBackup: Bool {
-        get { bool(Key.autoBackup, default: true) }
+        get { bool(Key.autoBackup, default: false) }
         set { defaults.set(newValue, forKey: Key.autoBackup) }
     }
 

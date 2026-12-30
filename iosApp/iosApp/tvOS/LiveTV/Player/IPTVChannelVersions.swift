@@ -34,7 +34,8 @@ struct IPTVChannelVersion: Identifiable, Equatable, Sendable {
     static func id(_ channel: IPTVChannel) -> String { "\(channel.accountID)#\(channel.streamID)" }
 }
 
-/// Finds the other versions of a channel in the cached channel lists.
+/// Finds the other versions of a channel in the cached channel lists, always
+/// within the channel's own category (the owner's rule).
 /// Nothing here reaches a provider.
 enum IPTVChannelVersions {
     /// A channel to compare, under the provider's own name (the user's
@@ -119,13 +120,16 @@ enum IPTVChannelVersions {
     /// More channels than this on one guide id: a placeholder id, not a channel.
     static let sharedGuideLimit = 12
 
-    /// The other versions of `channel`, the best first: the same channel by
-    /// name before a relative, its own provider before others, then quality.
+    /// The other versions of `channel` in its category, the best first: the
+    /// same channel by name before a relative, its own provider before others,
+    /// then quality.
     static func find(for channel: IPTVChannel, among candidates: [Candidate]) -> [IPTVChannelVersion] {
         let ownID = IPTVChannelVersion.id(channel)
         let own = candidates.first { IPTVChannelVersion.id($0.channel) == ownID }
         let wanted = parse(own?.providerChannelName ?? channel.name, group: own?.group)
         guard !wanted.words.isEmpty else { return [] }
+        let categoryID = own?.channel.categoryID ?? channel.categoryID
+        let categoryName = own?.group.flatMap(normalisedCategory)
         var guideID = channel.epgChannelID.flatMap(normalisedGuideID)
         if let id = guideID,
            candidates.lazy.filter({ $0.channel.epgChannelID.flatMap(normalisedGuideID) == id }).count > sharedGuideLimit {
@@ -136,6 +140,13 @@ enum IPTVChannelVersions {
 
         var found: [(offset: Int, version: IPTVChannelVersion)] = []
         for (offset, candidate) in candidates.enumerated() where IPTVChannelVersion.id(candidate.channel) != ownID {
+            let elsewhere = candidate.channel.accountID != channel.accountID
+            if elsewhere {
+                // Category ids mean nothing across providers: the names decide.
+                guard let categoryName, candidate.group.flatMap(normalisedCategory) == categoryName else { continue }
+            } else if candidate.channel.categoryID != categoryID {
+                continue
+            }
             let sameGuide = guideID != nil && candidate.channel.epgChannelID.flatMap(normalisedGuideID) == guideID
             if !sameGuide {
                 guard wanted.isDistinctive else { continue }
@@ -143,7 +154,6 @@ enum IPTVChannelVersions {
             }
             let name = parse(candidate.providerChannelName, group: candidate.group)
             guard let isExact = match(wanted, name, sameGuide: sameGuide) else { continue }
-            let elsewhere = candidate.channel.accountID != channel.accountID
             found.append((offset, IPTVChannelVersion(channel: candidate.channel, quality: name.quality,
                                                      providerName: elsewhere ? candidate.accountName : nil,
                                                      isExact: isExact)))
@@ -180,6 +190,11 @@ enum IPTVChannelVersions {
         return id.isEmpty ? nil : id
     }
 
+    private static func normalisedCategory(_ name: String) -> String? {
+        let name = plain(name).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
     /// The other versions of `channel` on all of the user's accounts, read
     /// from the cache. Locked and hidden channels are left out.
     static func others(for channel: IPTVChannel, accounts: [LiveTVAccount] = LiveTVAccountStore.shared.accounts) async
@@ -190,6 +205,23 @@ enum IPTVChannelVersions {
         }
         guard !Task.isCancelled else { return [] }
         return find(for: channel, among: candidates)
+    }
+}
+
+/// The channels of one category, to pick another from when a channel fails.
+struct IPTVCategoryChannels: Equatable, Sendable {
+    var name: String
+    var channels: [IPTVChannel]
+
+    /// The category `channel` is in, as the guide shows it. Nil when it is
+    /// locked or hidden, or holds no other channel.
+    static func load(for channel: IPTVChannel, from source: LiveTVStoreGuideSource) async -> IPTVCategoryChannels? {
+        guard let id = channel.categoryID,
+              let category = await source.categories().first(where: { $0.kind == .provider(id) }), !category.isLocked
+        else { return nil }
+        let channels = await source.channels(in: category)
+        guard channels.contains(where: { $0.streamID != channel.streamID }) else { return nil }
+        return IPTVCategoryChannels(name: category.name, channels: channels)
     }
 }
 
@@ -212,7 +244,18 @@ enum IPTVBackupRules {
         }
     }
 
-    /// The version to switch to without asking: only when this one stream is
+    /// Whether the category's other channels are worth offering: not when the
+    /// whole account is the problem, which would fail them all.
+    static func offersCategory(after kind: LivePlaybackProblem.Kind) -> Bool {
+        switch kind {
+        case .notFound, .providerError, .notVideo, .noData, .playerFailed, .refused: return true
+        case .rateLimited, .unreachable, .certificate, .connectionLimit, .loginRejected, .accountExpired, .accountDisabled,
+             .noAccount: return false
+        }
+    }
+
+    /// The version to switch to without asking (Settings › Playback, off
+    /// unless the user turns it on): only when this one stream is
     /// at fault, only to the same channel by name, and only a few times.
     static func automatic(_ offered: [IPTVChannelVersion], after kind: LivePlaybackProblem.Kind, failures: Int) -> IPTVChannelVersion? {
         guard failures <= automaticSwitches else { return nil }

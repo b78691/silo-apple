@@ -89,6 +89,8 @@ final class LivePlayerModel {
     private(set) var problem: LivePlaybackProblem?
     /// Other versions of the channel to try instead (with `problem`).
     private(set) var backups: [IPTVChannelVersion] = []
+    /// The other channels of its category, to pick from (with `problem`).
+    private(set) var categoryChannels: IPTVCategoryChannels?
     /// The player just switched to one by itself.
     private(set) var backupNotice: IPTVBackupNotice?
     /// Versions that failed since the viewer picked a channel, and when.
@@ -538,6 +540,7 @@ final class LivePlayerModel {
         phase = .starting
         problem = nil
         backups = []
+        categoryChannels = nil
         isDiagnosing = false
         hadPicture = false
         // Phases the old load published and still on their way to the main
@@ -875,7 +878,14 @@ final class LivePlayerModel {
                     self.play(next)
                     return
                 }
+                var category: IPTVCategoryChannels?
+                if IPTVBackupRules.offersCategory(after: problem.kind) {
+                    let source = LiveTVStoreGuideSource(accountID: self.channel.accountID)
+                    category = await IPTVCategoryChannels.load(for: self.channel, from: source)
+                    guard self.loadToken == token, !self.isStopped else { return }
+                }
                 self.backups = IPTVBackupRules.buttons(versions, playing: self.quality)
+                self.categoryChannels = category
             }
             self.show(problem)
         }
@@ -1365,7 +1375,8 @@ final class LivePlayerModel {
     /// The quality the playing channel's name promises.
     var quality: IPTVChannelQuality? { IPTVChannelVersions.parse(channel.name).quality }
 
-    /// The same channel in other qualities or from other providers (Playback Menu).
+    /// The same channel in other qualities or from other providers, within its
+    /// category (Playback Menu).
     func otherVersions() async -> [IPTVChannelVersion] {
         guard engine != nil, !isCatchUp else { return [] }
         return await IPTVChannelVersions.others(for: channel)

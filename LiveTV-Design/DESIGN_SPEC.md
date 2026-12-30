@@ -67,8 +67,11 @@ Channel tile tints in the mockups are placeholders; real tiles show each channel
   Me / Play from Start. "Start Over" only on live programmes on `tv_archive` channels.
 - Player LIVE button: red filled at the live edge; outlined "Go Live" with a red dot when behind. +30 s is at
   35% opacity at the live edge.
-- Problem card: other versions of a live channel come first ("Try FHD version", at most two), then Try again.
-  With Settings › Playback › Switch to a backup channel on, a stream at fault is replaced without asking (twice at
-  most, same channel by name only) and a pill at the top says so. All versions: Playback Menu › VERSIONS.
+- Problem card: other versions of a live channel come first ("Try FHD version", at most two), then Try again. Below
+  them, "Other channels in <category>" opens the mini guide on that category; Back returns to the button.
+  Backups always come from the channel's own category (another provider's copy: a category of the same name).
+  Settings › Playback › Switch to a backup automatically is off by default; on, a stream at fault is replaced without
+  asking (twice at most, same channel by name only) and a pill at the top says so. Playback Menu › VERSIONS lists the
+  versions in the category.
 - Reminders (⋯ › Reminders): coming up by day, then "every time it's on" with the next showing. Live TV tab only;
   they follow programmes that move in the guide.

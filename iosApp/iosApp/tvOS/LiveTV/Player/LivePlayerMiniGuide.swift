@@ -5,9 +5,12 @@ import SwiftUI
 /// the right side, over the picture, each with what's on now. Opened from
 /// full screen with Left or Right (Settings › Playback › Left and Right).
 /// Focus starts on the playing channel; Select changes channel; Back or
-/// Left closes it.
+/// Left closes it. Also opened from the problem card, with the failed
+/// channel's category.
 struct LivePlayerMiniGuide: View {
     @Bindable var model: LivePlayerModel
+    /// Shown instead of the channels Up and Down go through.
+    var category: IPTVCategoryChannels?
     var onPick: (IPTVChannel) -> Void
     var onClose: () -> Void
 
@@ -25,14 +28,16 @@ struct LivePlayerMiniGuide: View {
         // Each channel once, by account and stream: a lazy stack with two
         // rows of the same id can crash while it scrolls quickly.
         var seen = Set<String>()
-        return (model.lineup.isEmpty ? [model.channel] : model.lineup).filter { seen.insert(Self.key($0)).inserted }
+        return (category?.channels ?? (model.lineup.isEmpty ? [model.channel] : model.lineup))
+            .filter { seen.insert(Self.key($0)).inserted }
     }
 
     var body: some View {
         let channels = channels
         VStack(alignment: .leading, spacing: 12) {
-            Text(LiveTVText.string("livetv.miniGuide.title", "CHANNELS"))
+            Text(category?.name ?? LiveTVText.string("livetv.miniGuide.title", "CHANNELS"))
                 .font(.liveTV(14, .bold)).tracking(1.8).opacity(0.72)
+                .lineLimit(1)
                 .padding(.leading, 18)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
@@ -46,8 +51,12 @@ struct LivePlayerMiniGuide: View {
                 .scrollClipDisabled()
                 .onAppear {
                     LiveTVCrashRecorder.note("mini guide open (\(channels.count) channels)")
-                    proxy.scrollTo(Self.key(model.channel), anchor: .center)
-                    focus = Self.key(model.channel)
+                    // The playing channel may be hidden from the list.
+                    let playing = Self.key(model.channel)
+                    guard let start = channels.contains(where: { Self.key($0) == playing }) ? playing
+                        : channels.first.map({ Self.key($0) }) else { return }
+                    proxy.scrollTo(start, anchor: .center)
+                    focus = start
                 }
             }
         }

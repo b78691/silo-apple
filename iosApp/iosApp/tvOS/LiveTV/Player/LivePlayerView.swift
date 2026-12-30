@@ -23,6 +23,8 @@ struct LivePlayerView: View {
         case catcher, back, playPause, forward, live, favourite, previous, sports, multiview, guide, audio, menu, close, problemRetry, problemLive
         /// "Try HD version" on the problem card.
         case problemBackup(Int)
+        /// "Other channels in UK Sports" on the problem card.
+        case problemCategory
         case matchStats, statsPanel, statsTicker, statsOff
         /// "This channel keeps buffering": Try HLS / MPEG-TS, Larger buffer, dismiss.
         case healthFormat, healthBuffer, healthDismiss
@@ -45,7 +47,7 @@ struct LivePlayerView: View {
         if case .live = model.mode { return .healthFormat }
         return IPTVSettings.shared.bufferSize != .large ? .healthBuffer : .healthDismiss
     }
-    enum Overlay: Equatable { case guide, audio, menu, numberPad, sports, miniGuide }
+    enum Overlay: Equatable { case guide, audio, menu, numberPad, sports, miniGuide, category(IPTVCategoryChannels) }
     /// The Select press now going on began while the controls were hidden,
     /// or just after a resting finger brought them up: it only shows the
     /// controls, and must not also press the button focus lands on
@@ -367,13 +369,13 @@ struct LivePlayerView: View {
 
     /// Focus is in the right place for `target`: on the catcher while the
     /// controls are hidden, on any control while they show.
-    /// The buffering notice's buttons are asked for by name: focus already on
+    /// The buffering notice's and the backup buttons are asked for by name: focus already on
     /// another control (Play/Pause) has to move up to them.
     nonisolated static func focusSettled(_ focus: Control?, target: Control) -> Bool {
         guard let focus else { return false }
         switch target {
         case .catcher: return focus == .catcher
-        case .healthFormat, .healthBuffer, .healthDismiss: return focus == target
+        case .healthFormat, .healthBuffer, .healthDismiss, .problemBackup: return focus == target
         default: return focus != .catcher
         }
     }
@@ -430,6 +432,13 @@ struct LivePlayerView: View {
             }, onClose: { closeMiniGuide() })
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
+        case .category(let category):
+            LivePlayerMiniGuide(model: model, category: category, onPick: { channel in
+                model.switchTo(channel, lineup: category.channels)
+                closeMiniGuide()
+            }, onClose: { closeCategory() })
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
         case .numberPad:
             LiveTVNumberPad { number in
                 closeOverlay()
@@ -471,6 +480,14 @@ struct LivePlayerView: View {
         model.controlsVisible = true
         moveFocus(to: .playPause)
         scheduleHide()
+    }
+
+    /// The category's channels go back to the problem card they came from.
+    private func closeCategory() {
+        guard model.problem != nil else { closeMiniGuide(); return }
+        overlay = nil
+        model.controlsVisible = true
+        focusSoon(model.categoryChannels == nil ? problemFirstControl : .problemCategory)
     }
 
     /// The mini guide goes back to the picture alone (it was opened from
@@ -650,6 +667,13 @@ struct LivePlayerView: View {
                 }
             }
             .padding(.top, 6)
+            // A row of its own: category names are long.
+            if let category = model.categoryChannels {
+                problemButton(LiveTVText.string("livetv.backup.category", "Other channels in \(category.name)"),
+                              "list.bullet", .problemCategory) {
+                    open(.category(category))
+                }
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 40)
