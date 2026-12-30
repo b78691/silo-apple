@@ -1,0 +1,110 @@
+# Fork-only backup for the IPA job in .github/workflows/livetv-ci.yml, for when
+# GitHub has no xcode-27 runner free. This branch holds only this file: the
+# workflow checks out the commit it is given, so the branch never needs merging.
+# Started by hand only (no triggers). Keep the archive settings the same as
+# livetv-ci.yml's.
+workflows:
+  livetv-ipa:
+    name: Live TV unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    inputs:
+      ref:
+        description: Commit or branch to build
+        default: livetv
+      livetv_version:
+        description: Live TV version to stamp in the app (e.g. 2.11.0), or dev
+        default: dev
+    environment:
+      xcode: "27.1"
+    scripts:
+      - name: Check out the commit to build
+        script: |
+          set -euo pipefail
+          BUILD_REF="${{ inputs.ref }}"
+          git fetch --depth 1 https://github.com/b78691/silo-apple.git "$BUILD_REF"
+          git checkout --force --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+      - name: Check Xcode and the tvOS SDK
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk appletvos --show-sdk-version
+      - name: Install XcodeGen (2.46 or later)
+        script: |
+          set -euo pipefail
+          brew install xcodegen || brew upgrade xcodegen
+          xcodegen --version
+      - name: Generate Xcode project
+        script: |
+          set -euo pipefail
+          cd iosApp
+          xcodegen generate
+          for t in TrueHDObjectAudio DTSXObjectAudio DolbyVisionFelCurves; do
+            grep -q "$t" Silo.xcodeproj/project.pbxproj || { echo "trait $t not written to the project"; exit 1; }
+          done
+      - name: Resolve Swift packages
+        script: |
+          set -euo pipefail
+          cd iosApp
+          xcodebuild -resolvePackageDependencies -project Silo.xcodeproj -scheme SiloTV \
+            -clonedSourcePackagesDirPath "$CM_BUILD_DIR/.ci/packages" | tail -5
+      - name: Make sure the tvOS platform is installed
+        script: |
+          set -euo pipefail
+          cd iosApp
+          xcodebuild -showdestinations -project Silo.xcodeproj -scheme SiloTV \
+            -clonedSourcePackagesDirPath "$CM_BUILD_DIR/.ci/packages" > /tmp/destinations.txt 2>&1 || true
+          grep -i "tvOS" /tmp/destinations.txt | head -10 || true
+          if grep -qi "tvOS.*is not installed" /tmp/destinations.txt; then
+            xcodebuild -downloadPlatform tvOS
+          fi
+      - name: Archive SiloTV (Release, unsigned)
+        script: |
+          set -euo pipefail
+          cd iosApp
+          results="$CM_BUILD_DIR/.ci/results"
+          mkdir -p "$results"
+          xcodebuild archive \
+            -project Silo.xcodeproj \
+            -scheme SiloTV \
+            -configuration Release \
+            -destination "generic/platform=tvOS" \
+            -archivePath "$results/SiloTV.xcarchive" \
+            -clonedSourcePackagesDirPath "$CM_BUILD_DIR/.ci/packages" \
+            CURRENT_PROJECT_VERSION=$(( $(date -u +%s) / 60 )) \
+            SILO_BUILD_CHANNEL=sideload \
+            SILO_USER_INDEPENDENT_KEYCHAIN=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            CODE_SIGN_ENTITLEMENTS='' \
+            DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \
+            > "$results/archive.log" 2>&1 || true
+          grep -E "error:|\*\* ARCHIVE" "$results/archive.log" | sort -u | head -60 || true
+          if [ ! -d "$results/SiloTV.xcarchive/Products/Applications/SiloTV.app" ]; then
+            tail -40 "$results/archive.log"
+            exit 1
+          fi
+      - name: Package IPA
+        script: |
+          set -euo pipefail
+          stamp="${{ inputs.livetv_version }}"
+          if [ -z "$stamp" ] || [ "$stamp" = dev ]; then stamp="dev $(git rev-parse --short=7 HEAD)"; fi
+          cd "$CM_BUILD_DIR/.ci/results"
+          rm -rf Payload && mkdir Payload
+          cp -R SiloTV.xcarchive/Products/Applications/SiloTV.app Payload/
+          /usr/libexec/PlistBuddy -c "Delete :SiloLiveTVVersion" Payload/SiloTV.app/Info.plist 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :SiloLiveTVVersion string $stamp" Payload/SiloTV.app/Info.plist
+          for k in SiloLiveTVVersion CFBundleIdentifier CFBundleShortVersionString CFBundleVersion; do
+            echo "$k: $(/usr/libexec/PlistBuddy -c "Print :$k" Payload/SiloTV.app/Info.plist)"
+          done
+          zip -qry SiloTV-LiveTV-unsigned.ipa Payload
+          rm -rf Payload
+          (cd SiloTV.xcarchive && zip -qry ../SiloTV-LiveTV-dSYMs.zip dSYMs)
+          ls -la SiloTV-LiveTV-unsigned.ipa SiloTV-LiveTV-dSYMs.zip
+          shasum -a 256 SiloTV-LiveTV-unsigned.ipa
+    artifacts:
+      - .ci/results/SiloTV-LiveTV-unsigned.ipa
+      - .ci/results/SiloTV-LiveTV-dSYMs.zip
+      - .ci/results/archive.log
