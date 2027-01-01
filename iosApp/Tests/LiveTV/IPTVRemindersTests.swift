@@ -34,10 +34,10 @@ final class IPTVRemindersTests: XCTestCase {
 
     func testAMovedProgrammeTakesItsReminderAlong() {
         let set = [reminder(show("Match", at: 60))]
-        XCTAssertEqual(plan(set, [show("News", at: 60), show("Match", at: 90)]), [90])
-        XCTAssertEqual(plan(set, [show("Match", at: 60), show("Match", at: 90)]), [60], "still where it was")
-        XCTAssertEqual(plan(set, [show("News", at: 60), show("Match", at: 1440)]), [60], "tomorrow's is another showing")
-        XCTAssertEqual(plan(set, []), [60], "no listings: kept as it is")
+        XCTAssertEqual(plan(set, [], [show("News", at: 60), show("Match", at: 90)]), [90])
+        XCTAssertEqual(plan(set, [], [show("Match", at: 60), show("Match", at: 90)]), [60], "still where it was")
+        XCTAssertEqual(plan(set, [], [show("News", at: 60), show("Match", at: 1440)]), [60], "tomorrow's is another showing")
+        XCTAssertEqual(plan(set, [], []), [60], "no listings: kept as it is")
     }
 
     func testASeriesRemindsOfEveryShowing() {
