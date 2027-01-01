@@ -164,7 +164,7 @@ enum ApplePlaybackV3Capabilities {
         case "srt": return "subrip"
         case "vtt": return "webvtt"
         case "tx3g": return "mov_text"
-        case "pgs", "pgssub": return "hdmv_pgs_subtitle"
+        case "pgs", "pgssub", "sup": return "hdmv_pgs_subtitle"
         case "dvdsub", "vobsub": return "dvd_subtitle"
         case "dvbsub": return "dvb_subtitle"
         default: return codec.lowercased()
@@ -271,14 +271,13 @@ enum ApplePlaybackV3Capabilities {
             fontAttachments: true
         )
         let managesOriginalDynamicRange = usesAetherDeclaration || managesOriginalDynamicRangeOnMac
-        // The HD uses the same exact audio stream probe as Apple TV 4K.
+        // Every device resolves a non-default audio track to an exact stream
+        // before Aether opens the original, whatever its video policy.
         // Keeping the original for a non-default audio track also lets
         // Aether read embedded subtitles without waiting for extraction.
-        let selectsOriginalAudio = usesAetherDeclaration || videoCapabilityMode == .appleTVHD
         let originalHTTPClaims = commonClaims
-            + ["client_subtitle_overlay"]
+            + ["client_subtitle_overlay", PlaybackProtocolV3.clientSelectedAudioTrackClaim]
             + (managesOriginalDynamicRange ? [PlaybackProtocolV3.clientManagedDynamicRangeClaim] : [])
-            + (selectsOriginalAudio ? [PlaybackProtocolV3.clientSelectedAudioTrackClaim] : [])
         let packagedSubtitles = PlaybackV3DeliverySubtitleCapabilities(
             embeddedText: true,
             sidecarText: true,
